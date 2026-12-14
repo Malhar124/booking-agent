@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     cloud_timeout_s: float = 2.0
     cloud_cost_per_request_usd: float = 0.0005  # estimate used for "cost saved"
 
-    cache_default_threshold: float = 0.98
+    cache_default_threshold: float = 1.0
     cache_ttl_hours: float = 24
     breaker_failures: int = 3
     breaker_window_s: float = 30
@@ -34,5 +34,5 @@ class Settings(BaseSettings):
     queue_max_depth: int = 8
 
     db_path: Path = Path("data/schemagate.db")
-    faiss_dir: Path = Path("data/faiss")
+    index_dir: Path = Path("data/index")
     bench_dir: Path = Path("bench/results")

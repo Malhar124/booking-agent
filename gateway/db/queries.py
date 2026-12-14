@@ -57,12 +57,17 @@ async def schema_threshold(db: aiosqlite.Connection, schema_hash: str, default: 
 
 
 async def insert_cache_entry(
-    db: aiosqlite.Connection, schema_hash: str, prompt: str, output_json: str, ttl_s: float
+    db: aiosqlite.Connection,
+    schema_hash: str,
+    prompt: str,
+    prompt_hash: str,
+    output_json: str,
+    ttl_s: float,
 ) -> int:
     cur = await db.execute(
-        "INSERT INTO cache_entries (schema_hash, prompt, output_json, faiss_id, created_at,"
-        " expires_at) VALUES (?, ?, ?, 0, ?, ?)",
-        (schema_hash, prompt, output_json, now_iso(), now_iso(ttl_s)),
+        "INSERT INTO cache_entries (schema_hash, prompt, prompt_hash, output_json, faiss_id,"
+        " created_at, expires_at) VALUES (?, ?, ?, ?, 0, ?, ?)",
+        (schema_hash, prompt, prompt_hash, output_json, now_iso(), now_iso(ttl_s)),
     )
     entry_id = int(cur.lastrowid or 0)
     await db.execute("UPDATE cache_entries SET faiss_id = id WHERE id = ?", (entry_id,))
@@ -74,6 +79,17 @@ async def cache_entry(db: aiosqlite.Connection, entry_id: int) -> dict[str, Any]
     cur = await db.execute("SELECT * FROM cache_entries WHERE id = ?", (entry_id,))
     row = await cur.fetchone()
     return dict(row) if row else None
+
+
+async def cache_ids_by_prompt(
+    db: aiosqlite.Connection, schema_hash: str, prompt_hash: str, prompt: str
+) -> list[int]:
+    cur = await db.execute(  # the index finds the hash; the text check rules out collisions
+        "SELECT id FROM cache_entries WHERE schema_hash = ? AND prompt_hash = ? AND prompt = ?"
+        " ORDER BY id DESC LIMIT 4",
+        (schema_hash, prompt_hash, prompt),
+    )
+    return [int(r[0]) for r in await cur.fetchall()]
 
 
 async def record_cache_hit(db: aiosqlite.Connection, entry_id: int, similarity: float) -> None:

@@ -1,4 +1,4 @@
-"""Semantic cache (spec 8.4): one FAISS index per schema hash, entries in SQLite.
+"""Semantic cache (spec 8.4): one flat inner-product index per schema hash, entries in SQLite.
 
 One index per schema gives schema isolation by design (FR3). A hit needs similarity at or
 above the schema's threshold, an unexpired entry and an output that still validates.
@@ -8,16 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 import aiosqlite
-import faiss
 import numpy as np
 from numpy.typing import NDArray
 
-from gateway.core.schema_canon import is_valid
+from gateway.core.schema_canon import is_valid, sha256
 from gateway.db import queries
 from gateway.db.connection import now_iso
 
@@ -37,18 +37,46 @@ class Hit:
     similarity: float
 
 
+class FlatIndex:
+    """Exact inner-product search over (id, vector) rows, the same math as faiss IndexFlatIP.
+
+    numpy, not faiss-cpu: the faiss wheel bundles a second OpenMP runtime next to torch's,
+    and the two abort or segfault the process on macOS (see README, spec deviations).
+    """
+
+    def __init__(self, dim: int) -> None:
+        self.ids: NDArray[np.int64] = np.empty(0, dtype=np.int64)
+        self.vecs: Vector = np.empty((0, dim), dtype=np.float32)
+
+    def add(self, ids: NDArray[np.int64], vecs: Vector) -> None:
+        # shortcut: each add copies the matrix (O(n)); fine for one user, use a growable
+        # buffer if a schema passes ~100k entries.
+        self.ids = np.concatenate([self.ids, ids])
+        self.vecs = np.concatenate([self.vecs, vecs])
+
+    def remove(self, entry_id: int) -> None:
+        keep = self.ids != entry_id
+        self.ids, self.vecs = self.ids[keep], self.vecs[keep]
+
+    def search(self, vec: Vector, k: int) -> list[tuple[float, int]]:
+        """The k best (similarity, id) pairs, best first."""
+        sims = self.vecs @ vec
+        top = np.argsort(-sims, kind="stable")[:k]
+        return [(float(sims[i]), int(self.ids[i])) for i in top]
+
+
 class SemanticCache:
     def __init__(
         self,
         db: aiosqlite.Connection,
         embedder: Embedder,
-        faiss_dir: Path,
+        index_dir: Path,
         default_threshold: float,
         ttl_hours: float,
     ) -> None:
-        self.db, self.embedder, self.faiss_dir = db, embedder, faiss_dir
+        self.db, self.embedder, self.index_dir = db, embedder, index_dir
         self.default_threshold, self.ttl_s = default_threshold, ttl_hours * 3600
-        self.indexes: dict[str, faiss.Index] = {}
+        self.indexes: dict[str, FlatIndex] = {}
 
     async def embed(self, text: str) -> Vector:
         return await asyncio.to_thread(self.embedder.encode, text)
@@ -56,33 +84,37 @@ class SemanticCache:
     async def load(self) -> None:
         """Loads saved indexes. Rebuilds any that do not match the database (after a crash)."""
         for schema_hash, rows in (await queries.cache_prompts(self.db)).items():
-            path = self.faiss_dir / f"{schema_hash}.index"
-            index = faiss.read_index(str(path)) if path.exists() else None
-            if index is None or index.ntotal != len(rows) or index.d != self.embedder.dim:
-                index = self._new_index()
-                vecs = np.stack([await self.embed(prompt) for _, prompt in rows])
-                index.add_with_ids(vecs, np.array([i for i, _ in rows], dtype=np.int64))
+            ids = np.array([entry_id for entry_id, _ in rows], dtype=np.int64)
+            index = self._read(self.index_dir / f"{schema_hash}.npz")
+            if index is None or not np.array_equal(np.sort(index.ids), ids):
+                index = FlatIndex(self.embedder.dim)
+                index.add(ids, np.stack([await self.embed(prompt) for _, prompt in rows]))
             self.indexes[schema_hash] = index
 
     def save(self) -> None:
-        self.faiss_dir.mkdir(parents=True, exist_ok=True)
+        self.index_dir.mkdir(parents=True, exist_ok=True)
         for schema_hash, index in self.indexes.items():
-            faiss.write_index(index, str(self.faiss_dir / f"{schema_hash}.index"))
+            np.savez(self.index_dir / f"{schema_hash}.npz", ids=index.ids, vecs=index.vecs)
 
     async def lookup(
         self, schema_hash: str, prompt: str, canonical: str
-    ) -> tuple[Hit | None, Vector]:
-        """Returns the best valid hit (or None) and the prompt vector, reused by store()."""
-        vec = await self.embed(prompt)
-        index = self.indexes.get(schema_hash)
-        if index is None or index.ntotal == 0:
-            return None, vec
+    ) -> tuple[Hit | None, Vector | None]:
+        """Returns the best valid hit (or None) and the prompt vector, if one was computed."""
         threshold = await queries.schema_threshold(self.db, schema_hash, self.default_threshold)
-        sims, ids = index.search(vec[None, :], min(4, index.ntotal))
+        vec: Vector | None = None
+        if threshold >= 1.0:
+            # Exact mode: the same prompt text, found by one query with no embedding. Different
+            # prompts can share a vector (bge truncates at 512 tokens), and in the H3 sweep no
+            # lower threshold kept false hits under 1% (bench/results/cache_summary.json).
+            ids = await queries.cache_ids_by_prompt(self.db, schema_hash, sha256(prompt), prompt)
+            candidates = [(1.0, entry_id) for entry_id in ids]
+        else:
+            vec = await self.embed(prompt)
+            index = self.indexes.get(schema_hash)
+            found = index.search(vec, 4) if index is not None else []
+            candidates = [(sim, i) for sim, i in found if sim >= threshold - 1e-6]  # float noise
         now = now_iso()
-        for sim, entry_id in zip(sims[0].tolist(), ids[0].tolist(), strict=True):
-            if entry_id < 0 or sim < threshold:
-                break  # results come sorted by similarity
+        for sim, entry_id in candidates:
             row = await queries.cache_entry(self.db, entry_id)
             output = json.loads(row["output_json"]) if row else None
             if row is None or row["expires_at"] <= now or not is_valid(output, canonical):
@@ -100,10 +132,10 @@ class SemanticCache:
             vec = await self.embed(prompt)
         await queries.upsert_schema(self.db, schema_hash, canonical, self.default_threshold)
         entry_id = await queries.insert_cache_entry(
-            self.db, schema_hash, prompt, json.dumps(output), self.ttl_s
+            self.db, schema_hash, prompt, sha256(prompt), json.dumps(output), self.ttl_s
         )
-        index = self.indexes.setdefault(schema_hash, self._new_index())
-        index.add_with_ids(vec[None, :], np.array([entry_id], dtype=np.int64))
+        index = self.indexes.setdefault(schema_hash, FlatIndex(self.embedder.dim))
+        index.add(np.array([entry_id], dtype=np.int64), vec[None, :])
 
     async def delete(self, entry_id: int, schema_hash: str | None = None) -> bool:
         if schema_hash is None:
@@ -114,15 +146,21 @@ class SemanticCache:
         await queries.delete_cache_entry(self.db, entry_id)
         index = self.indexes.get(schema_hash)
         if index is not None:
-            index.remove_ids(faiss.IDSelectorBatch(np.array([entry_id], dtype=np.int64)))
+            index.remove(entry_id)
         return True
 
     async def clear(self) -> int:
         deleted = await queries.clear_cache(self.db)
         self.indexes.clear()
-        for path in self.faiss_dir.glob("*.index"):  # only our own index files
+        for path in self.index_dir.glob("*.npz"):  # only our own index files
             path.unlink()
         return deleted
 
-    def _new_index(self) -> faiss.Index:
-        return faiss.IndexIDMap(faiss.IndexFlatIP(self.embedder.dim))
+    def _read(self, path: Path) -> FlatIndex | None:
+        try:
+            with np.load(path, allow_pickle=False) as f:
+                index = FlatIndex(self.embedder.dim)
+                index.ids, index.vecs = f["ids"], f["vecs"]
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):  # missing or damaged
+            return None
+        return index if index.vecs.shape[1:] == (self.embedder.dim,) else None

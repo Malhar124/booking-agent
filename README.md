@@ -48,6 +48,16 @@ with valid output.
   document. This matters only for a top-level number or a prefix enum such as `[1, 12]`.
   "EOS only" would cut `12` to `1`.
 - Numbers have no exponent and at most 15 digits in each part. This keeps floats finite.
+- Vector search uses a numpy flat inner-product index (the same math as faiss `IndexFlatIP`),
+  not `faiss-cpu`. The faiss wheel bundles a second OpenMP runtime. Next to torch's runtime
+  it aborts the process ("OMP Error #15") or segfaults on macOS. Indexes are saved as
+  `data/index/{schema_hash}.npz`.
+- The default cache threshold is 1.0, not 0.98. At 1.0 the cache is in exact mode: a hit
+  also needs the same prompt text, found by an indexed hash. The H3 sweep found no threshold
+  from 0.90 to 0.999 that keeps false hits under 1% (`bench/results/cache_summary.json`).
+  A schema can set a lower threshold in the `schemas` table to turn on semantic hits.
+- `cache_entries` has two extra columns: `prompt_hash` (indexed, for exact mode) and
+  `last_similarity`.
 
 ## Phase 1 results
 

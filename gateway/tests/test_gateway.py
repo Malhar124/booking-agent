@@ -28,7 +28,7 @@ def make_client(tmp_path, **overrides) -> TestClient:
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "t.db",
-        faiss_dir=tmp_path / "faiss",
+        index_dir=tmp_path / "index",
         bench_dir=tmp_path,
         embed_model="fake",
         cloud_timeout_s=0.2,

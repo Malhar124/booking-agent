@@ -67,7 +67,7 @@ def create_app(
         cache = SemanticCache(
             db,
             make_embedder(settings),
-            settings.faiss_dir,
+            settings.index_dir,
             settings.cache_default_threshold,
             settings.cache_ttl_hours,
         )
