@@ -1,0 +1,185 @@
+import json
+
+import httpx
+import jsonschema
+import pytest
+from fastapi.testclient import TestClient
+
+from gateway.api.main import create_app
+from gateway.config import Settings
+from gateway.mock_cloud.server import create_app as create_cloud
+from gateway.worker.fake_backend import FakeBackend
+from gateway.worker.server import create_app as create_worker
+
+ORDER = {
+    "type": "object",
+    "properties": {
+        "item": {"type": "string"},
+        "quantity": {"type": "integer"},
+        "size": {"enum": ["S", "M", "L", "XL"]},
+        "city": {"type": "string"},
+    },
+    "required": ["item", "quantity", "size", "city"],
+}
+PROMPT = "Extract the order details: 2 blue shirts, size M, deliver to Pune"
+
+
+def make_client(tmp_path, **overrides) -> TestClient:
+    settings = Settings(
+        _env_file=None,
+        db_path=tmp_path / "t.db",
+        faiss_dir=tmp_path / "faiss",
+        bench_dir=tmp_path,
+        embed_model="fake",
+        cloud_timeout_s=0.2,
+        **overrides,
+    )
+    app = create_app(
+        settings,
+        cloud_transport=httpx.ASGITransport(app=create_cloud(settings)),
+        worker_transport=httpx.ASGITransport(app=create_worker(FakeBackend())),
+    )
+    return TestClient(app)
+
+
+@pytest.fixture
+def client(tmp_path):
+    with make_client(tmp_path) as c:
+        yield c
+
+
+def generate(client, prompt=PROMPT, schema=ORDER, **options) -> httpx.Response:
+    options.setdefault("use_cache", False)
+    return client.post(
+        "/v1/generate", json={"prompt": prompt, "schema": schema, "options": options}
+    )
+
+
+def chaos(client, rate, kind="503"):
+    r = client.put("/v1/chaos", json={"failure_rate": rate, "failure_type": kind})
+    assert r.status_code == 200
+
+
+def test_healthy_cloud_answers_with_a_valid_output(client):
+    body = generate(client).json()
+    assert body["path"] == "cloud" and body["valid"] and body["fallback_reason"] is None
+    jsonschema.validate(body["output"], ORDER)
+
+
+@pytest.mark.parametrize("kind", ["503", "429", "timeout", "invalid_json"])
+def test_each_cloud_failure_type_fails_over_to_a_valid_local_answer(client, kind):
+    chaos(client, 1.0, kind)
+    body = generate(client).json()
+    assert body["path"] == "local" and body["valid"]
+    assert body["fallback_reason"] == f"cloud_{kind}"
+    assert body["failover_ms"] is not None
+    jsonschema.validate(body["output"], ORDER)
+
+
+def test_breaker_opens_after_three_failures_and_skips_the_cloud(client):
+    chaos(client, 1.0)
+    reasons = [generate(client).json()["fallback_reason"] for _ in range(4)]
+    assert reasons == ["cloud_503"] * 3 + ["breaker_open"]
+    assert client.get("/v1/breaker").json()["state"] == "open"
+
+
+@pytest.mark.parametrize("rate", [0.0, 0.5, 1.0])
+def test_every_answer_is_valid_at_any_failure_rate(client, rate):
+    chaos(client, rate)
+    for i in range(20):
+        r = generate(client, prompt=f"{PROMPT} #{i}")
+        assert r.status_code == 200
+        jsonschema.validate(r.json()["output"], ORDER)
+
+
+def test_forced_paths(client):
+    assert generate(client, force_path="local").json()["fallback_reason"] == "forced_local"
+    chaos(client, 1.0)
+    r = generate(client, force_path="cloud")
+    assert r.status_code == 502 and r.json()["detail"]["code"] == "cloud_503"
+
+
+def test_full_local_queue_sheds_load_with_429(tmp_path):
+    with make_client(tmp_path, queue_max_depth=0) as c:
+        r = generate(c, force_path="local")
+        assert r.status_code == 429 and r.headers["retry-after"] == "1"
+        assert r.json()["detail"]["code"] == "overloaded"
+
+
+@pytest.mark.parametrize(
+    ("schema", "code"),
+    [
+        ({"type": "string", "pattern": "a"}, "unsupported_schema"),
+        ({"type": "array", "items": {"type": "null"}, "minItems": 300}, "max_tokens_too_small"),
+    ],
+)
+def test_bad_schemas_are_rejected_before_routing(client, schema, code):
+    r = generate(client, schema=schema)
+    assert r.status_code == 400 and r.json()["detail"]["code"] == code
+
+
+def test_stream_sends_path_tokens_and_done(client):
+    chaos(client, 1.0)
+    body = {"prompt": PROMPT, "schema": ORDER, "options": {"use_cache": False}}
+    with client.stream("POST", "/v1/generate/stream", json=body) as r:
+        events, name = [], None
+        for line in r.iter_lines():
+            if line.startswith("event:"):
+                name = line.split(":", 1)[1].strip()
+            elif line.startswith("data:"):
+                events.append((name, json.loads(line.split(":", 1)[1])))
+    names = [n for n, _ in events]
+    assert names[0] == "path" and names[-1] == "done" and "token" in names
+    assert events[0][1] == {"path": "local", "reason": "cloud_503"}
+    done = events[-1][1]
+    assert "".join(d["text"] for n, d in events if n == "token") == json.dumps(
+        done["output"], separators=(",", ":"), ensure_ascii=False
+    )
+
+
+def test_requests_are_logged_and_summarized(client):
+    generate(client)
+    chaos(client, 1.0)
+    generate(client)
+    rows = client.get("/v1/requests?limit=10").json()
+    assert [r["path"] for r in rows] == ["local", "cloud"]
+    m = client.get("/v1/metrics?window=1h").json()
+    assert m["answered"] == 2 and m["valid_rate"] == 1.0 and m["fallbacks"] == 1
+    assert m["paths"]["local"]["count"] == 1
+
+
+def test_healthz_reports_every_service(client):
+    assert client.get("/healthz").json() == {"gateway": "ok", "worker": "ok", "mock_cloud": "ok"}
+
+
+def test_mock_cloud_real_mode_forwards_to_an_openai_compatible_api(tmp_path):
+    seen = {}
+
+    def provider(request: httpx.Request) -> httpx.Response:
+        seen["auth"] = request.headers["authorization"]
+        seen["body"] = json.loads(request.content)
+        content = '{"item":"shirt","quantity":2,"size":"M","city":"Pune"}'
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": content}}],
+                "usage": {"completion_tokens": 17},
+            },
+        )
+
+    settings = Settings(
+        _env_file=None,
+        cloud_mode="real",
+        cloud_api_base="https://llm.test/v1",
+        cloud_api_key="k",
+        cloud_model="m",
+    )
+    cloud = create_cloud(settings, http=httpx.AsyncClient(transport=httpx.MockTransport(provider)))
+    with TestClient(cloud) as c:
+        r = c.post("/v1/generate", json={"prompt": PROMPT, "schema": ORDER})
+    assert r.json() == {
+        "text": '{"item":"shirt","quantity":2,"size":"M","city":"Pune"}',
+        "tokens": 17,
+    }
+    assert seen["auth"] == "Bearer k" and seen["body"]["model"] == "m"
+    assert seen["body"]["response_format"] == {"type": "json_object"}

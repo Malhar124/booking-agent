@@ -15,9 +15,16 @@ from jsonschema.protocols import Validator
 
 _ANNOTATIONS = {"$schema", "$id", "$comment", "title", "description", "default", "examples"}
 _KEYWORDS = _ANNOTATIONS | {
-    "type", "properties", "required", "enum", "const",
-    "items", "minItems", "maxItems", "additionalProperties",
-}  # fmt: skip
+    "type",
+    "properties",
+    "required",
+    "enum",
+    "const",
+    "items",
+    "minItems",
+    "maxItems",
+    "additionalProperties",
+}
 _TYPES = {"object", "array", "string", "number", "integer", "boolean", "null"}
 
 

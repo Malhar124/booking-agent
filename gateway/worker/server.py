@@ -122,8 +122,15 @@ def create_app(backend: Backend | None = None) -> FastAPI:
                     data += ev.data
                     n += 1
                     text = decoder.decode(ev.data)
-                    put({"event": "token", "text": text, "allowed": ev.allowed, "vocab": vocab,
-                         "mask_ms": round(ev.mask_ms, 3)})  # fmt: skip
+                    put(
+                        {
+                            "event": "token",
+                            "text": text,
+                            "allowed": ev.allowed,
+                            "vocab": vocab,
+                            "mask_ms": round(ev.mask_ms, 3),
+                        }
+                    )
                 put({"event": "done", "output": data.decode(), "tokens": n})
             except Exception as e:  # report it: the stream must never hang
                 log.exception("generation_failed")

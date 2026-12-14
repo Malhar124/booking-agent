@@ -30,9 +30,13 @@ _UTF8_LEAD: dict[int, Frame] = {b: (STR, 21, 0x80, 0xBF) for b in range(0xC2, 0x
 _UTF8_LEAD.update({b: (STR, 22, 0x80, 0xBF) for b in range(0xE1, 0xF0)})
 _UTF8_LEAD.update({b: (STR, 23, 0x80, 0xBF) for b in range(0xF1, 0xF4)})
 _UTF8_LEAD.update(
-    {0xE0: (STR, 22, 0xA0, 0xBF), 0xED: (STR, 22, 0x80, 0x9F),  # no overlong, no surrogates
-     0xF0: (STR, 23, 0x90, 0xBF), 0xF4: (STR, 23, 0x80, 0x8F)}  # no overlong, <= U+10FFFF
-)  # fmt: skip
+    {
+        0xE0: (STR, 22, 0xA0, 0xBF),
+        0xED: (STR, 22, 0x80, 0x9F),  # no overlong, no surrogates
+        0xF0: (STR, 23, 0x90, 0xBF),
+        0xF4: (STR, 23, 0x80, 0x8F),
+    }  # no overlong, <= U+10FFFF
+)
 _HEX = frozenset(b"0123456789abcdefABCDEF")
 _ESCAPES = frozenset(b'"\\/bfnrt')
 

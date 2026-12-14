@@ -52,10 +52,16 @@ def main() -> None:
             mask_ms += [e.mask_ms for e in events]
             sampled_mask_ms += [e.mask_ms for e in events if e.mask_ms > 0]
             rows.append(
-                {"schema": case["name"], "valid": valid, "tokens": len(events),
-                 "seconds": round(seconds, 3), "tok_per_s": round(len(events) / seconds, 1),
-                 "mask_ms_max": round(max(e.mask_ms for e in events), 2), "output": out}
-            )  # fmt: skip
+                {
+                    "schema": case["name"],
+                    "valid": valid,
+                    "tokens": len(events),
+                    "seconds": round(seconds, 3),
+                    "tok_per_s": round(len(events) / seconds, 1),
+                    "mask_ms_max": round(max(e.mask_ms for e in events), 2),
+                    "output": out,
+                }
+            )
             print(f"[{case['name']}] valid={valid} {len(events)} tok {seconds:.2f}s {out}")
 
     out_path = ROOT / "bench/results/grammar.csv"

@@ -45,8 +45,14 @@ def test_top_p_keeps_only_the_nucleus():
 @given(schema=SCHEMAS, seed=st.integers(0, 2**32 - 1), temperature=st.sampled_from([0.0, 1.0]))
 def test_constrained_generation_is_always_schema_valid(schema, seed, temperature):
     budget = len(compile_schema(schema).shortest) + 40
-    out, n = run(schema, random_logits(seed), budget, temperature=temperature, top_p=0.9,
-                 rng=np.random.default_rng(seed))  # fmt: skip
+    out, n = run(
+        schema,
+        random_logits(seed),
+        budget,
+        temperature=temperature,
+        top_p=0.9,
+        rng=np.random.default_rng(seed),
+    )
     assert n <= budget
     jsonschema.validate(json.loads(out.decode("utf-8")), schema)
 
