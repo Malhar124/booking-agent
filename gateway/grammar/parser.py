@@ -25,7 +25,7 @@ MAX_DIGITS = 15
 # String frame: (STR, st, lo, hi). st: -1 before the opening quote, 0 in text,
 # 1 after '\', 2 after '\u', 3 after '\uD' (next hex must be 0-7: no surrogates),
 # 11..13 hex digits left, 21..23 UTF-8 continuation bytes left (next one in lo..hi).
-_S_TEXT: Frame = (STR, 0, 0, 0)
+S_TEXT: Frame = (STR, 0, 0, 0)
 _UTF8_LEAD: dict[int, Frame] = {b: (STR, 21, 0x80, 0xBF) for b in range(0xC2, 0xE0)}
 _UTF8_LEAD.update({b: (STR, 22, 0x80, 0xBF) for b in range(0xE1, 0xF0)})
 _UTF8_LEAD.update({b: (STR, 23, 0x80, 0xBF) for b in range(0xF1, 0xF4)})
@@ -66,12 +66,12 @@ def _str(f: Frame, b: int) -> Frame | None:
     if st > 20:
         if not f[2] <= b <= f[3]:
             return None
-        return _S_TEXT if st == 21 else (STR, st - 1, 0x80, 0xBF)
+        return S_TEXT if st == 21 else (STR, st - 1, 0x80, 0xBF)
     if st == -1:
-        return _S_TEXT if b == 0x22 else None
+        return S_TEXT if b == 0x22 else None
     if st == 1:
         if b in _ESCAPES:
-            return _S_TEXT
+            return S_TEXT
         return (STR, 2, 0, 0) if b == 0x75 else None
     if b not in _HEX:
         return None
@@ -79,7 +79,7 @@ def _str(f: Frame, b: int) -> Frame | None:
         return (STR, 3, 0, 0) if b in (0x44, 0x64) else (STR, 13, 0, 0)
     if st == 3:
         return (STR, 12, 0, 0) if b <= 0x37 else None
-    return _S_TEXT if st == 11 else (STR, st - 1, 0, 0)
+    return S_TEXT if st == 11 else (STR, st - 1, 0, 0)
 
 
 # Number frame: (NUM, integer, st, digits). st: 0 start, 1 after '-', 2 after a leading

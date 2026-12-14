@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
-from gateway.grammar.parser import State, advance, is_accept
+from gateway.grammar.parser import S_TEXT, State, advance, is_accept
 from gateway.grammar.token_trie import TokenTrie, TrieNode
 
 Mask = NDArray[np.bool_]
@@ -27,8 +27,13 @@ class Masker:
         hit = self._cache.get(state)
         if hit is not None:
             return hit
+        trie = self.trie
+        if state and state[-1] == S_TEXT:
+            root, mask = trie.text_root, trie.plain.copy()
+        else:
+            root, mask = trie.root, np.zeros(len(trie.token_bytes), dtype=bool)
         ids: list[int] = []
-        walk: list[tuple[TrieNode, State]] = [(self.trie.root, state)]
+        walk: list[tuple[TrieNode, State]] = [(root, state)]
         while walk:
             node, st = walk.pop()
             for b, child in node.children.items():
@@ -39,11 +44,11 @@ class Masker:
                 if child.children:
                     walk.append((child, nxt))
         if is_accept(state):
-            ids.extend(self.trie.eos_ids)
-        mask = np.zeros(len(self.trie.token_bytes), dtype=bool)
+            ids.extend(trie.eos_ids)
         mask[ids] = True
         mask.flags.writeable = False  # shared through the cache
+        count = int(mask.sum())
         if len(self._cache) >= self.max_cache:
             self._cache.clear()  # shortcut: drop all instead of LRU; fine for few schemas
-        self._cache[state] = (mask, len(ids))
-        return mask, len(ids)
+        self._cache[state] = (mask, count)
+        return mask, count

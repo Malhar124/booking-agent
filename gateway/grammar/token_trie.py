@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import Any
 
+import numpy as np
+
 
 class TrieNode:
     __slots__ = ("children", "ids")
@@ -20,13 +22,18 @@ class TokenTrie:
         self.token_bytes = token_bytes
         self.eos_ids = tuple(sorted(set(eos_ids)))
         self.root = TrieNode()
+        # Inside a JSON string, plain-text tokens are always valid and keep the parser state.
+        # The masker takes them as one precomputed set and walks text_root for the rest.
+        self.plain = np.zeros(len(token_bytes), dtype=bool)
+        self.text_root = TrieNode()
         for i, data in enumerate(token_bytes):
             if not data or i in self.eos_ids:
                 continue
-            node = self.root
-            for b in data:
-                node = node.children.setdefault(b, TrieNode())
-            node.ids.append(i)
+            _insert(self.root, data, i)
+            if _is_plain_text(data):
+                self.plain[i] = True
+            else:
+                _insert(self.text_root, data, i)
         # Single bytes guarantee that any valid continuation can be spelled (budget guard).
         if any(not (c := self.root.children.get(b)) or not c.ids for b in range(256)):
             raise ValueError("vocabulary must have all 256 single-byte tokens (byte-level BPE)")
@@ -47,6 +54,22 @@ class TokenTrie:
             out.append(best)
             i = end
         return out
+
+
+def _insert(root: TrieNode, data: bytes, token_id: int) -> None:
+    node = root
+    for b in data:
+        node = node.children.setdefault(b, TrieNode())
+    node.ids.append(token_id)
+
+
+def _is_plain_text(data: bytes) -> bool:
+    """Complete UTF-8 with no quote, backslash or control character."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return not any(c in '"\\' or c < " " for c in text)
 
 
 def _byte_decoder() -> dict[str, int]:
