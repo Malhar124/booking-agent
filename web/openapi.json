@@ -1,0 +1,1342 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SchemaGate",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/generate": {
+      "post": {
+        "summary": "Generate",
+        "operationId": "generate_v1_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/generate/stream": {
+      "post": {
+        "summary": "Generate Stream",
+        "operationId": "generate_stream_v1_generate_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "SSE: path, token*, done | error",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PathEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GenerateResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEvent"
+                    }
+                  ],
+                  "type": "string",
+                  "title": "Response 200 Generate Stream V1 Generate Stream Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics": {
+      "get": {
+        "summary": "Metrics",
+        "operationId": "metrics_v1_metrics_get",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "1h",
+              "title": "Window"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/requests": {
+      "get": {
+        "summary": "Requests",
+        "operationId": "requests_v1_requests_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestRow"
+                  },
+                  "title": "Response Requests V1 Requests Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/breaker": {
+      "get": {
+        "summary": "Breaker",
+        "operationId": "breaker_v1_breaker_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakerSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/chaos": {
+      "get": {
+        "summary": "Get Chaos",
+        "operationId": "get_chaos_v1_chaos_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chaos"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Put Chaos",
+        "operationId": "put_chaos_v1_chaos_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Chaos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chaos"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cache": {
+      "get": {
+        "summary": "List Cache",
+        "operationId": "list_cache_v1_cache_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CacheGroup"
+                  },
+                  "type": "array",
+                  "title": "Response List Cache V1 Cache Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Clear Cache",
+        "operationId": "clear_cache_v1_cache_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Clear Cache V1 Cache Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cache/{entry_id}": {
+      "delete": {
+        "summary": "Delete Entry",
+        "operationId": "delete_entry_v1_cache__entry_id__delete",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bench": {
+      "get": {
+        "summary": "Bench",
+        "operationId": "bench_v1_bench_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Healthz",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BenchSummary": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "machine": {
+            "type": "string",
+            "title": "Machine"
+          },
+          "grammar": {
+            "items": {
+              "$ref": "#/components/schemas/GrammarBench"
+            },
+            "type": "array",
+            "title": "Grammar"
+          },
+          "cache": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CacheBench"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failover": {
+            "items": {
+              "$ref": "#/components/schemas/FailoverBench"
+            },
+            "type": "array",
+            "title": "Failover"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "machine",
+          "grammar",
+          "cache",
+          "failover"
+        ],
+        "title": "BenchSummary"
+      },
+      "BreakerSnapshot": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "closed",
+              "open",
+              "half_open"
+            ],
+            "title": "State"
+          },
+          "changes": {
+            "type": "integer",
+            "title": "Changes"
+          },
+          "recent_failures": {
+            "type": "integer",
+            "title": "Recent Failures"
+          },
+          "cooldown_remaining_s": {
+            "type": "number",
+            "title": "Cooldown Remaining S"
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures"
+          },
+          "window_s": {
+            "type": "number",
+            "title": "Window S"
+          },
+          "cooldown_s": {
+            "type": "number",
+            "title": "Cooldown S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "changes",
+          "recent_failures",
+          "cooldown_remaining_s",
+          "failures",
+          "window_s",
+          "cooldown_s"
+        ],
+        "title": "BreakerSnapshot"
+      },
+      "CacheBench": {
+        "properties": {
+          "sweep": {
+            "items": {
+              "$ref": "#/components/schemas/SweepPoint"
+            },
+            "type": "array",
+            "title": "Sweep"
+          },
+          "chosen_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Threshold"
+          },
+          "lookup_exact_ms": {
+            "$ref": "#/components/schemas/Latency"
+          },
+          "lookup_semantic_ms": {
+            "$ref": "#/components/schemas/Latency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sweep",
+          "chosen_threshold",
+          "lookup_exact_ms",
+          "lookup_semantic_ms"
+        ],
+        "title": "CacheBench"
+      },
+      "CacheEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "output": {
+            "title": "Output"
+          },
+          "hits": {
+            "type": "integer",
+            "title": "Hits"
+          },
+          "last_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Similarity"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "prompt",
+          "output",
+          "hits",
+          "last_similarity",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "CacheEntry"
+      },
+      "CacheGroup": {
+        "properties": {
+          "schema_hash": {
+            "type": "string",
+            "title": "Schema Hash"
+          },
+          "schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Schema"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CacheEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_hash",
+          "schema",
+          "threshold",
+          "entries"
+        ],
+        "title": "CacheGroup"
+      },
+      "Chaos": {
+        "properties": {
+          "failure_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Rate",
+            "default": 0.0
+          },
+          "latency_ms": {
+            "type": "integer",
+            "maximum": 60000.0,
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "default": 0
+          },
+          "failure_type": {
+            "type": "string",
+            "enum": [
+              "503",
+              "429",
+              "timeout",
+              "invalid_json"
+            ],
+            "title": "Failure Type",
+            "default": "503"
+          }
+        },
+        "type": "object",
+        "title": "Chaos",
+        "description": "Failure injection for the mock cloud (spec 8.5)."
+      },
+      "ErrorEvent": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "status"
+        ],
+        "title": "ErrorEvent"
+      },
+      "FailoverBench": {
+        "properties": {
+          "failure_type": {
+            "type": "string",
+            "title": "Failure Type"
+          },
+          "failure_rate": {
+            "type": "number",
+            "title": "Failure Rate"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "valid_rate": {
+            "type": "number",
+            "title": "Valid Rate"
+          },
+          "local_share": {
+            "type": "number",
+            "title": "Local Share"
+          },
+          "failover_ms_p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failover Ms P50"
+          },
+          "failover_ms_p99": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failover Ms P99"
+          }
+        },
+        "type": "object",
+        "required": [
+          "failure_type",
+          "failure_rate",
+          "requests",
+          "valid_rate",
+          "local_share",
+          "failover_ms_p50",
+          "failover_ms_p99"
+        ],
+        "title": "FailoverBench"
+      },
+      "GenerateRequest": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Schema"
+          },
+          "options": {
+            "$ref": "#/components/schemas/Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt",
+          "schema"
+        ],
+        "title": "GenerateRequest"
+      },
+      "GenerateResponse": {
+        "properties": {
+          "output": {
+            "title": "Output"
+          },
+          "path": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "cloud",
+              "local"
+            ],
+            "title": "Path"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms"
+          },
+          "ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttft Ms"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "failover_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failover Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "output",
+          "path",
+          "valid",
+          "latency_ms"
+        ],
+        "title": "GenerateResponse"
+      },
+      "GrammarBench": {
+        "properties": {
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "valid_rate": {
+            "type": "number",
+            "title": "Valid Rate"
+          },
+          "tok_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tok S"
+          },
+          "mask_ms_p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Ms P50"
+          },
+          "mask_ms_p99": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Ms P99"
+          }
+        },
+        "type": "object",
+        "required": [
+          "condition",
+          "runs",
+          "valid_rate",
+          "tok_s",
+          "mask_ms_p50",
+          "mask_ms_p99"
+        ],
+        "title": "GrammarBench"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "gateway": {
+            "type": "string",
+            "title": "Gateway"
+          },
+          "worker": {
+            "type": "string",
+            "title": "Worker"
+          },
+          "mock_cloud": {
+            "type": "string",
+            "title": "Mock Cloud"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gateway",
+          "worker",
+          "mock_cloud"
+        ],
+        "title": "Health"
+      },
+      "Latency": {
+        "properties": {
+          "p50": {
+            "type": "number",
+            "title": "P50"
+          },
+          "p99": {
+            "type": "number",
+            "title": "P99"
+          }
+        },
+        "type": "object",
+        "required": [
+          "p50",
+          "p99"
+        ],
+        "title": "Latency"
+      },
+      "Metrics": {
+        "properties": {
+          "window_s": {
+            "type": "integer",
+            "title": "Window S"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "valid_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Rate"
+          },
+          "cache_hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Hit Rate"
+          },
+          "fallbacks": {
+            "type": "integer",
+            "title": "Fallbacks"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          },
+          "cost_saved_usd": {
+            "type": "number",
+            "title": "Cost Saved Usd"
+          },
+          "paths": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PathStats"
+            },
+            "propertyNames": {
+              "enum": [
+                "cache",
+                "cloud",
+                "local"
+              ]
+            },
+            "type": "object",
+            "title": "Paths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_s",
+          "total",
+          "answered",
+          "errors",
+          "valid_rate",
+          "cache_hit_rate",
+          "fallbacks",
+          "cost_usd",
+          "cost_saved_usd",
+          "paths"
+        ],
+        "title": "Metrics"
+      },
+      "Options": {
+        "properties": {
+          "max_tokens": {
+            "type": "integer",
+            "maximum": 4096.0,
+            "minimum": 1.0,
+            "title": "Max Tokens",
+            "default": 256
+          },
+          "temperature": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Temperature",
+            "default": 0.0
+          },
+          "use_cache": {
+            "type": "boolean",
+            "title": "Use Cache",
+            "default": true
+          },
+          "force_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cache",
+                  "cloud",
+                  "local"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Force Path"
+          }
+        },
+        "type": "object",
+        "title": "Options"
+      },
+      "PathEvent": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "cloud",
+              "local"
+            ],
+            "title": "Path"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "reason"
+        ],
+        "title": "PathEvent"
+      },
+      "PathStats": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "valid_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Rate"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p99_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P99 Ms"
+          },
+          "tokens_per_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "valid_rate",
+          "p50_ms",
+          "p99_ms"
+        ],
+        "title": "PathStats"
+      },
+      "RequestRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "ts": {
+            "type": "string",
+            "title": "Ts"
+          },
+          "schema_hash": {
+            "type": "string",
+            "title": "Schema Hash"
+          },
+          "prompt_hash": {
+            "type": "string",
+            "title": "Prompt Hash"
+          },
+          "path": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "cloud",
+              "local"
+            ],
+            "title": "Path"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms"
+          },
+          "ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttft Ms"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ts",
+          "schema_hash",
+          "prompt_hash",
+          "path",
+          "valid",
+          "fallback_reason",
+          "similarity",
+          "latency_ms",
+          "ttft_ms",
+          "tokens",
+          "cost_usd",
+          "error"
+        ],
+        "title": "RequestRow"
+      },
+      "SweepPoint": {
+        "properties": {
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "hit_rate": {
+            "type": "number",
+            "title": "Hit Rate"
+          },
+          "false_hit_rate": {
+            "type": "number",
+            "title": "False Hit Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "threshold",
+          "hit_rate",
+          "false_hit_rate"
+        ],
+        "title": "SweepPoint"
+      },
+      "TokenEvent": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "allowed": {
+            "type": "integer",
+            "title": "Allowed"
+          },
+          "vocab": {
+            "type": "integer",
+            "title": "Vocab"
+          },
+          "mask_ms": {
+            "type": "number",
+            "title": "Mask Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "allowed",
+          "vocab",
+          "mask_ms"
+        ],
+        "title": "TokenEvent"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

@@ -18,6 +18,7 @@ from gateway.core.circuit_breaker import CircuitBreaker
 from gateway.core.clients import CloudClient, LocalClient
 from gateway.core.metrics import summarize
 from gateway.core.models import (
+    BenchSummary,
     BreakerSnapshot,
     CacheEntry,
     CacheGroup,
@@ -26,12 +27,18 @@ from gateway.core.models import (
     Health,
     Metrics,
     RequestRow,
+    StreamEvent,
 )
 from gateway.core.router import Prepared, RouteError, Router
 from gateway.db import queries
 from gateway.db.connection import connect
 from gateway.embedding import make_embedder
 from gateway.mock_cloud.chaos import Chaos
+
+
+class SSEResponse(EventSourceResponse):
+    media_type = "text/event-stream"  # at class level, so the OpenAPI document shows it
+
 
 _WINDOW = re.compile(r"^(\d{1,6})([smhd])$")
 _UNIT_S = {"s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -109,15 +116,19 @@ def create_app(
             raise _error(data["status"], data["code"], data["message"], data["status"] == 429)
         return data
 
-    @app.post("/v1/generate/stream")
-    async def generate_stream(req: GenerateRequest) -> EventSourceResponse:
+    @app.post(
+        "/v1/generate/stream",
+        response_class=SSEResponse,
+        responses={200: {"model": StreamEvent, "description": "SSE: path, token*, done | error"}},
+    )
+    async def generate_stream(req: GenerateRequest) -> SSEResponse:
         router, p = prepare(req)
 
         async def events() -> AsyncIterator[dict[str, str]]:
             async for kind, data in router.run(p):
                 yield {"event": kind, "data": json.dumps(data, ensure_ascii=False)}
 
-        return EventSourceResponse(events())
+        return SSEResponse(events())
 
     @app.get("/v1/metrics", response_model=Metrics)
     async def metrics(window: str = "1h") -> Metrics:
@@ -170,6 +181,13 @@ def create_app(
     @app.delete("/v1/cache")
     async def clear_cache() -> dict[str, int]:
         return {"deleted": await app.state.cache.clear()}
+
+    @app.get("/v1/bench", response_model=BenchSummary)
+    async def bench() -> BenchSummary:
+        path = settings.bench_dir / "summary.json"
+        if not path.exists():
+            raise _error(404, "bench_missing", "no benchmark results yet; run make bench")
+        return BenchSummary.model_validate_json(path.read_text())
 
     @app.get("/healthz", response_model=Health)
     async def healthz() -> Health:

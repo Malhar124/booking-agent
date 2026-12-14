@@ -112,3 +112,72 @@ class CacheGroup(BaseModel):
     schema_: dict[str, Any] = Field(alias="schema")
     threshold: float
     entries: list[CacheEntry]
+
+
+# Server-sent events of /v1/generate/stream. The SSE event name selects the payload:
+# path -> PathEvent, token -> TokenEvent, done -> GenerateResponse, error -> ErrorEvent.
+class PathEvent(BaseModel):
+    path: PathName
+    reason: str | None
+
+
+class TokenEvent(BaseModel):
+    text: str
+    allowed: int  # tokens the grammar allowed at this step
+    vocab: int
+    mask_ms: float
+
+
+class ErrorEvent(BaseModel):
+    code: str
+    message: str
+    status: int
+
+
+StreamEvent = PathEvent | TokenEvent | GenerateResponse | ErrorEvent
+
+
+# bench/results/summary.json, written by bench/scripts/plots.py and served by /v1/bench.
+class GrammarBench(BaseModel):
+    condition: str
+    runs: int
+    valid_rate: float
+    tok_s: float | None
+    mask_ms_p50: float | None
+    mask_ms_p99: float | None
+
+
+class SweepPoint(BaseModel):
+    threshold: float
+    hit_rate: float
+    false_hit_rate: float
+
+
+class Latency(BaseModel):
+    p50: float
+    p99: float
+
+
+class CacheBench(BaseModel):
+    sweep: list[SweepPoint]
+    chosen_threshold: float | None
+    lookup_exact_ms: Latency
+    lookup_semantic_ms: Latency
+
+
+class FailoverBench(BaseModel):
+    failure_type: str
+    failure_rate: float
+    requests: int
+    valid_rate: float
+    local_share: float
+    failover_ms_p50: float | None
+    failover_ms_p99: float | None
+
+
+class BenchSummary(BaseModel):
+    generated_at: str
+    machine: str
+    grammar: list[GrammarBench]
+    cache: CacheBench | None
+    failover: list[FailoverBench]

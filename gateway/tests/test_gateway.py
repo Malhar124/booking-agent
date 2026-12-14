@@ -183,3 +183,18 @@ def test_mock_cloud_real_mode_forwards_to_an_openai_compatible_api(tmp_path):
     }
     assert seen["auth"] == "Bearer k" and seen["body"]["model"] == "m"
     assert seen["body"]["response_format"] == {"type": "json_object"}
+
+
+def test_bench_is_404_until_the_benchmarks_ran_then_served(tmp_path):
+    with make_client(tmp_path) as c:
+        r = c.get("/v1/bench")
+        assert r.status_code == 404 and r.json()["detail"]["code"] == "bench_missing"
+        summary = {
+            "generated_at": "2026-12-15T00:00:00Z",
+            "machine": "test",
+            "grammar": [],
+            "cache": None,
+            "failover": [],
+        }
+        (tmp_path / "summary.json").write_text(json.dumps(summary))
+        assert c.get("/v1/bench").json() == summary
