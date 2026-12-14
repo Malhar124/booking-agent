@@ -1,0 +1,290 @@
+{"a": "Extract the order details: 5 black hoodies, size L, deliver to Delhi", "b": "I want 5 black hoodies in size L shipped to Delhi.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 black hoodies, size L, deliver to Delhi", "b": "Order request: black hoodie x5, size L, ship to Delhi", "same": true, "kind": "paraphrase"}
+{"a": "Order request: black hoodie x5, size L, ship to Delhi", "b": "Order request: black hoodie x4, size L, ship to Delhi", "same": false, "kind": "changed_q"}
+{"a": "Order request: black hoodie x5, size L, ship to Delhi", "b": "Order request: green jacket x5, size L, ship to Delhi", "same": false, "kind": "changed_item"}
+{"a": "I want 2 white sneakers in size XL shipped to Delhi.", "b": "Order request: white sneaker x2, size XL, ship to Delhi", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 2 white sneakers, size XL, deliver to Delhi", "b": "Please order 2 white sneakers (size XL) for delivery in Delhi.", "same": true, "kind": "paraphrase"}
+{"a": "Order request: white sneaker x2, size XL, ship to Delhi", "b": "Order request: white sneaker x2, size XL, ship to Chennai", "same": false, "kind": "changed_city"}
+{"a": "Order request: white sneaker x2, size XL, ship to Delhi", "b": "Order request: white sneaker x2, size S, ship to Delhi", "same": false, "kind": "changed_size"}
+{"a": "I want 4 white sneakers in size M shipped to Chennai.", "b": "Order request: white sneaker x4, size M, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 4 white sneakers, size M, deliver to Chennai", "b": "I want 4 white sneakers in size M shipped to Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 4 white sneakers, size M, deliver to Chennai", "b": "Extract the order details: 4 white sneakers, size M, deliver to Pune", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 4 white sneakers, size M, deliver to Chennai", "b": "Extract the order details: 4 white sneakers, size XL, deliver to Chennai", "same": false, "kind": "changed_size"}
+{"a": "I want 5 red caps in size XL shipped to Pune.", "b": "Please order 5 red caps (size XL) for delivery in Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 red caps, size XL, deliver to Pune", "b": "Order request: red cap x5, size XL, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 red caps in size XL shipped to Pune.", "b": "I want 5 red caps in size S shipped to Pune.", "same": false, "kind": "changed_size"}
+{"a": "I want 5 red caps in size XL shipped to Pune.", "b": "I want 5 red caps in size XL shipped to Delhi.", "same": false, "kind": "changed_city"}
+{"a": "I want 3 blue shirts in size XL shipped to Pune.", "b": "Order request: blue shirt x3, size XL, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 blue shirts, size XL, deliver to Pune", "b": "Please order 3 blue shirts (size XL) for delivery in Pune.", "same": true, "kind": "paraphrase"}
+{"a": "I want 3 blue shirts in size XL shipped to Pune.", "b": "I want 3 white sneakers in size XL shipped to Pune.", "same": false, "kind": "changed_item"}
+{"a": "I want 3 blue shirts in size XL shipped to Pune.", "b": "I want 3 blue shirts in size S shipped to Pune.", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 1 black hoodies, size S, deliver to Pune", "b": "I want 1 black hoodies in size S shipped to Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 1 black hoodies, size S, deliver to Pune", "b": "Order request: black hoodie x1, size S, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "Order request: black hoodie x1, size S, ship to Pune", "b": "Order request: black hoodie x4, size S, ship to Pune", "same": false, "kind": "changed_q"}
+{"a": "Order request: black hoodie x1, size S, ship to Pune", "b": "Order request: blue shirt x1, size S, ship to Pune", "same": false, "kind": "changed_item"}
+{"a": "I want 2 black hoodies in size L shipped to Delhi.", "b": "Order request: black hoodie x2, size L, ship to Delhi", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 2 black hoodies, size L, deliver to Delhi", "b": "Order request: black hoodie x2, size L, ship to Delhi", "same": true, "kind": "paraphrase"}
+{"a": "I want 2 black hoodies in size L shipped to Delhi.", "b": "I want 2 black hoodies in size S shipped to Delhi.", "same": false, "kind": "changed_size"}
+{"a": "I want 2 black hoodies in size L shipped to Delhi.", "b": "I want 2 white sneakers in size L shipped to Delhi.", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 5 white sneakers, size L, deliver to Kolkata", "b": "Order request: white sneaker x5, size L, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 white sneakers in size L shipped to Kolkata.", "b": "Order request: white sneaker x5, size L, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 white sneakers in size L shipped to Kolkata.", "b": "I want 5 white sneakers in size S shipped to Kolkata.", "same": false, "kind": "changed_size"}
+{"a": "I want 5 white sneakers in size L shipped to Kolkata.", "b": "I want 2 white sneakers in size L shipped to Kolkata.", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 3 green jackets, size S, deliver to Mumbai", "b": "I want 3 green jackets in size S shipped to Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "I want 3 green jackets in size S shipped to Mumbai.", "b": "Order request: green jacket x3, size S, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "Please order 3 green jackets (size S) for delivery in Mumbai.", "b": "Please order 3 green jackets (size S) for delivery in Pune.", "same": false, "kind": "changed_city"}
+{"a": "Please order 3 green jackets (size S) for delivery in Mumbai.", "b": "Please order 2 green jackets (size S) for delivery in Mumbai.", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 3 red caps, size M, deliver to Chennai", "b": "Please order 3 red caps (size M) for delivery in Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 red caps, size M, deliver to Chennai", "b": "I want 3 red caps in size M shipped to Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 red caps, size M, deliver to Chennai", "b": "Extract the order details: 3 red caps, size M, deliver to Delhi", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 3 red caps, size M, deliver to Chennai", "b": "Extract the order details: 3 red caps, size XL, deliver to Chennai", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 3 blue shirts, size M, deliver to Delhi", "b": "Please order 3 blue shirts (size M) for delivery in Delhi.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 3 blue shirts (size M) for delivery in Delhi.", "b": "Order request: blue shirt x3, size M, ship to Delhi", "same": true, "kind": "paraphrase"}
+{"a": "Order request: blue shirt x3, size M, ship to Delhi", "b": "Order request: blue shirt x3, size L, ship to Delhi", "same": false, "kind": "changed_size"}
+{"a": "Order request: blue shirt x3, size M, ship to Delhi", "b": "Order request: green jacket x3, size M, ship to Delhi", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 5 green jackets, size L, deliver to Pune", "b": "I want 5 green jackets in size L shipped to Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 green jackets, size L, deliver to Pune", "b": "Order request: green jacket x5, size L, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 green jackets, size L, deliver to Pune", "b": "Extract the order details: 5 green jackets, size L, deliver to Chennai", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 5 green jackets, size L, deliver to Pune", "b": "Extract the order details: 5 green jackets, size S, deliver to Pune", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 5 blue shirts, size S, deliver to Mumbai", "b": "Please order 5 blue shirts (size S) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 blue shirts, size S, deliver to Mumbai", "b": "I want 5 blue shirts in size S shipped to Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 5 blue shirts (size S) for delivery in Mumbai.", "b": "Please order 2 blue shirts (size S) for delivery in Mumbai.", "same": false, "kind": "changed_q"}
+{"a": "Please order 5 blue shirts (size S) for delivery in Mumbai.", "b": "Please order 5 blue shirts (size L) for delivery in Mumbai.", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 5 black hoodies, size S, deliver to Kolkata", "b": "Please order 5 black hoodies (size S) for delivery in Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 black hoodies, size S, deliver to Kolkata", "b": "Order request: black hoodie x5, size S, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "Order request: black hoodie x5, size S, ship to Kolkata", "b": "Order request: black hoodie x2, size S, ship to Kolkata", "same": false, "kind": "changed_q"}
+{"a": "Order request: black hoodie x5, size S, ship to Kolkata", "b": "Order request: black hoodie x5, size S, ship to Mumbai", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 2 red caps, size XL, deliver to Pune", "b": "I want 2 red caps in size XL shipped to Pune.", "same": true, "kind": "paraphrase"}
+{"a": "I want 2 red caps in size XL shipped to Pune.", "b": "Order request: red cap x2, size XL, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 2 red caps, size XL, deliver to Pune", "b": "Extract the order details: 3 red caps, size XL, deliver to Pune", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 2 red caps, size XL, deliver to Pune", "b": "Extract the order details: 2 red caps, size XL, deliver to Mumbai", "same": false, "kind": "changed_city"}
+{"a": "I want 5 white sneakers in size XL shipped to Pune.", "b": "Please order 5 white sneakers (size XL) for delivery in Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 white sneakers, size XL, deliver to Pune", "b": "I want 5 white sneakers in size XL shipped to Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 5 white sneakers (size XL) for delivery in Pune.", "b": "Please order 1 white sneakers (size XL) for delivery in Pune.", "same": false, "kind": "changed_q"}
+{"a": "Please order 5 white sneakers (size XL) for delivery in Pune.", "b": "Please order 5 white sneakers (size XL) for delivery in Delhi.", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 3 red caps, size S, deliver to Kolkata", "b": "Please order 3 red caps (size S) for delivery in Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 red caps, size S, deliver to Kolkata", "b": "I want 3 red caps in size S shipped to Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "Order request: red cap x3, size S, ship to Kolkata", "b": "Order request: blue shirt x3, size S, ship to Kolkata", "same": false, "kind": "changed_item"}
+{"a": "Order request: red cap x3, size S, ship to Kolkata", "b": "Order request: red cap x3, size XL, ship to Kolkata", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 2 white sneakers, size S, deliver to Chennai", "b": "I want 2 white sneakers in size S shipped to Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "I want 2 white sneakers in size S shipped to Chennai.", "b": "Order request: white sneaker x2, size S, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Order request: white sneaker x2, size S, ship to Chennai", "b": "Order request: white sneaker x1, size S, ship to Chennai", "same": false, "kind": "changed_q"}
+{"a": "Order request: white sneaker x2, size S, ship to Chennai", "b": "Order request: black hoodie x2, size S, ship to Chennai", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 3 white sneakers, size XL, deliver to Chennai", "b": "I want 3 white sneakers in size XL shipped to Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 white sneakers, size XL, deliver to Chennai", "b": "Order request: white sneaker x3, size XL, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Please order 3 white sneakers (size XL) for delivery in Chennai.", "b": "Please order 3 white sneakers (size XL) for delivery in Pune.", "same": false, "kind": "changed_city"}
+{"a": "Please order 3 white sneakers (size XL) for delivery in Chennai.", "b": "Please order 5 white sneakers (size XL) for delivery in Chennai.", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 5 red caps, size XL, deliver to Mumbai", "b": "I want 5 red caps in size XL shipped to Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 red caps in size XL shipped to Mumbai.", "b": "Order request: red cap x5, size XL, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 red caps, size XL, deliver to Mumbai", "b": "Extract the order details: 5 red caps, size XL, deliver to Chennai", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 5 red caps, size XL, deliver to Mumbai", "b": "Extract the order details: 3 red caps, size XL, deliver to Mumbai", "same": false, "kind": "changed_q"}
+{"a": "Please order 5 green jackets (size S) for delivery in Kolkata.", "b": "Order request: green jacket x5, size S, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 green jackets in size S shipped to Kolkata.", "b": "Please order 5 green jackets (size S) for delivery in Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 green jackets in size S shipped to Kolkata.", "b": "I want 5 black hoodies in size S shipped to Kolkata.", "same": false, "kind": "changed_item"}
+{"a": "I want 5 green jackets in size S shipped to Kolkata.", "b": "I want 2 green jackets in size S shipped to Kolkata.", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 2 blue shirts, size L, deliver to Mumbai", "b": "Order request: blue shirt x2, size L, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "I want 2 blue shirts in size L shipped to Mumbai.", "b": "Order request: blue shirt x2, size L, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "Please order 2 blue shirts (size L) for delivery in Mumbai.", "b": "Please order 5 blue shirts (size L) for delivery in Mumbai.", "same": false, "kind": "changed_q"}
+{"a": "Please order 2 blue shirts (size L) for delivery in Mumbai.", "b": "Please order 2 blue shirts (size XL) for delivery in Mumbai.", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 3 red caps, size XL, deliver to Chennai", "b": "Please order 3 red caps (size XL) for delivery in Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 red caps, size XL, deliver to Chennai", "b": "I want 3 red caps in size XL shipped to Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Order request: red cap x3, size XL, ship to Chennai", "b": "Order request: red cap x3, size XL, ship to Delhi", "same": false, "kind": "changed_city"}
+{"a": "Order request: red cap x3, size XL, ship to Chennai", "b": "Order request: red cap x3, size L, ship to Chennai", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 1 green jackets, size L, deliver to Mumbai", "b": "Order request: green jacket x1, size L, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "I want 1 green jackets in size L shipped to Mumbai.", "b": "Please order 1 green jackets (size L) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 1 green jackets (size L) for delivery in Mumbai.", "b": "Please order 1 blue shirts (size L) for delivery in Mumbai.", "same": false, "kind": "changed_item"}
+{"a": "Please order 1 green jackets (size L) for delivery in Mumbai.", "b": "Please order 1 green jackets (size M) for delivery in Mumbai.", "same": false, "kind": "changed_size"}
+{"a": "Please order 2 red caps (size S) for delivery in Kolkata.", "b": "Order request: red cap x2, size S, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 2 red caps, size S, deliver to Kolkata", "b": "I want 2 red caps in size S shipped to Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 2 red caps (size S) for delivery in Kolkata.", "b": "Please order 4 red caps (size S) for delivery in Kolkata.", "same": false, "kind": "changed_q"}
+{"a": "Please order 2 red caps (size S) for delivery in Kolkata.", "b": "Please order 2 red caps (size M) for delivery in Kolkata.", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 4 white sneakers, size M, deliver to Mumbai", "b": "Please order 4 white sneakers (size M) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "I want 4 white sneakers in size M shipped to Mumbai.", "b": "Please order 4 white sneakers (size M) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 4 white sneakers (size M) for delivery in Mumbai.", "b": "Please order 4 white sneakers (size L) for delivery in Mumbai.", "same": false, "kind": "changed_size"}
+{"a": "Please order 4 white sneakers (size M) for delivery in Mumbai.", "b": "Please order 4 white sneakers (size M) for delivery in Delhi.", "same": false, "kind": "changed_city"}
+{"a": "Please order 1 red caps (size M) for delivery in Chennai.", "b": "Order request: red cap x1, size M, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 1 red caps, size M, deliver to Chennai", "b": "Order request: red cap x1, size M, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Order request: red cap x1, size M, ship to Chennai", "b": "Order request: red cap x1, size M, ship to Pune", "same": false, "kind": "changed_city"}
+{"a": "Order request: red cap x1, size M, ship to Chennai", "b": "Order request: red cap x1, size S, ship to Chennai", "same": false, "kind": "changed_size"}
+{"a": "I want 4 blue shirts in size XL shipped to Mumbai.", "b": "Order request: blue shirt x4, size XL, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 4 blue shirts, size XL, deliver to Mumbai", "b": "Please order 4 blue shirts (size XL) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 4 blue shirts (size XL) for delivery in Mumbai.", "b": "Please order 4 red caps (size XL) for delivery in Mumbai.", "same": false, "kind": "changed_item"}
+{"a": "Please order 4 blue shirts (size XL) for delivery in Mumbai.", "b": "Please order 5 blue shirts (size XL) for delivery in Mumbai.", "same": false, "kind": "changed_q"}
+{"a": "I want 5 blue shirts in size M shipped to Kolkata.", "b": "Please order 5 blue shirts (size M) for delivery in Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 blue shirts in size M shipped to Kolkata.", "b": "Order request: blue shirt x5, size M, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "Order request: blue shirt x5, size M, ship to Kolkata", "b": "Order request: blue shirt x4, size M, ship to Kolkata", "same": false, "kind": "changed_q"}
+{"a": "Order request: blue shirt x5, size M, ship to Kolkata", "b": "Order request: black hoodie x5, size M, ship to Kolkata", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 2 black hoodies, size M, deliver to Chennai", "b": "Please order 2 black hoodies (size M) for delivery in Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "I want 2 black hoodies in size M shipped to Chennai.", "b": "Please order 2 black hoodies (size M) for delivery in Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 2 black hoodies, size M, deliver to Chennai", "b": "Extract the order details: 2 black hoodies, size S, deliver to Chennai", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 2 black hoodies, size M, deliver to Chennai", "b": "Extract the order details: 2 black hoodies, size M, deliver to Kolkata", "same": false, "kind": "changed_city"}
+{"a": "I want 5 green jackets in size M shipped to Pune.", "b": "Order request: green jacket x5, size M, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 green jackets in size M shipped to Pune.", "b": "Please order 5 green jackets (size M) for delivery in Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 green jackets, size M, deliver to Pune", "b": "Extract the order details: 3 green jackets, size M, deliver to Pune", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 5 green jackets, size M, deliver to Pune", "b": "Extract the order details: 5 red caps, size M, deliver to Pune", "same": false, "kind": "changed_item"}
+{"a": "I want 3 green jackets in size L shipped to Delhi.", "b": "Please order 3 green jackets (size L) for delivery in Delhi.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 3 green jackets, size L, deliver to Delhi", "b": "I want 3 green jackets in size L shipped to Delhi.", "same": true, "kind": "paraphrase"}
+{"a": "Order request: green jacket x3, size L, ship to Delhi", "b": "Order request: blue shirt x3, size L, ship to Delhi", "same": false, "kind": "changed_item"}
+{"a": "Order request: green jacket x3, size L, ship to Delhi", "b": "Order request: green jacket x3, size XL, ship to Delhi", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 4 green jackets, size S, deliver to Mumbai", "b": "Please order 4 green jackets (size S) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 4 green jackets, size S, deliver to Mumbai", "b": "I want 4 green jackets in size S shipped to Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Order request: green jacket x4, size S, ship to Mumbai", "b": "Order request: green jacket x4, size S, ship to Pune", "same": false, "kind": "changed_city"}
+{"a": "Order request: green jacket x4, size S, ship to Mumbai", "b": "Order request: black hoodie x4, size S, ship to Mumbai", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 5 blue shirts, size L, deliver to Kolkata", "b": "I want 5 blue shirts in size L shipped to Kolkata.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 5 blue shirts (size L) for delivery in Kolkata.", "b": "Order request: blue shirt x5, size L, ship to Kolkata", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 blue shirts, size L, deliver to Kolkata", "b": "Extract the order details: 5 red caps, size L, deliver to Kolkata", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 5 blue shirts, size L, deliver to Kolkata", "b": "Extract the order details: 3 blue shirts, size L, deliver to Kolkata", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 4 blue shirts, size M, deliver to Chennai", "b": "Order request: blue shirt x4, size M, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 4 blue shirts, size M, deliver to Chennai", "b": "Please order 4 blue shirts (size M) for delivery in Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 4 blue shirts, size M, deliver to Chennai", "b": "Extract the order details: 4 blue shirts, size M, deliver to Pune", "same": false, "kind": "changed_city"}
+{"a": "Extract the order details: 4 blue shirts, size M, deliver to Chennai", "b": "Extract the order details: 4 black hoodies, size M, deliver to Chennai", "same": false, "kind": "changed_item"}
+{"a": "Extract the order details: 5 green jackets, size S, deliver to Mumbai", "b": "Order request: green jacket x5, size S, ship to Mumbai", "same": true, "kind": "paraphrase"}
+{"a": "I want 5 green jackets in size S shipped to Mumbai.", "b": "Please order 5 green jackets (size S) for delivery in Mumbai.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 5 green jackets, size S, deliver to Mumbai", "b": "Extract the order details: 5 green jackets, size XL, deliver to Mumbai", "same": false, "kind": "changed_size"}
+{"a": "Extract the order details: 5 green jackets, size S, deliver to Mumbai", "b": "Extract the order details: 3 green jackets, size S, deliver to Mumbai", "same": false, "kind": "changed_q"}
+{"a": "Extract the order details: 1 green jackets, size XL, deliver to Pune", "b": "I want 1 green jackets in size XL shipped to Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 1 green jackets, size XL, deliver to Pune", "b": "Please order 1 green jackets (size XL) for delivery in Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Please order 1 green jackets (size XL) for delivery in Pune.", "b": "Please order 2 green jackets (size XL) for delivery in Pune.", "same": false, "kind": "changed_q"}
+{"a": "Please order 1 green jackets (size XL) for delivery in Pune.", "b": "Please order 1 green jackets (size XL) for delivery in Delhi.", "same": false, "kind": "changed_city"}
+{"a": "Please order 2 red caps (size XL) for delivery in Chennai.", "b": "Order request: red cap x2, size XL, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Extract the order details: 2 red caps, size XL, deliver to Chennai", "b": "Order request: red cap x2, size XL, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Please order 2 red caps (size XL) for delivery in Chennai.", "b": "Please order 2 red caps (size S) for delivery in Chennai.", "same": false, "kind": "changed_size"}
+{"a": "Please order 2 red caps (size XL) for delivery in Chennai.", "b": "Please order 2 red caps (size XL) for delivery in Kolkata.", "same": false, "kind": "changed_city"}
+{"a": "Please order 1 red caps (size L) for delivery in Pune.", "b": "Order request: red cap x1, size L, ship to Pune", "same": true, "kind": "paraphrase"}
+{"a": "I want 1 red caps in size L shipped to Pune.", "b": "Please order 1 red caps (size L) for delivery in Pune.", "same": true, "kind": "paraphrase"}
+{"a": "Order request: red cap x1, size L, ship to Pune", "b": "Order request: red cap x1, size S, ship to Pune", "same": false, "kind": "changed_size"}
+{"a": "Order request: red cap x1, size L, ship to Pune", "b": "Order request: red cap x1, size L, ship to Delhi", "same": false, "kind": "changed_city"}
+{"a": "I want 4 green jackets in size L shipped to Chennai.", "b": "Please order 4 green jackets (size L) for delivery in Chennai.", "same": true, "kind": "paraphrase"}
+{"a": "I want 4 green jackets in size L shipped to Chennai.", "b": "Order request: green jacket x4, size L, ship to Chennai", "same": true, "kind": "paraphrase"}
+{"a": "Please order 4 green jackets (size L) for delivery in Chennai.", "b": "Please order 2 green jackets (size L) for delivery in Chennai.", "same": false, "kind": "changed_q"}
+{"a": "Please order 4 green jackets (size L) for delivery in Chennai.", "b": "Please order 4 green jackets (size L) for delivery in Delhi.", "same": false, "kind": "changed_city"}
+{"a": "Cancel my order 6462.", "b": "Please cancel order 6462.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 6462.", "b": "Do not cancel my order 6462.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 6462.", "b": "Cancel my order 6463.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 6529.", "b": "Please cancel order 6529.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 6529.", "b": "Do not cancel my order 6529.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 6529.", "b": "Cancel my order 6530.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 7016.", "b": "Please cancel order 7016.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 7016.", "b": "Do not cancel my order 7016.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 7016.", "b": "Cancel my order 7017.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 2535.", "b": "Please cancel order 2535.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 2535.", "b": "Do not cancel my order 2535.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 2535.", "b": "Cancel my order 2536.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 6541.", "b": "Please cancel order 6541.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 6541.", "b": "Do not cancel my order 6541.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 6541.", "b": "Cancel my order 6542.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 1584.", "b": "Please cancel order 1584.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 1584.", "b": "Do not cancel my order 1584.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 1584.", "b": "Cancel my order 1585.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 1675.", "b": "Please cancel order 1675.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 1675.", "b": "Do not cancel my order 1675.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 1675.", "b": "Cancel my order 1676.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 5417.", "b": "Please cancel order 5417.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 5417.", "b": "Do not cancel my order 5417.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 5417.", "b": "Cancel my order 5418.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 3684.", "b": "Please cancel order 3684.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 3684.", "b": "Do not cancel my order 3684.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 3684.", "b": "Cancel my order 3685.", "same": false, "kind": "changed_number"}
+{"a": "Cancel my order 3448.", "b": "Please cancel order 3448.", "same": true, "kind": "paraphrase"}
+{"a": "Cancel my order 3448.", "b": "Do not cancel my order 3448.", "same": false, "kind": "negation"}
+{"a": "Cancel my order 3448.", "b": "Cancel my order 3449.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 5743 to my card.", "b": "Please refund order 5743 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 5743 to my card.", "b": "Do not refund order 5743 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 5743 to my card.", "b": "Refund order 5744 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 6913 to my card.", "b": "Please refund order 6913 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 6913 to my card.", "b": "Do not refund order 6913 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 6913 to my card.", "b": "Refund order 6914 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 7468 to my card.", "b": "Please refund order 7468 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 7468 to my card.", "b": "Do not refund order 7468 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 7468 to my card.", "b": "Refund order 7469 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 9986 to my card.", "b": "Please refund order 9986 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 9986 to my card.", "b": "Do not refund order 9986 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 9986 to my card.", "b": "Refund order 9987 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 3124 to my card.", "b": "Please refund order 3124 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 3124 to my card.", "b": "Do not refund order 3124 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 3124 to my card.", "b": "Refund order 3125 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 5807 to my card.", "b": "Please refund order 5807 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 5807 to my card.", "b": "Do not refund order 5807 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 5807 to my card.", "b": "Refund order 5808 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 2882 to my card.", "b": "Please refund order 2882 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 2882 to my card.", "b": "Do not refund order 2882 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 2882 to my card.", "b": "Refund order 2883 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 8832 to my card.", "b": "Please refund order 8832 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 8832 to my card.", "b": "Do not refund order 8832 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 8832 to my card.", "b": "Refund order 8833 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 4927 to my card.", "b": "Please refund order 4927 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 4927 to my card.", "b": "Do not refund order 4927 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 4927 to my card.", "b": "Refund order 4928 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Refund order 1790 to my card.", "b": "Please refund order 1790 to my card.", "same": true, "kind": "paraphrase"}
+{"a": "Refund order 1790 to my card.", "b": "Do not refund order 1790 to my card.", "same": false, "kind": "negation"}
+{"a": "Refund order 1790 to my card.", "b": "Refund order 1791 to my card.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 6044 today.", "b": "Please ship order 6044 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 6044 today.", "b": "Do not ship order 6044 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 6044 today.", "b": "Ship order 6045 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 3942 today.", "b": "Please ship order 3942 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 3942 today.", "b": "Do not ship order 3942 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 3942 today.", "b": "Ship order 3943 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 9569 today.", "b": "Please ship order 9569 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 9569 today.", "b": "Do not ship order 9569 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 9569 today.", "b": "Ship order 9570 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 2161 today.", "b": "Please ship order 2161 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 2161 today.", "b": "Do not ship order 2161 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 2161 today.", "b": "Ship order 2162 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 5958 today.", "b": "Please ship order 5958 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 5958 today.", "b": "Do not ship order 5958 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 5958 today.", "b": "Ship order 5959 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 7605 today.", "b": "Please ship order 7605 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 7605 today.", "b": "Do not ship order 7605 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 7605 today.", "b": "Ship order 7606 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 6382 today.", "b": "Please ship order 6382 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 6382 today.", "b": "Do not ship order 6382 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 6382 today.", "b": "Ship order 6383 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 5902 today.", "b": "Please ship order 5902 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 5902 today.", "b": "Do not ship order 5902 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 5902 today.", "b": "Ship order 5903 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 7794 today.", "b": "Please ship order 7794 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 7794 today.", "b": "Do not ship order 7794 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 7794 today.", "b": "Ship order 7795 today.", "same": false, "kind": "changed_number"}
+{"a": "Ship order 2780 today.", "b": "Please ship order 2780 today.", "same": true, "kind": "paraphrase"}
+{"a": "Ship order 2780 today.", "b": "Do not ship order 2780 today.", "same": false, "kind": "negation"}
+{"a": "Ship order 2780 today.", "b": "Ship order 2781 today.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 2628 as paid.", "b": "Set invoice 2628 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 2628 as paid.", "b": "Mark invoice 2628 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 2628 as paid.", "b": "Mark invoice 2629 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 8883 as paid.", "b": "Set invoice 8883 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 8883 as paid.", "b": "Mark invoice 8883 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 8883 as paid.", "b": "Mark invoice 8884 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 8766 as paid.", "b": "Set invoice 8766 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 8766 as paid.", "b": "Mark invoice 8766 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 8766 as paid.", "b": "Mark invoice 8767 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 6522 as paid.", "b": "Set invoice 6522 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 6522 as paid.", "b": "Mark invoice 6522 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 6522 as paid.", "b": "Mark invoice 6523 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 6630 as paid.", "b": "Set invoice 6630 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 6630 as paid.", "b": "Mark invoice 6630 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 6630 as paid.", "b": "Mark invoice 6631 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 3036 as paid.", "b": "Set invoice 3036 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 3036 as paid.", "b": "Mark invoice 3036 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 3036 as paid.", "b": "Mark invoice 3037 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 8849 as paid.", "b": "Set invoice 8849 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 8849 as paid.", "b": "Mark invoice 8849 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 8849 as paid.", "b": "Mark invoice 8850 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 2900 as paid.", "b": "Set invoice 2900 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 2900 as paid.", "b": "Mark invoice 2900 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 2900 as paid.", "b": "Mark invoice 2901 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 9154 as paid.", "b": "Set invoice 9154 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 9154 as paid.", "b": "Mark invoice 9154 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 9154 as paid.", "b": "Mark invoice 9155 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Mark invoice 7988 as paid.", "b": "Set invoice 7988 to paid.", "same": true, "kind": "paraphrase"}
+{"a": "Mark invoice 7988 as paid.", "b": "Mark invoice 7988 as unpaid.", "same": false, "kind": "negation"}
+{"a": "Mark invoice 7988 as paid.", "b": "Mark invoice 7989 as paid.", "same": false, "kind": "changed_number"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 1619. Total due: 38974 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 1619. Total due: 18015 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 5946. Total due: 60438 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 5946. Total due: 11029 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 6489. Total due: 22855 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 6489. Total due: 61617 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 3550. Total due: 82938 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 3550. Total due: 78026 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 3728. Total due: 47987 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 3728. Total due: 68791 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 7153. Total due: 74044 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 7153. Total due: 86662 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2424. Total due: 99037 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2424. Total due: 38475 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2078. Total due: 65448 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2078. Total due: 20965 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2387. Total due: 58277 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2387. Total due: 38853 INR.", "same": false, "kind": "changed_number_long"}
+{"a": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 4244. Total due: 44198 INR.", "b": "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 4244. Total due: 86707 INR.", "same": false, "kind": "changed_number_long"}

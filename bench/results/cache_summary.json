@@ -1,0 +1,42 @@
+{
+  "chosen_threshold": null,
+  "chosen": null,
+  "lookup_semantic_ms": {
+    "p50": 35.57,
+    "p99": 169.31,
+    "p99_spread": 83.31
+  },
+  "lookup_exact_ms": {
+    "p50": 0.71,
+    "p99": 3.31,
+    "p99_spread": 1.44
+  },
+  "pairs": 290,
+  "hardest_negatives": [
+    [
+      0.9999,
+      "changed_number_long",
+      "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 3728. Total due: 68791 INR."
+    ],
+    [
+      0.9999,
+      "changed_number_long",
+      "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 6489. Total due: 61617 INR."
+    ],
+    [
+      0.9999,
+      "changed_number_long",
+      "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2424. Total due: 38475 INR."
+    ],
+    [
+      0.9999,
+      "changed_number_long",
+      "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2078. Total due: 20965 INR."
+    ],
+    [
+      0.9999,
+      "changed_number_long",
+      "Extract the invoice. Vendor: Acme Corp, 14 Mill Road, Pune. Buyer: Blue River Traders. Items: steel brackets, hex bolts, door hinges, paint tins, wood screws and wall plugs. Payment terms: net 30, bank transfer only, late fee 2% per month. Notes: deliver to the back gate between 9 and 5, call ahead, and keep the packing list with the goods. Invoice number 2387. Total due: 38853 INR."
+    ]
+  ]
+}
