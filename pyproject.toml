@@ -4,9 +4,17 @@ version = "0.1.0"
 description = "Structured-output LLM gateway with semantic cache, on-device fallback and grammar-constrained decoding"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "aiosqlite>=0.22.1",
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
     "jsonschema>=4.26.0",
     "mlx-lm>=0.32.2 ; sys_platform == 'darwin'",
     "numpy>=2.4.6",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sse-starlette>=3.8.0",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.57.0",
 ]
 
 [build-system]
@@ -29,12 +37,16 @@ strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["gateway/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [dependency-groups]
 dev = [
+    "honcho>=2.0.0",
     "hypothesis>=6.173.3",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.7",
     "types-jsonschema>=4.26.0.20261006",
 ]

@@ -20,6 +20,7 @@ import numpy as np
 from gateway.grammar.sampler import generate
 from gateway.grammar.schema_to_cfg import compile_schema
 from gateway.worker.mlx_backend import MLXBackend
+from gateway.worker.prompt import build_messages
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,13 +37,8 @@ def main() -> None:
     rows, mask_ms, sampled_mask_ms = [], [], []
     for case in cases:
         schema, grammar = case["schema"], compile_schema(case["schema"])
-        # The grammar forces compact JSON, so ask for it: spaced examples distort the model.
-        compact = json.dumps(schema, separators=(",", ":"))
-        system = f"Answer only with compact JSON (no spaces) that matches this schema:\n{compact}"
         for prompt in case["prompts"]:
-            step = backend.logits_fn(
-                [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
-            )
+            step = backend.logits_fn(build_messages(prompt, schema))
             t0 = time.perf_counter()
             events = list(generate(step, grammar, backend.masker, args.max_tokens))
             seconds = time.perf_counter() - t0
