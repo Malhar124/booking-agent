@@ -1,0 +1,8 @@
+# macOS-26.5.1-arm64-arm-64bit arm64 model=mlx-community/Qwen2.5-3B-Instruct-4bit mlx=0.32.5 mlx_lm=0.32.2
+schema,valid,tokens,seconds,tok_per_s,mask_ms_max,output
+order,True,19,2.831,6.7,464.7,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+order,True,19,4.058,4.7,4.81,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+sentiment,True,18,3.169,5.7,3.11,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+sentiment,True,18,3.242,5.6,2.43,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+invoice,True,43,9.298,4.6,901.28,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}],""paid"":false,""notes"":""Not paid yet.""}"
+invoice,True,52,14.399,3.6,1209.94,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}],""paid"":true,""notes"":""Paid in cash""}"
