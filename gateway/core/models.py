@@ -94,3 +94,21 @@ class Health(BaseModel):
     gateway: str
     worker: str
     mock_cloud: str
+
+
+class CacheEntry(BaseModel):
+    id: int
+    prompt: str
+    output: Any
+    hits: int
+    last_similarity: float | None
+    created_at: str
+    expires_at: str
+
+
+class CacheGroup(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    schema_hash: str
+    schema_: dict[str, Any] = Field(alias="schema")
+    threshold: float
+    entries: list[CacheEntry]

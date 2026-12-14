@@ -9,15 +9,18 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from sse_starlette import EventSourceResponse
 
 from gateway.config import Settings
+from gateway.core.cache import SemanticCache
 from gateway.core.circuit_breaker import CircuitBreaker
 from gateway.core.clients import CloudClient, LocalClient
 from gateway.core.metrics import summarize
 from gateway.core.models import (
     BreakerSnapshot,
+    CacheEntry,
+    CacheGroup,
     GenerateRequest,
     GenerateResponse,
     Health,
@@ -27,6 +30,7 @@ from gateway.core.models import (
 from gateway.core.router import Prepared, RouteError, Router
 from gateway.db import queries
 from gateway.db.connection import connect
+from gateway.embedding import make_embedder
 from gateway.mock_cloud.chaos import Chaos
 
 _WINDOW = re.compile(r"^(\d{1,6})([smhd])$")
@@ -60,15 +64,26 @@ def create_app(
         breaker = CircuitBreaker(
             settings.breaker_failures, settings.breaker_window_s, settings.breaker_cooldown_s
         )
+        cache = SemanticCache(
+            db,
+            make_embedder(settings),
+            settings.faiss_dir,
+            settings.cache_default_threshold,
+            settings.cache_ttl_hours,
+        )
+        await cache.load()
         app.state.cloud_http, app.state.worker_http, app.state.db = cloud_http, worker_http, db
+        app.state.cache = cache
         app.state.router = Router(
             settings,
             db,
             CloudClient(cloud_http, settings.cloud_timeout_s),
             LocalClient(worker_http),
             breaker,
+            cache,
         )
         yield
+        cache.save()
         await cloud_http.aclose()
         await worker_http.aclose()
         await db.close()
@@ -129,6 +144,32 @@ def create_app(
     @app.put("/v1/chaos", response_model=Chaos)
     async def put_chaos(chaos: Chaos) -> Any:
         return await _cloud_call(app, "PUT", chaos.model_dump())
+
+    @app.get("/v1/cache", response_model=list[CacheGroup])
+    async def list_cache() -> list[CacheGroup]:
+        groups: dict[str, CacheGroup] = {}
+        for r in await queries.cache_listing(app.state.db):
+            g = groups.setdefault(
+                r["schema_hash"],
+                CacheGroup(
+                    schema_hash=r["schema_hash"],
+                    schema=json.loads(r["schema_json"]),
+                    threshold=r["threshold"],
+                    entries=[],
+                ),
+            )
+            g.entries.append(CacheEntry(**r, output=json.loads(r["output_json"])))
+        return list(groups.values())
+
+    @app.delete("/v1/cache/{entry_id}", status_code=204)
+    async def delete_entry(entry_id: int) -> Response:
+        if not await app.state.cache.delete(entry_id):
+            raise _error(404, "not_found", f"no cache entry {entry_id}")
+        return Response(status_code=204)
+
+    @app.delete("/v1/cache")
+    async def clear_cache() -> dict[str, int]:
+        return {"deleted": await app.state.cache.clear()}
 
     @app.get("/healthz", response_model=Health)
     async def healthz() -> Health:

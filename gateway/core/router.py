@@ -12,6 +12,7 @@ import aiosqlite
 import structlog
 
 from gateway.config import Settings
+from gateway.core.cache import SemanticCache, Vector
 from gateway.core.circuit_breaker import CircuitBreaker
 from gateway.core.clients import CloudClient, CloudError, LocalClient, LocalError
 from gateway.core.models import GenerateRequest
@@ -50,14 +51,10 @@ class Router:
         cloud: CloudClient,
         local: LocalClient,
         breaker: CircuitBreaker,
+        cache: SemanticCache | None = None,
     ) -> None:
-        self.settings, self.db, self.cloud, self.local, self.breaker = (
-            settings,
-            db,
-            cloud,
-            local,
-            breaker,
-        )
+        self.settings, self.db, self.cloud, self.local = settings, db, cloud, local
+        self.breaker, self.cache = breaker, cache
         self.local_depth = 0  # local jobs waiting or running (load shedding, spec 8.6)
 
     def prepare(self, req: GenerateRequest) -> Prepared:
@@ -104,6 +101,14 @@ class Router:
 
     async def _route(self, p: Prepared, t0: float, row: dict[str, Any]) -> AsyncIterator[Event]:
         req, opts = p.req, p.req.options
+        vec: Vector | None = None
+        if opts.use_cache and self.cache and opts.force_path in (None, "cache"):
+            row["path"] = "cache"
+            hit, vec = await self.cache.lookup(p.schema_hash, req.prompt, p.canonical)
+            if hit:
+                yield "path", {"path": "cache", "reason": None}
+                yield "done", self._done(row, t0, "cache", hit.output, similarity=hit.similarity)
+                return
         if opts.force_path == "cache":
             row["path"] = "cache"
             raise RouteError(404, "cache_miss", "no cached answer for this prompt and schema")
@@ -127,6 +132,7 @@ class Router:
                     yield "path", {"path": "cloud", "reason": None}
                     cost = self.settings.cloud_cost_per_request_usd
                     yield "done", self._done(row, t0, "cloud", output, tokens=tokens, cost_usd=cost)
+                    await self._store(p, output, vec)
                     return
             else:
                 reason = "breaker_open"
@@ -162,6 +168,12 @@ class Router:
             "done",
             self._done(row, t0, "local", output, ttft_ms=ttft, tokens=tokens, failover_ms=failover),
         )
+        await self._store(p, output, vec)
+
+    async def _store(self, p: Prepared, output: Any, vec: Vector | None) -> None:
+        # After "done", so the store does not add to the answer's latency.
+        if p.req.options.use_cache and self.cache:
+            await self.cache.store(p.schema_hash, p.canonical, p.req.prompt, output, vec)
 
     def _done(
         self, row: dict[str, Any], t0: float, path: str, output: Any, **extra: Any
