@@ -127,3 +127,9 @@ def test_shortest_completion_finishes_every_prefix_with_a_valid_document(schema,
         full = data[:i] + shortest_completion(state)
         assert accepts(schema, full), full
         jsonschema.validate(json.loads(full), schema)
+
+
+def test_objects_with_many_optional_properties_compile_and_parse():
+    # Per-index candidate tuples made this quadratic: 3,000 properties took 11 s.
+    props = {f"p{i}": {"type": "null"} for i in range(3_000)}
+    assert accepts({"type": "object", "properties": props}, '{"p3":null,"p2999":null}')

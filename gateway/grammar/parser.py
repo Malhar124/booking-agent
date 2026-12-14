@@ -251,13 +251,13 @@ def _finish(f: Frame) -> bytes:
     if ost == -1:
         return obj.shortest
     if ost == 3:
-        return obj.tail[idx]
+        return obj.tail(idx)
     if ost == 2:
-        return obj.suffix[idx - 1]
+        return obj.suffix(idx - 1)
     if ost == 1:
         pos: int = f[5]
-        keys: tuple[int, ...] = f[4]
-        return min((obj.keys[i][pos:] + obj.suffix[i] for i in keys), key=len)
+        keys: range | tuple[int, ...] = f[4]
+        return min((obj.keys[i][pos:] + obj.suffix(i) for i in keys), key=len)
     if ost == 0 and obj.can_close[idx]:
         return b"}"
-    return min((obj.keys[i] + obj.suffix[i] for i in obj.cand_at[idx]), key=len)
+    return min((obj.keys[i] + obj.suffix(i) for i in obj.cand_at[idx]), key=len)

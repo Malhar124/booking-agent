@@ -67,28 +67,33 @@ class Arr(Node):
 
 
 class Obj(Node):
-    __slots__ = ("keys", "children", "cand_at", "can_close", "tail", "suffix")
+    __slots__ = ("keys", "children", "own", "cand_at", "can_close")
 
     def __init__(self, keys: list[bytes], children: list[Node], required: list[bool]) -> None:
         n = len(keys)
         self.keys = tuple(keys)  # each is the encoded name plus ':', so keys are prefix-free
         self.children = tuple(children)
-        # tail[j]: shortest bytes to close the object when properties j.. are still open.
-        tail = [b"}"] * (n + 1)
+        # own[i]: what property i adds to the shortest output (nothing when optional).
+        self.own = tuple(
+            b"," + keys[i] + children[i].shortest if required[i] else b"" for i in range(n)
+        )
+        can_close, stop = [True] * (n + 1), [n - 1] * (n + 1)
         for i in range(n - 1, -1, -1):
-            own = b"," + keys[i] + children[i].shortest if required[i] else b""
-            tail[i] = own + tail[i + 1]
-        self.tail = tuple(tail)
-        self.suffix = tuple(children[i].shortest + tail[i + 1] for i in range(n))
-        self.can_close = tuple(not any(required[j:]) for j in range(n + 1))
-        # cand_at[j]: properties that can come next. Optional ones can be skipped,
-        # but not past the first required one.
-        cand_at = []
-        for j in range(n + 1):
-            stop = next((i for i in range(j, n) if required[i]), n - 1)
-            cand_at.append(tuple(range(j, stop + 1)))
-        self.cand_at = tuple(cand_at)
-        self.shortest = b"{" + tail[0].removeprefix(b",")
+            can_close[i] = can_close[i + 1] and not required[i]
+            stop[i] = i if required[i] else stop[i + 1]
+        self.can_close = tuple(can_close)
+        # cand_at[j]: properties that can come next. Optional ones can be skipped, but not
+        # past the first required one. Ranges keep this linear in the property count.
+        self.cand_at = tuple(range(j, stop[j] + 1) for j in range(n + 1))
+        self.shortest = b"{" + self.tail(0).removeprefix(b",")
+
+    def tail(self, j: int) -> bytes:
+        """Shortest bytes that close the object when properties j.. are still open."""
+        return b"".join(self.own[j:]) + b"}"
+
+    def suffix(self, i: int) -> bytes:
+        """Shortest bytes after the key of property i up to the end of the object."""
+        return self.children[i].shortest + self.tail(i + 1)
 
 
 def compile_schema(schema: Any) -> Node:
