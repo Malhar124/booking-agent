@@ -1,0 +1,193 @@
+"""BookingDesk HTTP API: chat over SSE, then choose an option, confirm, or read a session.
+
+Run: uv run uvicorn --factory agent.api:create_app --port 8003
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from collections import defaultdict
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any
+
+import aiosqlite
+import structlog
+from fastapi import FastAPI, HTTPException
+from fastapi import Path as PathParam
+from pydantic import BaseModel, Field, SecretStr, StringConstraints
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sse_starlette import EventSourceResponse
+
+from agent import sgd
+from agent.core import Agent, Event, Gate, JsonSource, Planner, State
+from agent.llm import Gemma
+
+log = structlog.get_logger()
+SESSION_ID = r"^[0-9a-f]{32}$"
+MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns keeps every turn
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, state TEXT NOT NULL, updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS turns (
+  id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, ts TEXT NOT NULL,
+  kind TEXT NOT NULL, input TEXT NOT NULL, events TEXT NOT NULL
+);
+"""
+SessionId = Annotated[str, PathParam(pattern=SESSION_ID)]
+
+
+class AgentSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    gemini_api_key: SecretStr = SecretStr("")
+    gemma_model: str = "gemma-4-31b-it"
+    gateway_url: str = "http://127.0.0.1:8000"
+    agent_db_path: Path = Path("data/agent.db")
+    sgd_path: Path = sgd.DATA_PATH
+
+
+class ChatRequest(BaseModel):
+    session_id: str | None = Field(None, pattern=SESSION_ID)  # none: start a session
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class SelectRequest(BaseModel):
+    index: int = Field(ge=0, le=9)
+
+
+class ConfirmRequest(BaseModel):
+    accept: bool
+
+
+class Session(BaseModel):
+    session_id: str
+    state: State
+
+
+class SSEResponse(EventSourceResponse):
+    media_type = "text/event-stream"  # at class level, so the OpenAPI document shows it
+
+
+def _error(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status, detail={"code": code, "message": message})
+
+
+def create_app(
+    settings: AgentSettings | None = None,
+    ds: sgd.Dataset | None = None,
+    gate: JsonSource | None = None,
+    llm: Planner | None = None,
+) -> FastAPI:
+    cfg = settings or AgentSettings()
+    # shortcut: in-process locks, one per session seen; fine for one process, else use the DB.
+    locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if ds is None and not cfg.sgd_path.exists():
+            raise RuntimeError(f"{cfg.sgd_path} is missing: run `make sgd` first")
+        app.state.agent = Agent(
+            ds or sgd.load(cfg.sgd_path),
+            gate or Gate(cfg.gateway_url),
+            llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
+        )
+        cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
+        async with aiosqlite.connect(cfg.agent_db_path) as db:
+            await db.executescript(SCHEMA)
+            app.state.db = db
+            yield
+
+    app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan)
+
+    async def get(sid: str) -> State | None:
+        async with app.state.db.execute("SELECT state FROM sessions WHERE id = ?", (sid,)) as cur:
+            row = await cur.fetchone()
+        return None if row is None else State.model_validate_json(row[0])
+
+    async def need(sid: str) -> State:
+        state = await get(sid)
+        if state is None:
+            raise _error(404, "session_not_found", "no such session: start a new chat")
+        return state
+
+    async def save(sid: str, state: State, kind: str, given: str, events: list[Event]) -> None:
+        state.history = state.history[-MAX_HISTORY:]
+        now = datetime.now(UTC).isoformat()
+        db = app.state.db
+        await db.execute(
+            "INSERT INTO sessions VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
+            "SET state = excluded.state, updated = excluded.updated",
+            (sid, state.model_dump_json(), now),
+        )
+        await db.execute(
+            "INSERT INTO turns (session_id, ts, kind, input, events) VALUES (?, ?, ?, ?, ?)",
+            (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
+        )
+        await db.commit()
+
+    @app.post(
+        "/v1/agent/chat",
+        response_class=SSEResponse,
+        responses={200: {"description": "SSE: step* then reply (with session_id) | error"}},
+    )
+    async def chat(req: ChatRequest) -> SSEResponse:
+        if req.session_id:
+            await need(req.session_id)  # 404 before the stream starts
+        sid = req.session_id or uuid.uuid4().hex
+
+        async def stream() -> AsyncIterator[dict[str, str]]:
+            async with locks[sid]:
+                state = await get(sid) or State()
+                events: list[Event] = []
+                try:
+                    async for e in app.state.agent.turn(state, req.message):
+                        if e["type"] == "reply":
+                            e = e | {"session_id": sid}
+                        events.append(e)
+                        yield {"event": e["type"], "data": json.dumps(e, ensure_ascii=False)}
+                except Exception:
+                    log.exception("agent_turn_failed", session_id=sid)
+                    error = {"code": "agent_error", "message": "The agent failed on this message."}
+                    yield {"event": "error", "data": json.dumps(error)}
+                    return
+                await save(sid, state, "chat", req.message, events)
+
+        return SSEResponse(stream())
+
+    @app.get("/v1/agent/sessions/{sid}", response_model=Session)
+    async def session(sid: SessionId) -> Session:
+        return Session(session_id=sid, state=await need(sid))
+
+    @app.post("/v1/agent/sessions/{sid}/select")
+    async def select(sid: SessionId, req: SelectRequest) -> list[dict[str, Any]]:
+        async with locks[sid]:
+            state = await need(sid)
+            try:
+                events: list[Event] = app.state.agent.select(state, req.index)
+            except IndexError:
+                raise _error(409, "no_such_option", "that option is not shown") from None
+            await save(sid, state, "select", str(req.index), events)
+            return events
+
+    @app.post("/v1/agent/sessions/{sid}/confirm")
+    async def confirm(sid: SessionId, req: ConfirmRequest) -> list[dict[str, Any]]:
+        async with locks[sid]:
+            state = await need(sid)
+            events: list[Event] = app.state.agent.confirm(state, req.accept)
+            await save(sid, state, "confirm", str(req.accept), events)
+            return events
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {
+            "status": "ok",
+            "planner": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
+        }
+
+    return app

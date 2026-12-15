@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from agent.core import GateError
 from agent.sgd import Dataset
 
 
@@ -133,3 +134,30 @@ DIALOGUE: dict[str, Any] = {
 }
 
 DATASET = Dataset({"Restaurants_1": SERVICE}, [DIALOGUE])
+
+
+class FakeGate:
+    """Messages in `answers` are about restaurants; their value is what the extractor returns."""
+
+    def __init__(self, answers, fail=False):
+        self.answers, self.fail = answers, fail
+
+    async def json(self, prompt, schema, max_tokens):
+        if self.fail:
+            raise GateError("worker down")
+        message = prompt.split("User: ")[1].split("\n")[0]
+        if "domain" in schema["properties"]:
+            return {"domain": "restaurant" if message in self.answers else "other"}, {}
+        return self.answers.get(message, {}), {"path": "local"}
+
+
+class FakeGemma:
+    def __init__(self, *replies):
+        self.replies, self.seen = list(replies), []
+
+    async def chat(self, system, messages, tools):
+        self.seen.append((messages, [t.name for t in tools]))
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply

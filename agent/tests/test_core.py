@@ -5,36 +5,9 @@ import pytest
 
 from agent.core import Agent, Gate, GateError, State, search
 from agent.llm import LLMError, Reply
-from agent.tests.fixtures import DATASET
+from agent.tests.fixtures import DATASET, FakeGate, FakeGemma
 
 FIND = {"intent": "FindRestaurants", "cuisine": "Italian", "city": "San Jose"}
-
-
-class FakeGate:
-    """Messages in `answers` are about restaurants; their value is what the extractor returns."""
-
-    def __init__(self, answers, fail=False):
-        self.answers, self.fail = answers, fail
-
-    async def json(self, prompt, schema, max_tokens):
-        if self.fail:
-            raise GateError("worker down")
-        message = prompt.split("User: ")[1].split("\n")[0]
-        if "domain" in schema["properties"]:
-            return {"domain": "restaurant" if message in self.answers else "other"}, {}
-        return self.answers.get(message, {}), {"path": "local"}
-
-
-class FakeGemma:
-    def __init__(self, *replies):
-        self.replies, self.seen = list(replies), []
-
-    async def chat(self, system, messages, tools):
-        self.seen.append((messages, [t.name for t in tools]))
-        reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
 
 
 async def say(agent, state, message):
@@ -146,3 +119,13 @@ async def test_gate_keeps_requests_off_the_cloud_and_rejects_invalid_answers():
     assert out == {"domain": "hotel"} and sent[0]["options"]["cloud"] is False
     with pytest.raises(GateError):
         await gate.json("p", {"type": "object"}, 16)
+
+
+async def test_a_tool_that_was_not_offered_falls_back_to_the_rules():
+    agent = Agent(DATASET, FakeGate({}), FakeGemma(Reply("", "ReserveRestaurant", 1)))
+    events = await say(agent, State(), "hello")  # no topic yet, so no tools were offered
+    assert steps(events, "plan")[0]["by"] == "rules" and state_free(events)
+
+
+def state_free(events):
+    return events[-1]["state"]["pending"] is None and events[-1]["text"].startswith("I can book")

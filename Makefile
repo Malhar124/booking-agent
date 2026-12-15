@@ -1,4 +1,4 @@
-.PHONY: setup dev test e2e lint types bench
+.PHONY: setup dev test e2e lint types bench sgd
 
 setup:
 	uv sync
@@ -6,7 +6,13 @@ setup:
 	cp -n .env.example .env || true
 	uv run pre-commit install
 
-dev:
+# SGD (CC BY-SA 4.0) stays out of git: fetched once from the pinned commit.
+data/sgd/booking.json:
+	uv run python -m agent.sgd
+
+sgd: data/sgd/booking.json
+
+dev: data/sgd/booking.json
 	uv run honcho start
 
 test:
@@ -19,7 +25,7 @@ e2e:
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
-	uv run mypy gateway/grammar gateway/core
+	uv run mypy gateway/grammar gateway/core agent --exclude agent/tests
 	pnpm --dir web exec tsc --noEmit
 	pnpm --dir web format:check
 

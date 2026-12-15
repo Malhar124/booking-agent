@@ -178,7 +178,10 @@ class Agent:
         error = "no planner"
         if self.llm:
             try:
-                reply = await self.llm.chat(SYSTEM, self._messages(state), self._tools(state))
+                tools = self._tools(state)
+                reply = await self.llm.chat(SYSTEM, self._messages(state), tools)
+                if reply.tool and reply.tool not in {t.name for t in tools}:
+                    raise LLMError("bad_response", f"tool {reply.tool!r} was not offered")
                 return reply.tool, reply.text, {"by": "gemma", "tokens": reply.tokens}
             except LLMError as e:
                 error = e.reason
