@@ -68,12 +68,6 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
             / len(rows),
             4,
         )
-    stated = [r for r in rows if r["gold_intent"]]
-    out["intent_accuracy_when_stated"] = (
-        round(sum(r["intent"] == r["gold_intent"] for r in stated) / len(stated), 4)
-        if stated
-        else None
-    )
     out["span_check_dropped"] = {
         "right": sum(r["raw_ok"] - r["grounded_ok"] for r in rows),
         "wrong": sum(
@@ -115,7 +109,6 @@ def main() -> None:
             for cond in CONDITIONS:
                 text, n, _, secs = timed(run[cond](prompt, schema))
                 values = values_of(text, schema, ds.services[c.service])
-                intent = values.pop("intent", None)
                 kept, _ = ground(ds.services[c.service], values, f"{c.context}\n{c.message}")
                 row = {
                     "condition": cond,
@@ -132,8 +125,6 @@ def main() -> None:
                     "grounded_n": len(kept),
                     "grounded_ok": sgd.score(kept, c.state),
                     "grounded_hit": sgd.score(kept, c.slots),
-                    "gold_intent": c.intent or "",
-                    "intent": intent or "",
                     "gold": json.dumps(c.slots),
                     "output": text,
                 }

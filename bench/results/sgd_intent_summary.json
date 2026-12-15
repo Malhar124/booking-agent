@@ -1,0 +1,12 @@
+{
+  "turns": 11522,
+  "turns_where_the_user_states_an_intent": 2418,
+  "keep_current": {
+    "after_turn": 0.8436,
+    "when_stated": 0.4024
+  },
+  "rule": {
+    "after_turn": 0.9418,
+    "when_stated": 0.773
+  }
+}
