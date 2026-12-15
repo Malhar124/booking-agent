@@ -106,7 +106,13 @@ export function Playground() {
     const req: GenerateRequest = {
       prompt,
       schema: parsed.schema,
-      options: { max_tokens: maxTokens, temperature, use_cache: useCache, force_path: route === "auto" ? null : route },
+      options: {
+        max_tokens: maxTokens,
+        temperature,
+        use_cache: useCache,
+        force_path: route === "auto" ? null : route,
+        cloud: true,
+      },
     };
     try {
       for await (const e of streamGenerate(req, ctrl.signal)) update((r) => apply(r, e));
