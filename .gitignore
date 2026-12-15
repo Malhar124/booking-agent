@@ -12,3 +12,4 @@ web/dist/
 .DS_Store
 web/test-results/
 web/playwright-report/
+desk/dist/

@@ -31,3 +31,19 @@ jobs:
       - run: pnpm --dir web format:check
       - run: pnpm --dir web test --run
       - run: pnpm --dir web build
+  desk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: desk/package.json
+          cache: true
+          cache_dependency_path: desk/pnpm-lock.yaml
+      - run: pnpm --dir desk install --frozen-lockfile
+      - run: pnpm --dir desk format:check
+      - run: pnpm --dir desk test --run
+      - run: pnpm --dir desk build

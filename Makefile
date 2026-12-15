@@ -3,6 +3,7 @@
 setup:
 	uv sync
 	pnpm --dir web install
+	pnpm --dir desk install
 	cp -n .env.example .env || true
 	uv run pre-commit install
 
@@ -18,6 +19,7 @@ dev: data/sgd/booking.json
 test:
 	INFERENCE_BACKEND=fake uv run pytest -q
 	pnpm --dir web test --run
+	pnpm --dir desk test --run
 
 # Starts its own stack on fake backends; needs ports 8000-8002 and 5173 free.
 e2e:
@@ -28,6 +30,8 @@ lint:
 	uv run mypy gateway/grammar gateway/core agent --exclude agent/tests
 	pnpm --dir web exec tsc --noEmit
 	pnpm --dir web format:check
+	pnpm --dir desk exec tsc --noEmit
+	pnpm --dir desk format:check
 
 # The OpenAPI document comes from the app object, so no server has to run.
 types:

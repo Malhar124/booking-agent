@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "@fontsource-variable/overpass";
+
+/* BookingDesk: airport wayfinding in daylight. Yellow marks the way out: the hand-off. */
+@theme {
+  --font-sans: "Overpass Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-concrete: #e6e9ec;
+  --color-ink: #142033;
+  --color-muted: #4b5567;
+  --color-ticket: #ffffff;
+  --color-rule: #b8c0ca;
+  --color-sign: #ffcd00;
+  --color-sign-dark: #e6b800;
+  --color-alert: #b3261e;
+}
+
+@layer base {
+  html {
+    background: var(--color-concrete);
+    color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
