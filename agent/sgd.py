@@ -117,6 +117,19 @@ def tool_schema(service: Json, intent: Json) -> Json:
     }
 
 
+def results_pool(ds: Dataset) -> dict[str, list[dict[str, str]]]:
+    """Every option SGD's services returned, per method, each once: the mock services' data."""
+    pool: dict[str, dict[str, dict[str, str]]] = {}
+    for d in ds.dialogues:
+        for turn in d["turns"]:
+            for frame in turn["frames"]:
+                if call := frame.get("service_call"):
+                    seen = pool.setdefault(call["method"], {})
+                    for e in frame.get("service_results", []):
+                        seen.setdefault(json.dumps(e, sort_keys=True), e)
+    return {method: list(seen.values()) for method, seen in pool.items()}
+
+
 # --- Test cases: one per user turn ----------------------------------------------------------
 
 Action = str  # "respond", "confirm:<intent>" or "call:<method>"

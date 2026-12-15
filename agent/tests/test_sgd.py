@@ -55,3 +55,9 @@ def test_cases_take_the_turns_own_values_and_what_the_system_did_next():
     )
     assert (yes.affirm, yes.action) == (True, "call:ReserveRestaurant")
     assert (thanks.slots, thanks.intent, thanks.action) == ({}, None, "respond")
+
+
+def test_results_pool_keeps_each_recorded_option_once_per_method():
+    pool = sgd.results_pool(DATASET)
+    assert [e["restaurant_name"] for e in pool["FindRestaurants"]] == ["Il Forno"]
+    assert pool["ReserveRestaurant"] == pool["FindRestaurants"]  # the fixture repeats one result

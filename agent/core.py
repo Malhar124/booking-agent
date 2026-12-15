@@ -1,0 +1,303 @@
+"""BookingDesk: one turn of the booking agent.
+
+SchemaGate's local model reads every value from the user's words (first the topic, then the
+fields). Gemma only picks the next step: a tool name or a short reply. Code builds the tool
+arguments from the state, validates them, and books only after an explicit confirm.
+"""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import AsyncIterator
+from typing import Any, Protocol
+
+import httpx
+import jsonschema
+from pydantic import BaseModel, Field
+
+from agent import sgd
+from agent.llm import LLMError, Reply, Tool
+
+Json = dict[str, Any]
+Event = dict[str, Any]
+
+HISTORY = 6  # earlier messages Gemma sees (even, so they start with a user message)
+SHOWN = 3  # search results per answer
+# search intent -> (booking intent, fields shown for each result; the first one names it)
+SEARCHES = {
+    "FindRestaurants": (
+        "ReserveRestaurant",
+        ["restaurant_name", "cuisine", "price_range", "street_address"],
+    ),
+    "SearchHotel": (
+        "ReserveHotel",
+        ["hotel_name", "star_rating", "price_per_night", "street_address"],
+    ),
+    "SearchOnewayFlight": (
+        "ReserveOnewayFlight",
+        ["airlines", "outbound_departure_time", "number_stops", "price"],
+    ),
+    "SearchRoundtripFlights": (
+        "ReserveRoundtripFlights",
+        ["airlines", "outbound_departure_time", "inbound_departure_time", "price"],
+    ),
+}
+# Fields the user asks for, not properties of an option: the mock search does not filter on them.
+ASKED = ("date", "time", "passengers", "party_size", "number_of")
+SYSTEM = """You are BookingDesk. You search and book restaurants, hotels and flights.
+Each user message ends with the booking state. An extractor fills in the known values.
+If the user wants a search or a booking and its required fields are known, call that tool.
+A booking tool only shows the user a confirmation. Never say that a booking is done.
+Otherwise reply in at most two short sentences: ask for missing fields, or answer the user.
+Never invent names, prices or times that are not in the state."""
+
+
+class State(BaseModel):
+    domain: sgd.Domain | None = None
+    intents: dict[str, str] = Field(default_factory=dict)  # domain -> active intent
+    slots: dict[str, dict[str, str]] = Field(default_factory=dict)  # domain -> slot -> value
+    results: list[dict[str, str]] = Field(default_factory=list)
+    searched: str | None = None  # the search intent that produced the results
+    pending: Json | None = None  # the booking that waits for the user's confirm
+    bookings: list[Json] = Field(default_factory=list)
+    history: list[tuple[str, str]] = Field(default_factory=list)  # (user | model, text)
+
+
+class GateError(Exception):
+    pass
+
+
+class JsonSource(Protocol):
+    async def json(self, prompt: str, schema: Json, max_tokens: int) -> tuple[Any, Json]: ...
+
+
+class Planner(Protocol):
+    async def chat(
+        self, system: str, messages: list[tuple[str, str]], tools: list[Tool]
+    ) -> Reply: ...
+
+
+class Gate:
+    """SchemaGate with the cloud path off: cache, then the local model with the grammar mask."""
+
+    def __init__(
+        self, base: str, transport: httpx.AsyncBaseTransport | None = None, timeout_s: float = 180
+    ) -> None:
+        self.base, self.transport, self.timeout_s = base, transport, timeout_s
+
+    async def json(self, prompt: str, schema: Json, max_tokens: int) -> tuple[Any, Json]:
+        options = {"max_tokens": max_tokens, "cloud": False}
+        body = {"prompt": prompt, "schema": schema, "options": options}
+        try:
+            async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
+                r = await http.post(f"{self.base}/v1/generate", json=body)
+            data = r.json() if r.status_code == 200 else {}
+        except (httpx.TransportError, ValueError) as e:
+            raise GateError(f"SchemaGate failed: {type(e).__name__}") from e
+        if not data.get("valid"):
+            raise GateError(f"SchemaGate answered {r.status_code} without a valid output")
+        meta = {k: data.get(k) for k in ("path", "latency_ms", "fallback_reason")}
+        return data["output"], meta
+
+
+def route_prompt(current: str | None, context: str, message: str) -> str:
+    return (
+        f"Current topic: {current or 'none'}\nAgent: {context or '(start)'}\nUser: {message}\n"
+        "Which booking is the user's message about? Short answers keep the current topic."
+    )
+
+
+def extract_prompt(context: str, message: str) -> str:
+    return (
+        f"Agent: {context or '(start)'}\nUser: {message}\n"
+        "Fill only the fields that the user states or accepts in this message."
+    )
+
+
+def search(pool: list[dict[str, str]], args: dict[str, str]) -> list[dict[str, str]]:
+    # shortcut: values are not normalized ("March 5th" vs "2019-03-05"), so dates, times and
+    # counts do not filter; every option shows the user's own values. Upgrade: a date parser.
+    asked = {k: v for k, v in args.items() if any(a in k for a in ASKED)}
+    want = {k: v.lower() for k, v in args.items() if k not in asked and v != sgd.DONTCARE}
+    hits = [e for e in pool if all(e[k].lower() == v for k, v in want.items() if k in e)]
+    return [e | {k: v for k, v in asked.items() if k in e} for e in hits[:SHOWN]]
+
+
+class Agent:
+    def __init__(self, ds: sgd.Dataset, gate: JsonSource, llm: Planner | None) -> None:
+        self.gate, self.llm = gate, llm
+        self.services = {d: ds.services[s] for d, s in sgd.SERVICES.items() if s in ds.services}
+        self.schemas = {d: sgd.extraction_schema(s) for d, s in self.services.items()}
+        self.pool = sgd.results_pool(ds)
+
+    def _intent(self, domain: sgd.Domain, name: str) -> Json:
+        return next(i for i in self.services[domain]["intents"] if i["name"] == name)
+
+    async def turn(self, state: State, message: str) -> AsyncIterator[Event]:
+        context = state.history[-1][1] if state.history else ""
+        state.history.append(("user", message))
+        state.pending = None  # a new message replaces a booking that was not confirmed
+        before = state.model_dump(include={"domain", "intents", "slots"})
+        try:
+            out, meta = await self.gate.json(
+                route_prompt(state.domain, context, message), sgd.domain_schema(), 16
+            )
+            if out["domain"] in self.services and out["domain"] != state.domain:
+                state.domain, state.results, state.searched = out["domain"], [], None
+            yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
+            if state.domain:
+                values, meta = await self.gate.json(
+                    extract_prompt(context, message), self.schemas[state.domain], 160
+                )
+                self._merge(state, values)
+                yield {"type": "step", "step": "extract", "values": values, **meta}
+        except GateError as e:
+            yield {"type": "step", "step": "error", "error": str(e)}
+            yield self._say(state, "I could not read that message. Please try again.")
+            return
+        changed = before != state.model_dump(include={"domain", "intents", "slots"})
+
+        tool, text, trace = await self._plan(state, changed)
+        yield {"type": "step", "step": "plan", "tool": tool, **trace}
+        if tool:
+            text, trace = self._act(state, tool)
+            yield {"type": "step", "step": "tool", "intent": tool, **trace}
+        yield self._say(state, text)
+
+    def _merge(self, state: State, values: Json) -> None:
+        assert state.domain
+        slots = state.slots.setdefault(state.domain, {})
+        for k, v in values.items():
+            if k == "intent":
+                state.intents[state.domain] = v
+            elif isinstance(v, str) and v.strip():
+                slots[k] = v.strip()
+
+    async def _plan(self, state: State, changed: bool) -> tuple[str | None, str, Json]:
+        """Gemma picks the step; the rules pick it when Gemma cannot answer."""
+        error = "no planner"
+        if self.llm:
+            try:
+                reply = await self.llm.chat(SYSTEM, self._messages(state), self._tools(state))
+                return reply.tool, reply.text, {"by": "gemma", "tokens": reply.tokens}
+            except LLMError as e:
+                error = e.reason
+        tool, text = self.rules(state, changed)
+        return tool, text, {"by": "rules", "error": error}
+
+    def rules(self, state: State, changed: bool) -> tuple[str | None, str]:
+        if state.domain is None:
+            return None, "I can book a restaurant, a hotel or a flight. What would you like?"
+        if not changed:
+            return None, "Is there anything else I can help you with?"
+        intents = self.services[state.domain]["intents"]
+        first_search = next(i["name"] for i in intents if not i["is_transactional"])
+        return state.intents.get(state.domain, first_search), ""
+
+    def _messages(self, state: State) -> list[tuple[str, str]]:
+        *earlier, (_, message) = state.history
+        return [*earlier[-HISTORY:], ("user", f"{message}\n\n[state]\n{self._summary(state)}")]
+
+    def _summary(self, state: State) -> str:
+        if state.domain is None:
+            return "Topic: none yet."
+        intent = state.intents.get(state.domain)
+        known = state.slots.get(state.domain, {})
+        lines = [
+            f"Topic: {state.domain}. Active intent: {intent or 'none'}.",
+            "Known: " + ("; ".join(f"{k}={v}" for k, v in known.items()) or "nothing"),
+        ]
+        if intent:
+            missing = [
+                s for s in self._intent(state.domain, intent)["required_slots"] if s not in known
+            ]
+            lines.append(f"Missing for {intent}: {', '.join(missing) or 'none'}.")
+        return "\n".join(lines)
+
+    def _tools(self, state: State) -> list[Tool]:
+        if state.domain is None:
+            return []
+        return [
+            Tool(
+                i["name"],
+                f"{i['description']}. Needs: {', '.join(i['required_slots'])}."
+                + (" Shows the user a confirmation." if i["is_transactional"] else ""),
+            )
+            for i in self.services[state.domain]["intents"]
+        ]
+
+    def _act(self, state: State, name: str) -> tuple[str, Json]:
+        """Run one tool with arguments from the state: ask, search, or propose a booking."""
+        assert state.domain
+        service, intent = self.services[state.domain], self._intent(state.domain, name)
+        state.intents[state.domain] = name
+        known = state.slots.get(state.domain, {})
+        categorical = {s["name"] for s in service["slots"] if s["is_categorical"]}
+        defaults = {
+            k: v
+            for k, v in intent["optional_slots"].items()
+            if k in categorical and v != sgd.DONTCARE
+        }
+        names = [*intent["required_slots"], *intent["optional_slots"]]
+        args = defaults | {k: known[k] for k in names if k in known}
+        missing = [k for k in intent["required_slots"] if k not in known]
+        if missing:
+            slot = next(s for s in service["slots"] if s["name"] == missing[0])
+            desc = slot["description"]
+            return f"Please tell me the {desc[0].lower()}{desc[1:]}.", {"missing": missing}
+        try:
+            jsonschema.validate(args, sgd.tool_schema(service, intent))
+        except jsonschema.ValidationError as e:  # extraction is schema-bound; this is a guard
+            return "Some details do not fit this booking. Please check them.", {"error": e.message}
+        if intent["is_transactional"]:
+            state.pending = {"domain": state.domain, "intent": name, "args": args}
+            fields = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in args.items())
+            return f"Please confirm. {intent['description']}: {fields}.", {"args": args}
+        state.results, state.searched = search(self.pool.get(name, []), args), name
+        if not state.results:
+            return "I found no match. Try another place or fewer filters.", {
+                "args": args,
+                "found": 0,
+            }
+        show = SEARCHES[name][1]
+        lines = [
+            f"{n}. {e[show[0]]}: "
+            + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in show[1:] if k in e)
+            for n, e in enumerate(state.results, 1)
+        ]
+        text = "I found these options:\n" + "\n".join(lines) + "\nChoose one to book it."
+        return text, {"args": args, "found": len(state.results)}
+
+    def select(self, state: State, index: int) -> list[Event]:
+        """The user picks a shown option: its values fill the slots, then the booking step runs."""
+        if state.domain is None or state.searched is None or not 0 <= index < len(state.results):
+            raise IndexError("no such option")
+        names = {s["name"] for s in self.services[state.domain]["slots"]}
+        option = state.results[index]
+        state.slots.setdefault(state.domain, {}).update(
+            {k: v for k, v in option.items() if k in names}
+        )
+        state.history.append(("user", f"[chose option {index + 1}]"))
+        booking = SEARCHES[state.searched][0]
+        text, trace = self._act(state, booking)
+        return [
+            {"type": "step", "step": "tool", "intent": booking, **trace},
+            self._say(state, text),
+        ]
+
+    def confirm(self, state: State, accept: bool) -> list[Event]:
+        pending, state.pending = state.pending, None
+        state.history.append(("user", "[confirmed]" if accept else "[cancelled]"))
+        if pending is None:
+            return [self._say(state, "There is no booking to confirm.")]
+        if not accept:
+            return [self._say(state, "Cancelled. Nothing was booked.")]
+        booking = pending | {"confirmation": "BD-" + secrets.token_hex(3).upper()}
+        state.bookings.append(booking)
+        state.intents.pop(pending["domain"], None)
+        text = f"Booked. Your confirmation number is {booking['confirmation']}."
+        return [{"type": "step", "step": "book", **booking}, self._say(state, text)]
+
+    def _say(self, state: State, text: str) -> Event:
+        state.history.append(("model", text))
+        return {"type": "reply", "text": text, "state": state.model_dump(exclude={"history"})}
