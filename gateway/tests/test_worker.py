@@ -66,3 +66,15 @@ def test_healthz_reports_the_backend(client):
 
 def test_fake_backend_never_imports_mlx():
     assert "mlx" not in sys.modules
+
+
+def test_warm_up_runs_one_generation(monkeypatch):
+    from gateway.worker import server
+
+    backend, calls = FakeBackend(), []
+    real = backend.logits_fn
+    monkeypatch.setattr(
+        backend, "logits_fn", lambda messages: calls.append(messages) or real(messages)
+    )
+    server.warm_up(backend)
+    assert len(calls) == 1

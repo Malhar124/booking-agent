@@ -61,6 +61,14 @@ def _load_backend(settings: Settings) -> Backend:
     return MLXBackend(settings.local_model)
 
 
+def warm_up(b: Backend) -> None:
+    """One tiny generation, so the first real request does not pay for the first run."""
+    schema = {"type": "boolean"}
+    grammar = _grammar(json.dumps(schema, separators=(",", ":")))
+    for _ in generate(b.logits_fn(build_messages("Is this a test?", schema)), grammar, b.masker, 8):
+        pass
+
+
 def create_app(backend: Backend | None = None) -> FastAPI:
     # MLX streams belong to one thread: load the model and run every generation on it.
     executor = ThreadPoolExecutor(max_workers=1)
@@ -70,7 +78,9 @@ def create_app(backend: Backend | None = None) -> FastAPI:
         if app.state.backend is None:
             t0 = time.perf_counter()
             loop = asyncio.get_running_loop()
-            app.state.backend = await loop.run_in_executor(executor, _load_backend, Settings())
+            backend = await loop.run_in_executor(executor, _load_backend, Settings())
+            await loop.run_in_executor(executor, warm_up, backend)
+            app.state.backend = backend  # /healthz says ready only after the warm-up
             log.info("worker_ready", load_s=round(time.perf_counter() - t0, 2))
         yield
         executor.shutdown(wait=False, cancel_futures=True)
