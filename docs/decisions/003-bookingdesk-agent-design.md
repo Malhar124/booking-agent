@@ -21,13 +21,14 @@ add-on. The requirements:
 Each user message runs one turn (`agent/core.py`):
 
 1. **Route.** SchemaGate, local, `{"domain": restaurant|hotel|flight|other}`, 32 tokens.
-2. **Extract.** SchemaGate, local, the service's schema built from SGD (`agent/sgd.py`): an
-   optional `intent` enum and a list of `{slot, value}` pairs, so the model can name the slots
-   in any order. Code keeps an enum slot's value only if SGD lists it. 160 tokens.
-3. **Span check.** A free-text value stays only if it appears in the user's message or the
+2. **Extract.** SchemaGate, local, the service's schema built from SGD (`agent/sgd.py`): a
+   list of `{slot, value}` pairs, so the model can name the slots in any order. Code keeps an enum slot's value only if SGD lists it. 160 tokens.
+3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
    agent's last message (SGD's own rule for non-categorical slots). An enum value needs a sign
    there: its digit or number word, its name, or a topic word. `dontcare` needs a phrase such
-   as "any" or "doesn't matter".
+   as "any" or "doesn't matter". Code then picks the intent from the user's words
+   (`next_intent`): a booking word, or yes to an agent question that offers a booking, books
+   the current search; a search word or another flight kind searches; else the intent stays.
 4. **Plan.** Gemma picks one tool name, or answers in text. The tools have no parameters.
    If Gemma fails (no key, 429, 5xx, a tool it was not offered), rules from the SGD schema
    pick the step.
@@ -60,6 +61,14 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   enum values such as `passengers: 1`. Both changes stay,
   because they cost nothing and remove slots the user never fills. The span check now tests
   enum values too (see Consequences).
+- **The local model names the intent** (the third version). Where the user stated an intent,
+  it named the right one in 25% to 35% of turns; where the user stated none, it still named
+  one in 82 of 200 turns. On 226 saved turns the agent's intent was right after 72.1% of
+  them, against 84.1% if it never changed (seed-7 and seed-8 answers in
+  `bench/results/sgd_extract.csv` at commits 034f218 and 90cff24). Rejected for a word rule:
+  94.2% of all 11,522 SGD turns with an intent (`bench/results/sgd_intent_summary.json`).
+  Without the intent field, value F1 on the seed-8 turns is 0.73 against 0.72, and a call
+  takes 4.75 s against 5.37 s.
 - **The local model also plans.** It is slower and weaker, and it already runs twice a turn.
   Rejected.
 - **Book when the planner says so.** A booking cannot be undone. SGD's own system asks
@@ -74,7 +83,11 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   data to improve its products, so send it only SGD-like test conversations.
 - The span check drops invented free text and enum values with no sign in the text. On 120
   SGD turns not used to design it (seed 8), it raised field F1 from 0.64 to 0.72 and exactly
-  right turns from 38% to 57%, against the free-text-only check on the same answers. Over all
+  right turns from 38% to 57%, against the free-text-only check on the same answers
+  (`pairs_with_intent_seed8` in `bench/results/sgd_extract_superseded.json`). Over all
   12,485 SGD turns it drops 56 of 7,894 correct values (0.7%). Its topic words cover only the
   three SGD services.
+- The intent comes from English words chosen for SGD's three services; it is wrong after
+  5.8% of SGD turns. The planner's 98.5% uses SGD's intent, so with the rule's intent the
+  agent's real step accuracy is lower. That is not measured.
 - Sessions lock in one process (`agent/api.py`, `shortcut:` comment). Run one agent process.

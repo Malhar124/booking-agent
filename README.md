@@ -45,12 +45,14 @@ Open http://localhost:5173/agent after `make dev`. Each message runs one turn, a
 shows every step in a "Last turn" panel:
 
 1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
-2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: the intent
-   and a list of `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value
-   only if SGD lists it.
-3. **Span check.** A free-text value stays only if it appears in the user's message or the
+2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
+   `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
+   lists it.
+3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
    agent's last message. An enum value needs a sign there: its digit or number word, its name,
-   or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any".
+   or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
+   the model, picks the intent: a booking word, or yes to an agent question that offers a
+   booking, books the current search; a search word searches; anything else keeps the intent.
 4. **Plan.** Gemma 4 31B (Gemini API) picks a tool by name or answers in text. With no
    `GEMINI_API_KEY`, or when Gemma fails, rules from the SGD schema decide.
 5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema. A
@@ -158,7 +160,8 @@ services (train split).
 | Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
 | Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
-| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.72 with the grammar (precision 0.70, recall 0.75); 57% of turns exactly right. The earlier check, which tested free text only, gives 0.64 and 38% on the same answers. Without the grammar only 19% of outputs are valid and F1 is 0.19. The span check dropped 170 values, 164 of them wrong. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
+| Does the agent keep SGD's intent (search or book)? | The word rule is right after 94.2% of 11,522 turns, and after 77.3% of the turns where the user states an intent. Never changing the intent gives 84.4%. The local model gave 72.1% on 226 saved turns. | `sgd_intent_summary.json` |
+| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.73 with the grammar (precision 0.69, recall 0.76); 53% of turns exactly right; 4.75 s per call. Without the grammar 33% of outputs are valid and F1 is 0.33. The span check dropped 138 values, 135 of them wrong. With an intent field in the schema: F1 0.72, 57% exact, 5.37 s per call; on those answers the earlier free-text-only check gives 0.64 and 38%. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
 
 ### Plots
 
@@ -268,8 +271,9 @@ ends with valid output.
   use a short topic-word list (`TOPIC` in `agent/core.py`) for the three SGD services only; a
   yes/no slot of a new service never passes until it has an entry. Over all 12,485 SGD turns
   the check drops 56 of 7,894 correct values (0.7%), for example "Delta" for Delta Airlines.
-- **BookingDesk intent:** the local model names the right intent (search or book) in only
-  25% to 35% of the turns where SGD states one (`intent_accuracy_when_stated`).
+- **BookingDesk intent:** the intent comes from English words chosen for SGD's three services
+  (`next_intent` in `agent/core.py`). It is wrong after 5.8% of SGD turns. A new service or
+  language needs its own words.
 - **BookingDesk search dates:** the mock search does not filter on date, time or party size.
   It returns SGD's recorded options with the user's values filled in.
 - **One agent process:** session locks live in memory (`agent/api.py`).

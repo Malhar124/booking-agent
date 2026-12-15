@@ -3,46 +3,44 @@
   "sample": "40 turns per service, seed 8, all turn kinds",
   "prompt_only": {
     "turns": 120,
-    "valid_rate": 0.1917,
+    "valid_rate": 0.3333,
     "raw": {
-      "precision": 0.64,
-      "recall": 0.125,
-      "f1": 0.2092,
-      "turn_exact": 0.5833
+      "precision": 0.5051,
+      "recall": 0.2222,
+      "f1": 0.3086,
+      "turn_exact": 0.5083
     },
     "grounded": {
-      "precision": 0.7111,
-      "recall": 0.1111,
-      "f1": 0.1922,
-      "turn_exact": 0.5917
+      "precision": 0.7424,
+      "recall": 0.2083,
+      "f1": 0.3254,
+      "turn_exact": 0.6
     },
-    "intent_accuracy_when_stated": 0.0,
     "span_check_dropped": {
-      "right": 0,
-      "wrong": 5
+      "right": 1,
+      "wrong": 32
     },
-    "seconds_mean": 5.68
+    "seconds_mean": 4.95
   },
   "ours": {
     "turns": 120,
     "valid_rate": 1.0,
     "raw": {
-      "precision": 0.4011,
-      "recall": 0.7778,
-      "f1": 0.5292,
-      "turn_exact": 0.2833
+      "precision": 0.4322,
+      "recall": 0.7917,
+      "f1": 0.5591,
+      "turn_exact": 0.3083
     },
     "grounded": {
-      "precision": 0.6986,
-      "recall": 0.75,
-      "f1": 0.7234,
-      "turn_exact": 0.5667
+      "precision": 0.6944,
+      "recall": 0.7639,
+      "f1": 0.7275,
+      "turn_exact": 0.5333
     },
-    "intent_accuracy_when_stated": 0.25,
     "span_check_dropped": {
-      "right": 6,
-      "wrong": 164
+      "right": 3,
+      "wrong": 135
     },
-    "seconds_mean": 5.37
+    "seconds_mean": 4.75
   }
 }
