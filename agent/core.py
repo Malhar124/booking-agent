@@ -219,7 +219,12 @@ def named_option(
     if not searched or not results:
         return None
     key, said = SEARCHES[searched][1][0], message.lower()
-    hits = [r for r in results if r.get(key) and r[key].lower() in said]
+    # A whole word: SGD has a restaurant named "B", and "Toro" is inside "Toronto".
+    hits = [
+        r
+        for r in results
+        if r.get(key) and re.search(rf"(?<!\w){re.escape(r[key].lower())}(?!\w)", said)
+    ]
     longest = max((len(r[key]) for r in hits), default=0)
     best = [r for r in hits if len(r[key]) == longest]
     return best[0] if len(best) == 1 else None

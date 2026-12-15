@@ -256,3 +256,10 @@ def test_a_free_text_number_may_be_said_as_a_word():
     assert ground(days, {"number_of_days": "3"}, "the room for two days")[1] == {
         "number_of_days": "3"
     }
+
+
+def test_a_named_option_must_be_a_whole_word_in_the_message():
+    shown = [{"restaurant_name": "B"}, {"restaurant_name": "Toro"}]
+    find = "FindRestaurants"
+    assert named_option(shown, find, "book a table in toronto") is None  # not "b", not "toro"
+    assert named_option(shown, find, "Book B for two") == shown[0]
