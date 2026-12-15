@@ -1,0 +1,65 @@
+{
+  "source": "epfl-dlab/JSONSchemaBench (MIT), rows API",
+  "schemas": 9542,
+  "compiled": 2334,
+  "coverage": 0.2446,
+  "by_subset": {
+    "Glaiveai2K": {
+      "schemas": 1707,
+      "coverage": 0.8705
+    },
+    "Github_trivial": {
+      "schemas": 444,
+      "coverage": 0.214
+    },
+    "Github_easy": {
+      "schemas": 1938,
+      "coverage": 0.2193
+    },
+    "Github_medium": {
+      "schemas": 1969,
+      "coverage": 0.1051
+    },
+    "Github_hard": {
+      "schemas": 1236,
+      "coverage": 0.0655
+    },
+    "Github_ultra": {
+      "schemas": 164,
+      "coverage": 0.0
+    },
+    "JsonSchemaStore": {
+      "schemas": 492,
+      "coverage": 0.0203
+    },
+    "Kubernetes": {
+      "schemas": 1064,
+      "coverage": 0.0
+    },
+    "Snowplow": {
+      "schemas": 403,
+      "coverage": 0.0
+    },
+    "WashingtonPost": {
+      "schemas": 125,
+      "coverage": 0.24
+    }
+  },
+  "first_blockers": {
+    "keyword definitions": 2545,
+    "keyword id": 593,
+    "keyword self": 398,
+    "keyword pattern": 366,
+    "type list": 313,
+    "keyword format": 307,
+    "no type (any value)": 177,
+    "keyword oneOf": 174,
+    "keyword readonly": 164,
+    "keyword minimum": 159,
+    "keyword maxLength": 146,
+    "keyword anyOf": 139,
+    "additionalProperties schema": 129,
+    "keyword _uniqueItems": 125,
+    "keyword minLength": 122
+  }
+}
