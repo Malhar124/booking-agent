@@ -61,6 +61,9 @@ describe("Playground", () => {
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/v1/generate/stream");
     expect(JSON.parse(String(init.body)).options).toMatchObject({ force_path: null, use_cache: true });
+    // The end of the stream must not turn a finished answer into an error.
+    expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("blocks Generate while the schema is not valid JSON", async () => {
