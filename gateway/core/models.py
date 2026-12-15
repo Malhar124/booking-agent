@@ -15,6 +15,7 @@ class Options(BaseModel):
     temperature: float = Field(0.0, ge=0.0, le=2.0)
     use_cache: bool = True
     force_path: PathName | None = None
+    cloud: bool = True  # false: cache, then local, as with CLOUD_MODE=off
 
 
 class GenerateRequest(BaseModel):

@@ -65,14 +65,19 @@ def test_cloud_json_that_breaks_the_schema_goes_to_local(tmp_path):
     jsonschema.validate(body["output"], ORDER)
 
 
-def test_cloud_off_answers_from_cache_then_local_and_never_calls_the_cloud(tmp_path):
+@pytest.mark.parametrize(
+    ("setting", "option"), [({"cloud_mode": "off"}, {}), ({}, {"cloud": False})]
+)
+def test_cloud_off_answers_from_cache_then_local_and_never_calls_the_cloud(
+    tmp_path, setting, option
+):
     def no_cloud(_):
         raise AssertionError("the cloud must not be called")
 
-    with make_client(tmp_path, cloud=httpx.MockTransport(no_cloud), cloud_mode="off") as client:
-        first = generate(client, use_cache=True).json()
-        second = generate(client, use_cache=True).json()
-        forced = generate(client, force_path="cloud")
+    with make_client(tmp_path, cloud=httpx.MockTransport(no_cloud), **setting) as client:
+        first = generate(client, use_cache=True, **option).json()
+        second = generate(client, use_cache=True, **option).json()
+        forced = generate(client, force_path="cloud", **option)
     assert (first["path"], first["fallback_reason"]) == ("local", "cloud_off")
     assert second["path"] == "cache" and second["output"] == first["output"]
     assert forced.status_code == 400 and forced.json()["detail"]["code"] == "cloud_off"

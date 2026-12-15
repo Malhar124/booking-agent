@@ -413,6 +413,11 @@ export interface components {
             use_cache: boolean;
             /** Force Path */
             force_path?: ("cache" | "cloud" | "local") | null;
+            /**
+             * Cloud
+             * @default true
+             */
+            cloud: boolean;
         };
         /** PathEvent */
         PathEvent: {

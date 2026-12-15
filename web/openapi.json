@@ -1031,6 +1031,11 @@
               }
             ],
             "title": "Force Path"
+          },
+          "cloud": {
+            "type": "boolean",
+            "title": "Cloud",
+            "default": true
           }
         },
         "type": "object",

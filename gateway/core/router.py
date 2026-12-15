@@ -115,7 +115,7 @@ class Router:
 
         reason, failed_at = "forced_local", None
         if opts.force_path != "local":
-            if self.settings.cloud_mode == "off":
+            if self.settings.cloud_mode == "off" or not opts.cloud:
                 if opts.force_path == "cloud":
                     raise RouteError(400, "cloud_off", "the cloud path is turned off")
                 reason = "cloud_off"
