@@ -24,6 +24,8 @@ from agent.dates import to_count, to_date
 log = structlog.get_logger()
 M = TypeVar("M", bound=BaseModel)
 
+# Search path /search/{from}{DDMM}{to}[{DDMM}]{adults}: from the docs' `link` example, and
+# checked in a browser on 2026-12-15 (NYC0503CHI1 = New York to Chicago, 5 March, 1 adult).
 AVIASALES = "https://www.aviasales.com"
 # https://support.travelpayouts.com/hc/en-us/articles/203956163-Aviasales-Data-API
 PRICES = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates"
@@ -33,7 +35,8 @@ PLACES = "https://autocomplete.travelpayouts.com/places2"
 AIRLINES = "https://api.travelpayouts.com/data/en/airlines.json"
 # https://docs.hasdata.com/apis/google-travel/hotels
 HOTELS = "https://api.hasdata.com/scrape/google/hotels"
-# shortcut: Booking.com documents no search link; these parameters were checked in a browser.
+# shortcut: Booking.com documents no search link. Checked in a browser on 2026-12-15: it read
+# the place, both dates and the rooms. Upgrade: Booking.com's affiliate links, once approved.
 BOOKING = "https://www.booking.com/searchresults.html"
 SHOWN = 3
 LIVE = ("SearchHotel", "SearchOnewayFlight", "SearchRoundtripFlights")
