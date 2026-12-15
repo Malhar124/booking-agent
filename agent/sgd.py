@@ -80,15 +80,65 @@ def slot_schema(slot: Json) -> Json:
 
 
 def extraction_schema(service: Json) -> Json:
-    """Everything one message can say about this service. All fields are optional."""
-    props: Json = {
-        "intent": {
-            "enum": [i["name"] for i in service["intents"]],
-            "description": "What the user asks for",
-        }
+    """Everything one message can say about this service, as slot/value pairs. All optional.
+
+    Pairs, not one property per slot: the grammar writes properties in schema order, so the
+    model could not add a slot after one listed later (ADR-003 has the numbers).
+    read_extraction checks the enum values.
+    Only slots that some intent takes are offered: users never give result details such as a
+    phone number, and in SGD's train split no user value falls outside them.
+    """
+    takes = {s for i in service["intents"] for s in [*i["required_slots"], *i["optional_slots"]]}
+    slots = [s for s in service["slots"] if s["name"] in takes]
+    listed = "; ".join(
+        f"{s['name']}: {', '.join(s['possible_values'])}" for s in slots if s["is_categorical"]
+    )
+    pair = {
+        "type": "object",
+        "properties": {
+            "slot": {
+                "enum": [s["name"] for s in slots],
+                "description": "; ".join(f"{s['name']}: {s['description']}" for s in slots),
+            },
+            "value": {
+                "type": "string",
+                "description": f"Enum slots take one of: {listed}; or {DONTCARE}",
+            },
+        },
+        "required": ["slot", "value"],
+        "additionalProperties": False,
     }
-    props |= {s["name"]: slot_schema(s) for s in service["slots"]}
-    return {"type": "object", "properties": props, "additionalProperties": False}
+    return {
+        "type": "object",
+        "properties": {
+            "intent": {
+                "enum": [i["name"] for i in service["intents"]],
+                "description": "; ".join(
+                    f"{i['name']}: {i['description']}" for i in service["intents"]
+                ),
+            },
+            "values": {"type": "array", "items": pair, "maxItems": 8},
+        },
+        "additionalProperties": False,
+    }
+
+
+def read_extraction(out: Json, service: Json) -> Json:
+    """{intent, slot: value} from extraction_schema output. An enum slot keeps only a listed
+    value, in its listed spelling; a slot given twice keeps its first value."""
+    listed = {
+        s["name"]: {v.lower(): v for v in [*s["possible_values"], DONTCARE]}
+        for s in service["slots"]
+        if s["is_categorical"]
+    }
+    values: Json = {"intent": out["intent"]} if "intent" in out else {}
+    for pair in out.get("values", []):
+        slot, value = pair["slot"], pair["value"]
+        if slot in listed:
+            value = listed[slot].get(value.strip().lower())
+        if value:
+            values.setdefault(slot, value)
+    return values
 
 
 def domain_schema() -> Json:

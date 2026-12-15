@@ -25,6 +25,7 @@ SERVICE: dict[str, Any] = {
         slot("time"),
         slot("party_size", ["1", "2", "3", "4"]),
         slot("price_range", ["cheap", "moderate", "pricey"]),
+        slot("phone_number"),  # a result detail: no intent takes it
     ],
     "intents": [
         {
@@ -148,7 +149,9 @@ class FakeGate:
         message = prompt.split("User: ")[1].split("\n")[0]
         if "domain" in schema["properties"]:
             return {"domain": "restaurant" if message in self.answers else "other"}, {}
-        return self.answers.get(message, {}), {"path": "local"}
+        flat = dict(self.answers.get(message, {}))  # tests write answers flat, the model pairs
+        out = {"values": [{"slot": k, "value": v} for k, v in flat.items() if k != "intent"]}
+        return out | ({"intent": flat["intent"]} if "intent" in flat else {}), {"path": "local"}
 
 
 class FakeGemma:

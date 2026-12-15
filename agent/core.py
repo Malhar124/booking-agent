@@ -163,9 +163,10 @@ class Agent:
                 state.domain, state.results, state.searched = out["domain"], [], None
             yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
             if state.domain:
-                values, meta = await self.gate.json(
+                out, meta = await self.gate.json(
                     extract_prompt(context, message), self.schemas[state.domain], 160
                 )
+                values = sgd.read_extraction(out, self.services[state.domain])
                 kept, dropped = ground(self.services[state.domain], values, f"{context}\n{message}")
                 self._merge(state, kept)
                 yield {

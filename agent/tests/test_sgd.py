@@ -6,18 +6,44 @@ from agent.tests.fixtures import DATASET, SERVICE
 from gateway.grammar.schema_to_cfg import compile_schema
 
 
-def test_extraction_schema_compiles_and_accepts_a_partial_answer():
+def test_extraction_schema_compiles_and_takes_slots_in_any_order():
     schema = sgd.extraction_schema(SERVICE)
     compile_schema(schema)  # the local model's grammar must support it
-    jsonschema.validate({"intent": "FindRestaurants", "city": "San Jose"}, schema)
+    pairs = [{"slot": "cuisine", "value": "Pizza"}, {"slot": "city", "value": "Napa"}]
+    jsonschema.validate({"intent": "FindRestaurants", "values": pairs}, schema)
     jsonschema.validate({}, schema)  # every field is optional
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"values": [{"slot": "colour", "value": "red"}]}, schema)
+
+
+def test_extraction_schema_offers_only_slots_an_intent_takes_and_describes_intents():
+    schema = sgd.extraction_schema(SERVICE)
+    slots = schema["properties"]["values"]["items"]["properties"]["slot"]["enum"]
+    assert "phone_number" not in slots and "party_size" in slots
+    assert "ReserveRestaurant: Book a table" in schema["properties"]["intent"]["description"]
+
+
+def test_read_extraction_keeps_listed_enum_values_and_the_first_value_per_slot():
+    out = {
+        "intent": "FindRestaurants",
+        "values": [
+            {"slot": "party_size", "value": "12"},
+            {"slot": "city", "value": "Napa"},
+            {"slot": "city", "value": "Oakland"},
+            {"slot": "party_size", "value": "DontCare"},
+            {"slot": "cuisine", "value": ""},
+        ],
+    }
+    assert sgd.read_extraction(out, SERVICE) == {
+        "intent": "FindRestaurants",
+        "city": "Napa",
+        "party_size": "dontcare",
+    }
 
 
 def test_categorical_slots_become_enums_with_dontcare():
-    schema = sgd.extraction_schema(SERVICE)
-    assert schema["properties"]["party_size"]["enum"] == ["1", "2", "3", "4", "dontcare"]
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({"party_size": "12"}, schema)
+    slots = {s["name"]: s for s in SERVICE["slots"]}
+    assert sgd.slot_schema(slots["party_size"])["enum"] == ["1", "2", "3", "4", "dontcare"]
 
 
 def test_tool_schema_requires_the_intents_required_slots():
