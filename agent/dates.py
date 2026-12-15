@@ -71,7 +71,10 @@ def to_date(said: str, today: date) -> str | None:
 
 
 def to_count(said: str) -> int | None:
-    """A positive count from digits or a number word up to ten, or None."""
+    """A count from 1 to 99, from digits or a number word up to ten, or None.
+
+    No booking site takes 100 nights, rooms or passengers; a bound also keeps dates in range.
+    """
     s = said.lower().strip()
-    n = int(s) if s.isdigit() else COUNTS.index(s) + 1 if s in COUNTS else 0
-    return n or None
+    n = int(s) if s.isdecimal() else COUNTS.index(s) + 1 if s in COUNTS else 0
+    return n if 0 < n < 100 else None

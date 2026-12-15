@@ -48,3 +48,8 @@ def test_a_count_may_be_digits_or_a_number_word():
         None,
         None,
     ]
+
+
+def test_a_count_no_booking_site_takes_is_not_read():
+    # 3,000,000 nights overflowed the checkout date; "²" passes isdigit() but not int().
+    assert [to_count(s) for s in ("99", "100", "3000000", "²")] == [99, None, None, None]
