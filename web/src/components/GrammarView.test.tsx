@@ -18,6 +18,11 @@ describe("GrammarView", () => {
     expect(screen.getByRole("status")).toHaveTextContent('Token 3 of 3: " shirt". 151,665 of 151,665');
   });
 
+  it("uses the singular after the first streamed token", () => {
+    render(<GrammarView tokens={tokens.slice(0, 1)} path="local" running />);
+    expect(screen.getByText(/^1 token\. Median/)).toBeInTheDocument();
+  });
+
   it("explains a forced step when the user picks it", async () => {
     render(<GrammarView tokens={tokens} path="local" running={false} />);
     await userEvent.click(screen.getByRole("button", { name: /Token 1 of 3/ }));

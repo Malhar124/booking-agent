@@ -67,8 +67,9 @@ export function GrammarView({ tokens, path, running }: Props) {
         </h2>
         {tokens.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {tokens.length} tokens. Median {fmt.format(median(tokens.map((t) => t.allowed)))} of {fmt.format(vocab)}{" "}
-            allowed. Mask p50 {maskMs(median(tokens.map((t) => t.mask_ms)))} ms.
+            {tokens.length} {tokens.length === 1 ? "token" : "tokens"}. Median{" "}
+            {fmt.format(median(tokens.map((t) => t.allowed)))} of {fmt.format(vocab)} allowed. Mask p50{" "}
+            {maskMs(median(tokens.map((t) => t.mask_ms)))} ms.
           </p>
         )}
       </div>
