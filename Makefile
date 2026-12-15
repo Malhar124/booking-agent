@@ -1,11 +1,35 @@
-.PHONY: setup test lint
+.PHONY: setup dev test e2e lint types bench
 
 setup:
 	uv sync
+	pnpm --dir web install
+	cp -n .env.example .env || true
+	uv run pre-commit install
+
+dev:
+	uv run honcho start
 
 test:
-	uv run pytest -q
+	INFERENCE_BACKEND=fake uv run pytest -q
+	pnpm --dir web test --run
+
+# Starts its own stack on fake backends; needs ports 8000-8002 and 5173 free.
+e2e:
+	pnpm --dir web e2e
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
-	uv run mypy gateway/grammar
+	uv run mypy gateway/grammar gateway/core
+	pnpm --dir web exec tsc --noEmit
+	pnpm --dir web format:check
+
+# The OpenAPI document comes from the app object, so no server has to run.
+types:
+	uv run python -c "import json; from gateway.api.main import create_app; from gateway.config import Settings; print(json.dumps(create_app(Settings(_env_file=None)).openapi(), indent=2))" > web/openapi.json
+	pnpm --dir web types
+
+bench:
+	uv run python bench/scripts/run_grammar.py
+	uv run python bench/scripts/run_cache.py
+	uv run python bench/scripts/run_failover.py
+	uv run python bench/scripts/plots.py
