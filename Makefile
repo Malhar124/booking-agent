@@ -42,7 +42,7 @@ bench:
 
 # BookingDesk on real data: SGD values, cache and planner, and JSONSchemaBench coverage.
 bench-sgd: data/sgd/booking.json
-	uv run python bench/scripts/run_sgd_extract.py
+	uv run python bench/scripts/run_sgd_extract.py --seed 8
 	uv run python bench/scripts/run_sgd_cache.py
 	uv run python bench/scripts/run_sgd_planner.py
 	uv run python bench/scripts/run_jsonschemabench.py

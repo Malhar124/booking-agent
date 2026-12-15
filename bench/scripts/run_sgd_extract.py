@@ -88,10 +88,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="mlx-community/Qwen2.5-3B-Instruct-4bit")
     ap.add_argument("--per-service", type=int, default=40)
+    ap.add_argument("--seed", type=int, default=7, help="another seed draws other turns")
     args = ap.parse_args()
 
     ds = sgd.load()
-    rng = random.Random(7)
+    rng = random.Random(args.seed)
     all_cases = sgd.cases(ds)
     cases = [
         c
@@ -146,7 +147,7 @@ def main() -> None:
 
     summary = {
         "model": args.model,
-        "sample": f"{args.per_service} turns per service, seed 7, all turn kinds",
+        "sample": f"{args.per_service} turns per service, seed {args.seed}, all turn kinds",
         **{cond: summarize([r for r in rows if r["condition"] == cond]) for cond in CONDITIONS},
     }
     (RESULTS / "sgd_extract_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
