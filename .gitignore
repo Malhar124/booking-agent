@@ -10,3 +10,5 @@ data/
 node_modules/
 web/dist/
 .DS_Store
+web/test-results/
+web/playwright-report/
