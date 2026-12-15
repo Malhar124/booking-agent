@@ -9,7 +9,6 @@ const LINKS = [
   ["/dashboard", "Dashboard"],
   ["/cache", "Cache"],
   ["/benchmarks", "Benchmarks"],
-  ["/agent", "BookingDesk"],
 ] as const;
 
 function Status({ label, value }: { label: string; value: string }) {
