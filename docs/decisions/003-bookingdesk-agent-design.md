@@ -1,0 +1,68 @@
+# ADR-003: BookingDesk plans in the cloud, extracts locally, and books only on a click
+
+## Status
+Accepted
+
+## Date
+2026-12-15
+
+## Context
+BookingDesk is a booking agent for restaurants, hotels and flights that uses SchemaGate as an
+add-on. The requirements:
+
+- Only the structured-output part runs on the local model. The planner is Gemma 4 31B
+  (`gemma-4-31b-it`) on the Gemini API free tier: 30 requests per minute, 16K tokens per
+  minute, 14,400 requests per day.
+- The domain is the Schema-Guided Dialogue dataset (SGD, ADR-004). Its services define the
+  slots, the intents and which intents book something.
+- The Mac is an M3 with 8 GB RAM. One local call takes 2 to 20 s.
+
+## Decision
+Each user message runs one turn (`agent/core.py`):
+
+1. **Route.** SchemaGate, local, `{"domain": restaurant|hotel|flight|other}`, 32 tokens.
+2. **Extract.** SchemaGate, local, the service's schema built from SGD (`agent/sgd.py`): an
+   optional `intent` enum and a list of `{slot, value}` pairs, so the model can name the slots
+   in any order. Code keeps an enum slot's value only if SGD lists it. 160 tokens.
+3. **Span check.** A free-text value stays only if it appears in the user's message or the
+   agent's last message (SGD's own rule for non-categorical slots).
+4. **Plan.** Gemma picks one tool name, or answers in text. The tools have no parameters.
+   If Gemma fails (no key, 429, 5xx, a tool it was not offered), rules from the SGD schema
+   pick the step.
+5. **Act.** Code builds the arguments from the state, adds SGD's enum defaults, and checks
+   them with jsonschema. A search runs on a pool of SGD's recorded results. A booking intent
+   only becomes `pending`. The booking happens when the user presses Confirm
+   (`POST /v1/agent/sessions/{id}/confirm`).
+
+SchemaGate gets `options.cloud = false` on every call, so its route is cache, then local.
+
+## Alternatives considered
+- **Gemma fills the tool arguments.** Arguments an LLM writes can be invented, and every
+  argument costs tokens from a 16K-per-minute budget. Rejected: the state already holds the
+  values, each one checked by the grammar, SGD's enum lists and the span check.
+- **One property per slot** (the first version). Every output was valid, but the grammar
+  writes properties in schema order: a user who names the cuisine before the city loses the
+  city, because `city` comes first in Restaurants_1. On 120 SGD turns its field F1 after the
+  span check was 0.56, against 0.62 for the same schema without the grammar. With pairs it
+  rose to 0.71; without the grammar, only 29% of pair outputs were valid and F1 fell to 0.32
+  (`bench/results/sgd_extract_superseded.json`). Rejected.
+- **Pairs over every slot** (the second version). 70 of its 90 wrong values went to result
+  details the user never gives (phone number, price, number of stops) but the agent's last
+  message names, so the span check passed them. Extraction now offers only the slots some
+  intent takes; no user value in SGD's train split falls outside them. The intent field also
+  carries SGD's intent descriptions, because booking requests were read as searches.
+- **The local model also plans.** It is slower and weaker, and it already runs twice a turn.
+  Rejected.
+- **Book when the planner says so.** A booking cannot be undone. SGD's own system asks
+  CONFIRM and waits for AFFIRM. Rejected in favor of a Confirm button that only code acts on.
+- **Gemini 2.x Flash as the planner.** A lower daily request limit on the free tier. Rejected.
+
+## Consequences
+- With no `GEMINI_API_KEY` the agent still works on the rules (`/healthz` says
+  `"planner": "rules"`). On SGD's gold state the rules take SGD's next step on 98.5% of
+  11,125 turns (`bench/results/sgd_planner_rules.json`).
+- Gemma sees the last six messages and a state summary. The free tier lets Google use the
+  data to improve its products, so send it only SGD-like test conversations.
+- The span check drops invented free text. An enum value can still be invented, because
+  every listed value passes the check.
+- Sessions lock in one process (`agent/api.py`, `shortcut:` comment). Run one agent process.

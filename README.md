@@ -7,6 +7,10 @@ cache, a cloud model, and a local 3B model on Apple Silicon. The local model use
 grammar engine that masks every token that would break the schema, so the last path cannot
 return invalid JSON.
 
+BookingDesk (`agent/`) is a booking agent for restaurants, hotels and flights built on top of
+it. It gets every structured output from SchemaGate and uses a cloud model only to choose the
+next step. See [BookingDesk](#bookingdesk).
+
 ![Demo: a cloud outage, failover to the local model, the grammar view and a cache hit](docs/demo.gif)
 
 ## How it works
@@ -33,6 +37,30 @@ return invalid JSON.
 - No path returns an answer that fails the jsonschema check (spec 6.2).
 - The web app (React, :5173) has a Playground, Chaos, Dashboard, Cache and Benchmarks page.
   The Playground shows, for each token, how many vocabulary tokens the mask allowed.
+
+## BookingDesk
+
+A booking agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003, ADR-004).
+Open http://localhost:5173/agent after `make dev`. Each message runs one turn, and the page
+shows every step in a "Last turn" panel:
+
+1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
+2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: the intent
+   and a list of `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value
+   only if SGD lists it.
+3. **Span check.** A free-text value stays only if it appears in the user's message or the
+   agent's last message.
+4. **Plan.** Gemma 4 31B (Gemini API) picks a tool by name or answers in text. With no
+   `GEMINI_API_KEY`, or when Gemma fails, rules from the SGD schema decide.
+5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema. A
+   search shows up to 3 of SGD's recorded results as options. A booking waits for the Confirm
+   button: only `POST /v1/agent/sessions/{id}/confirm` books.
+
+- SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
+  model, never from the cloud path.
+- Sessions and turns are stored in SQLite (`data/agent.db`).
+- Gemma sees the last six messages. The Gemini free tier lets Google use them to improve its
+  products, so send test conversations only.
 
 ## Results
 
@@ -118,6 +146,19 @@ request to the cloud and pays only for successful calls.
 
 The cache hits here are exact repeats. With the default exact mode, paraphrases do not hit.
 
+### BookingDesk on real data (ADR-004)
+
+`make bench-sgd`. The cache and planner runs use all 12,485 user turns of the three SGD
+services (train split).
+
+| Question | Result | Source |
+|---|---|---|
+| How much real-world JSON Schema does the grammar compile? | 2,334 of 9,542 JSONSchemaBench schemas (24.5%). Function-call schemas (Glaiveai2K): 87.1%. Kubernetes, Snowplow and Github-ultra: 0%. The compiler stops at the first unsupported keyword; the most common are `definitions` (2,545 schemas), `id` (593), `self` (398) and `pattern` (366). | `jsonschemabench_summary.json` |
+| Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
+| Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
+| Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
+| Are the extracted values right? (120 turns, 40 per service, local 3B model) | One property per slot: field F1 after the span check 0.56 with the grammar, 0.62 without. Slot/value pairs: 0.71 with the grammar; without it only 29% of outputs are valid and F1 is 0.32. The span check dropped 85 values, all of them wrong. The current schema (only the slots an intent takes) is not measured yet. | `sgd_extract_superseded.json` |
+
 ### Plots
 
 ![Grammar: valid rate and decode speed per condition](bench/results/grammar.png)
@@ -130,20 +171,23 @@ Needs an Apple Silicon Mac, `uv` and `pnpm`. uv installs Python 3.11.
 
 ```bash
 make setup   # uv sync, pnpm install, .env from .env.example, pre-commit hooks
-make dev     # worker :8002, mock cloud :8001, gateway :8000, web app :5173
+make dev     # worker :8002, mock cloud :8001, gateway :8000, agent :8003, web app :5173
 ```
 
-The first `make dev` downloads the local model (1.7 GB) and the embedding model. The default
-`CLOUD_MODE=canned` needs no API key. Open http://localhost:5173, then use the Chaos page to
+The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD
+booking data. The default `CLOUD_MODE=canned` needs no API key. BookingDesk plans with Gemma
+when `GEMINI_API_KEY` is set in `.env`, and with rules when it is not. Open http://localhost:5173, then use the Chaos page to
 simulate an outage.
 
 | Command | What it does |
 |---|---|
 | `make test` | pytest (unit, property-based, brute-force mask checks) and vitest |
 | `make e2e` | Playwright: outage, local answer, then a cache hit. Needs ports 8000 to 8002 and 5173 free. |
-| `make lint` | ruff, mypy (strict) on `gateway/grammar` and `gateway/core`, tsc, prettier |
+| `make lint` | ruff, mypy (strict) on `gateway/grammar`, `gateway/core` and `agent`, tsc, prettier |
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
+| `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |
+| `make bench-sgd` | The BookingDesk benchmarks above. The value run takes about 30 minutes. |
 
 Tests use a fake inference backend and a hashing embedder, so CI runs on Linux without MLX.
 
@@ -156,6 +200,7 @@ Tests use a fake inference backend and a hashing embedder, so CI runs on Linux w
 | `gateway/api` | FastAPI app: `/v1/generate`, `/v1/generate/stream` (SSE), metrics, cache, chaos, bench |
 | `gateway/worker` | Inference worker: MLX backend and a fake backend |
 | `gateway/mock_cloud` | Mock cloud with chaos injection (503, 429, timeout, invalid JSON) |
+| `agent` | BookingDesk: SGD data and schemas, Gemma client, turn loop, HTTP API (:8003) |
 | `web` | Vite, React 19, TypeScript, Tailwind 4, shadcn/ui, TanStack Query |
 | `bench` | Datasets, benchmark scripts, results and plots |
 | `docs/decisions` | Architecture decision records |
@@ -213,14 +258,26 @@ ends with valid output.
   change the code that runs. Review again when Monaco ships dompurify 3.5 or on 2027-03-15.
 - **Monaco chunk:** 4.1 MB, loaded only on the Playground. Import only the JSON language if
   the first load time matters.
+- **Fixed property order:** the grammar writes object properties in schema order. With many
+  optional properties the model loses values it would write in another order: on SGD this cut
+  field F1 from 0.62 to 0.56 (ADR-003). Use a list of pairs, as BookingDesk does.
 - **Mask outliers:** the first mask in a new string state walks the whole trie. Later steps
   in that state are cache hits.
+- **BookingDesk enum values:** the span check cannot catch an invented enum value, because
+  every listed value passes the enum check. A smoke test got `serves_alcohol: False` that the
+  user never said.
+- **BookingDesk search dates:** the mock search does not filter on date, time or party size.
+  It returns SGD's recorded options with the user's values filled in.
+- **One agent process:** session locks live in memory (`agent/api.py`).
 
 ## Future work
 
 Spec section 18: `$ref` and recursive schemas, `pattern` through a regex compiler,
 speculative decoding with a 0.5B draft model, a complexity router, WebGPU in the browser, and
 an NLI check on near-threshold cache hits (ADR-002 names it as the way to make semantic hits
-safe).
+safe). On JSONSchemaBench, skipping the annotation keywords `id`, `readOnly`, `writeOnly` and
+`deprecated` compiles 140 more schemas (2,474, 25.9%; a one-off check, not in the repo).
+`$ref` is the larger gap. Optional properties in any order would remove the property-order
+issue above.
 
 The write-up, with the method and a comparison with Outlines, is [docs/report.md](docs/report.md).
