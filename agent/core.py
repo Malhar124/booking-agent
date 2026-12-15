@@ -7,6 +7,7 @@ arguments from the state, validates them, and books only after an explicit confi
 
 from __future__ import annotations
 
+import re
 import secrets
 from collections.abc import AsyncIterator
 from typing import Any, Protocol
@@ -117,17 +118,48 @@ def extract_prompt(context: str, message: str) -> str:
     )
 
 
-def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
-    """SGD's span rule: a free-text value must appear in what the user or the agent just said.
+NUMBERS = "zero one two three four five six seven eight nine ten".split()
+DONTCARE_SAID = r"\bany\b|don'?t care|doesn'?t matter|no preference|anything|whatever|either"
+# shortcut: topic words cover the yes/no and price slots of Restaurants_1, Hotels_1 and
+# Flights_1 only; a yes/no slot with no entry never passes. Upgrade: an entry per new service.
+TOPIC = {
+    "serves_alcohol": "alcohol|drink|bar|wine|beer",
+    "has_live_music": "music|live",
+    "has_wifi": "wifi|wi-fi|internet",
+    "refundable": "refund",
+    "price_range": "price|cheap|expensive|pricey|afford|budget|moderate|inexpensive|cost",
+}
 
-    Enum fields are already safe (the grammar allows only listed values). Returns kept, dropped.
+
+def _listed_value_said(slot: str, value: str, said: str) -> bool:
+    if value.isdigit() and int(value) < len(NUMBERS):
+        return re.search(rf"\b({value}|{NUMBERS[int(value)]})\b", said) is not None
+    if value in ("True", "False") or slot in TOPIC:
+        return slot in TOPIC and re.search(TOPIC[slot], said) is not None
+    return value.lower() in said
+
+
+def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
+    """SGD's span rule, made stricter for listed values. Returns kept, dropped.
+
+    A free-text value must appear in what the user or the agent just said. A listed (enum) value
+    passes the grammar whatever was said, so it needs a sign: the value, its number word, or a
+    topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't matter".
     """
-    free = {s["name"] for s in service["slots"] if not s["is_categorical"]}
+    listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
+    said = said.lower()
     kept: Json = {}
     dropped: Json = {}
     for k, v in values.items():
-        bad = k in free and isinstance(v, str) and v.strip().lower() not in said.lower()
-        (dropped if bad else kept)[k] = v
+        if not isinstance(v, str):
+            ok = True
+        elif v.lower() == sgd.DONTCARE:
+            ok = re.search(DONTCARE_SAID, said) is not None
+        elif k in listed:
+            ok = _listed_value_said(k, v, said)
+        else:
+            ok = v.strip().lower() in said
+        (kept if ok else dropped)[k] = v
     return kept, dropped
 
 

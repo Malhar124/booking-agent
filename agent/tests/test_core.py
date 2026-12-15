@@ -3,9 +3,9 @@ import json
 import httpx
 import pytest
 
-from agent.core import Agent, Gate, GateError, State, search
+from agent.core import Agent, Gate, GateError, State, ground, search
 from agent.llm import LLMError, Reply
-from agent.tests.fixtures import DATASET, FakeGate, FakeGemma
+from agent.tests.fixtures import DATASET, SERVICE, FakeGate, FakeGemma, slot
 
 FIND = {"intent": "FindRestaurants", "cuisine": "Italian", "city": "San Jose"}
 
@@ -152,3 +152,30 @@ async def test_a_free_text_value_must_appear_in_the_message_or_the_agents_last_m
         "restaurant_name": "Il Forno",
         "time": "7 pm",
     }
+
+
+def test_a_listed_count_needs_its_digit_or_number_word():
+    assert ground(SERVICE, {"party_size": "2"}, "a table for two")[0] == {"party_size": "2"}
+    assert ground(SERVICE, {"party_size": "2"}, "a table at 7 pm")[1] == {"party_size": "2"}
+
+
+def test_a_listed_yes_no_or_price_value_needs_a_topic_word():
+    wifi = {"slots": [slot("has_wifi", ["True", "False"])]}
+    assert ground(wifi, {"has_wifi": "True"}, "free wifi please")[0] == {"has_wifi": "True"}
+    assert ground(wifi, {"has_wifi": "False"}, "a hotel in Paris")[1] == {"has_wifi": "False"}
+    cheap = {"price_range": "cheap"}
+    assert ground(SERVICE, cheap, "somewhere inexpensive")[0] == cheap
+    assert ground(SERVICE, cheap, "Italian food in San Jose")[1] == cheap
+
+
+def test_a_listed_name_must_appear_in_what_was_said():
+    airline = {"slots": [slot("airlines", ["Delta Airlines", "United Airlines"])]}
+    delta = {"airlines": "Delta Airlines"}
+    assert ground(airline, delta, "fly delta airlines")[0] == delta
+    assert ground(airline, delta, "a flight to Paris")[1] == delta
+
+
+def test_dontcare_needs_a_phrase_such_as_any_or_doesnt_matter():
+    both = {"price_range": "dontcare", "cuisine": "dontcare"}
+    assert ground(SERVICE, both, "any price, the food doesn't matter")[0] == both
+    assert ground(SERVICE, both, "Italian food in San Jose")[1] == both
