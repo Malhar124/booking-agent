@@ -1,0 +1,101 @@
+{
+  "note": "Earlier runs of bench/scripts/run_sgd_extract.py on the same 120 turns. ADR-003 explains each change.",
+  "object_per_slot": {
+    "schema": "one optional property per slot; the grammar fixes their order",
+    "model": "mlx-community/Qwen2.5-3B-Instruct-4bit",
+    "sample": "40 turns per service, seed 7, all turn kinds",
+    "prompt_only": {
+      "turns": 120,
+      "valid_rate": 0.8,
+      "raw": {
+        "precision": 0.3595,
+        "recall": 0.8194,
+        "f1": 0.4997,
+        "turn_exact": 0.4
+      },
+      "grounded": {
+        "precision": 0.5,
+        "recall": 0.8194,
+        "f1": 0.6211,
+        "turn_exact": 0.4583
+      },
+      "intent_accuracy_when_stated": 0.35,
+      "span_check_dropped": {
+        "right": 0,
+        "wrong": 86
+      },
+      "seconds_mean": 6.05
+    },
+    "ours": {
+      "turns": 120,
+      "valid_rate": 1.0,
+      "raw": {
+        "precision": 0.2937,
+        "recall": 0.7361,
+        "f1": 0.4199,
+        "turn_exact": 0.2167
+      },
+      "grounded": {
+        "precision": 0.4516,
+        "recall": 0.7361,
+        "f1": 0.5598,
+        "turn_exact": 0.2917
+      },
+      "intent_accuracy_when_stated": 0.4,
+      "span_check_dropped": {
+        "right": 0,
+        "wrong": 150
+      },
+      "seconds_mean": 4.13
+    }
+  },
+  "pairs_all_slots": {
+    "schema": "slot/value pairs over every slot; intent names only",
+    "model": "mlx-community/Qwen2.5-3B-Instruct-4bit",
+    "sample": "40 turns per service, seed 7, all turn kinds",
+    "prompt_only": {
+      "turns": 120,
+      "valid_rate": 0.2917,
+      "raw": {
+        "precision": 0.375,
+        "recall": 0.25,
+        "f1": 0.3,
+        "turn_exact": 0.5083
+      },
+      "grounded": {
+        "precision": 0.4839,
+        "recall": 0.2361,
+        "f1": 0.3174,
+        "turn_exact": 0.5583
+      },
+      "intent_accuracy_when_stated": 0.15,
+      "span_check_dropped": {
+        "right": 0,
+        "wrong": 18
+      },
+      "seconds_mean": 6.88
+    },
+    "ours": {
+      "turns": 120,
+      "valid_rate": 1.0,
+      "raw": {
+        "precision": 0.4262,
+        "recall": 0.9028,
+        "f1": 0.5791,
+        "turn_exact": 0.3333
+      },
+      "grounded": {
+        "precision": 0.5909,
+        "recall": 0.9028,
+        "f1": 0.7143,
+        "turn_exact": 0.5083
+      },
+      "intent_accuracy_when_stated": 0.35,
+      "span_check_dropped": {
+        "right": 0,
+        "wrong": 85
+      },
+      "seconds_mean": 5.37
+    }
+  }
+}
