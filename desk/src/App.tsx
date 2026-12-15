@@ -177,9 +177,10 @@ export default function App() {
                           type="button"
                           className={`${SECONDARY} w-full`}
                           disabled={busy}
+                          aria-label={`Choose ${nameOf(o)}`}
                           onClick={() => act(`Choose ${nameOf(o)}`, (id) => agentApi.select(id, i))}
                         >
-                          Choose {nameOf(o)}
+                          Choose
                         </button>
                       )}
                     </Ticket>

@@ -16,7 +16,8 @@ const LABELS: Record<string, string> = {
 
 export const nameOf = (o: Fields) => o[NAME_KEYS.find((k) => k in o) ?? ""] ?? "this option";
 const label = (k: string) => LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replaceAll("_", " ");
-const shown = (k: string, v: string) => (k === "number_stops" && v === "0" ? "Nonstop" : v);
+const WORDS: Record<string, string> = { True: "Yes", False: "No" };
+const shown = (k: string, v: string) => (k === "number_stops" && v === "0" ? "Nonstop" : (WORDS[v] ?? v));
 
 export function Details({ values }: { values: Fields }) {
   return (
@@ -39,10 +40,10 @@ export function OpenLink({ link, name }: { link: Link; name?: string }) {
       href={link.url}
       target="_blank"
       rel="noopener noreferrer"
+      aria-label={`Open on ${link.site}${name ? `: ${name}` : ""}, opens in a new tab`}
       className="inline-flex min-h-11 w-full items-center justify-center rounded-sm bg-sign px-4 py-2 text-center font-bold text-ink hover:bg-sign-dark sm:w-auto"
     >
       Open on {link.site}
-      <span className="sr-only">{name ? `: ${name}, ` : ", "}opens in a new tab</span>
     </a>
   );
 }

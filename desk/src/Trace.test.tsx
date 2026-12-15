@@ -26,4 +26,14 @@ describe("Trace", () => {
     expect(screen.getByText("no one shown option")).toBeInTheDocument();
     expect(screen.getByText("0 found. Live hotel prices are off.")).toBeInTheDocument();
   });
+
+  it("names the missing slots in words", () => {
+    render(
+      <Trace
+        steps={[{ type: "step", step: "tool", intent: "SearchHotel", missing: ["check_in_date"] }]}
+        busy={false}
+      />,
+    );
+    expect(screen.getByText("asks for check in date")).toBeInTheDocument();
+  });
 });

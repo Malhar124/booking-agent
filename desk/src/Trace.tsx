@@ -23,7 +23,7 @@ function describe(s: StepEvent): [string, string] {
     }
     case "tool": {
       const intent = String(s.intent);
-      if (Array.isArray(s.missing)) return [intent, `asks for ${s.missing.join(", ")}`];
+      if (Array.isArray(s.missing)) return [intent, `asks for ${s.missing.join(", ").replaceAll("_", " ")}`];
       if ("handoff" in s) return [intent, s.handoff ? `gives the link to ${String(s.handoff)}` : "no one shown option"];
       if (typeof s.found === "number") return [intent, `${s.found} found${s.note ? `. ${String(s.note)}` : ""}`];
       if (s.error) return [intent, String(s.error)];
