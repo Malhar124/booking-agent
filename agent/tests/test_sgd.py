@@ -55,9 +55,20 @@ def test_cases_take_the_turns_own_values_and_what_the_system_did_next():
     )
     assert (yes.affirm, yes.action) == (True, "call:ReserveRestaurant")
     assert (thanks.slots, thanks.intent, thanks.action) == ({}, None, "respond")
+    assert [c.active_intent for c in (find, book, yes)] == [
+        "FindRestaurants",
+        "ReserveRestaurant",
+        "ReserveRestaurant",
+    ]
 
 
 def test_results_pool_keeps_each_recorded_option_once_per_method():
     pool = sgd.results_pool(DATASET)
     assert [e["restaurant_name"] for e in pool["FindRestaurants"]] == ["Il Forno"]
     assert pool["ReserveRestaurant"] == pool["FindRestaurants"]  # the fixture repeats one result
+
+
+def test_score_counts_values_that_match_an_accepted_variant():
+    gold = {"city": ["San Jose"], "cuisine": ["Italian", "italian food"], "party_size": ["2"]}
+    pred = {"city": " san jose", "cuisine": "Italian food", "time": "7 pm", "party_size": 2}
+    assert sgd.score(pred, gold) == 2  # time is not gold; 2 is not a string

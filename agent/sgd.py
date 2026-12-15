@@ -143,6 +143,7 @@ class Case:
     context: str  # the previous system message, "" for the first turn
     message: str
     intent: str | None  # intent the user states in this turn
+    active_intent: str  # SGD's dialogue state after this turn
     slots: dict[str, list[str]]  # slot -> accepted values (spoken and canonical) for this turn
     state: dict[str, list[str]]  # all slot values known after this turn
     action: Action  # what SGD's system did next
@@ -173,6 +174,14 @@ def _next_action(system_frame: Json | None, active_intent: str) -> tuple[Action,
     return "respond", None
 
 
+def score(pred: dict[str, Any], gold: dict[str, list[str]]) -> int:
+    """How many predicted slot values match one of SGD's accepted values (case ignored)."""
+    return sum(
+        isinstance(v, str) and v.strip().lower() in {g.lower() for g in gold.get(k, [])}
+        for k, v in pred.items()
+    )
+
+
 def cases(ds: Dataset) -> list[Case]:
     out: list[Case] = []
     for d in ds.dialogues:
@@ -199,6 +208,7 @@ def cases(ds: Dataset) -> list[Case]:
                     context=turns[t - 1]["utterance"] if t else "",
                     message=turn["utterance"],
                     intent=intent,
+                    active_intent=frame["state"]["active_intent"],
                     slots=slots,
                     state={k: list(v) for k, v in frame["state"]["slot_values"].items()},
                     action=action,
