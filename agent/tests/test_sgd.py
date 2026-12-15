@@ -10,22 +10,22 @@ def test_extraction_schema_compiles_and_takes_slots_in_any_order():
     schema = sgd.extraction_schema(SERVICE)
     compile_schema(schema)  # the local model's grammar must support it
     pairs = [{"slot": "cuisine", "value": "Pizza"}, {"slot": "city", "value": "Napa"}]
-    jsonschema.validate({"intent": "FindRestaurants", "values": pairs}, schema)
+    jsonschema.validate({"values": pairs}, schema)
     jsonschema.validate({}, schema)  # every field is optional
+    with pytest.raises(jsonschema.ValidationError):  # code picks the intent (core.next_intent)
+        jsonschema.validate({"intent": "FindRestaurants"}, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({"values": [{"slot": "colour", "value": "red"}]}, schema)
 
 
-def test_extraction_schema_offers_only_slots_an_intent_takes_and_describes_intents():
+def test_extraction_schema_offers_only_slots_an_intent_takes():
     schema = sgd.extraction_schema(SERVICE)
     slots = schema["properties"]["values"]["items"]["properties"]["slot"]["enum"]
     assert "phone_number" not in slots and "party_size" in slots
-    assert "ReserveRestaurant: Book a table" in schema["properties"]["intent"]["description"]
 
 
 def test_read_extraction_keeps_listed_enum_values_and_the_first_value_per_slot():
     out = {
-        "intent": "FindRestaurants",
         "values": [
             {"slot": "party_size", "value": "12"},
             {"slot": "city", "value": "Napa"},
@@ -35,7 +35,6 @@ def test_read_extraction_keeps_listed_enum_values_and_the_first_value_per_slot()
         ],
     }
     assert sgd.read_extraction(out, SERVICE) == {
-        "intent": "FindRestaurants",
         "city": "Napa",
         "party_size": "dontcare",
     }

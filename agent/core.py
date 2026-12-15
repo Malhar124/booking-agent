@@ -131,6 +131,44 @@ TOPIC = {
 }
 
 
+SEARCH_OF = {booking: s for s, (booking, _) in SEARCHES.items()}
+# shortcut: English words picked for SGD's three services (94.2% of its turns, ADR-003).
+# Upgrade: more words, or a classifier, when a service or language is added.
+BOOK_SAID = r"\b(book|booking|reserve|reservation|buy|purchase|secure)\b"
+BOOK_OFFERED = rf"[^.!?\n]*{BOOK_SAID}[^.!?\n]*\?"  # a question that offers a booking
+YES_SAID = r"\b(yes|yeah|yep|sure|ok|okay|please|go ahead|do it|that works|sounds good)\b"
+SEARCH_SAID = r"\b(find|search|look for|looking for|show me|other|another|different)\b"
+ROUND_TRIP_SAID, ONE_WAY_SAID = r"round ?-?trip|\breturn", r"one ?-?way"
+
+
+def next_intent(service: Json, current: str | None, context: str, message: str) -> str:
+    """The intent after a user message, from its words: the local model was right less often
+    than keeping the current intent (ADR-003).
+
+    A booking word, or yes to an agent question that offers a booking, books the current search.
+    A search word or another flight kind searches. Anything else keeps the current intent.
+    """
+    said = message.lower()
+    names = {i["name"] for i in service["intents"]}
+    first = next(i["name"] for i in service["intents"] if not i["is_transactional"])
+    find = SEARCH_OF.get(current or "", current) or first
+    if re.search(ROUND_TRIP_SAID, said) and "SearchRoundtripFlights" in names:
+        find = "SearchRoundtripFlights"
+    elif re.search(ONE_WAY_SAID, said) and "SearchOnewayFlight" in names:
+        find = "SearchOnewayFlight"
+    offered = re.search(BOOK_OFFERED, context.lower()) and re.search(YES_SAID, said)
+    if re.search(BOOK_SAID, said) or offered:
+        return SEARCHES[find][0]
+    if (
+        current
+        and current in SEARCH_OF
+        and find == SEARCH_OF[current]
+        and not re.search(SEARCH_SAID, said)
+    ):
+        return current  # a booking stays until the user asks for a search
+    return find
+
+
 def _listed_value_said(slot: str, value: str, said: str) -> bool:
     if value.isdigit() and int(value) < len(NUMBERS):
         return re.search(rf"\b({value}|{NUMBERS[int(value)]})\b", said) is not None
@@ -199,8 +237,11 @@ class Agent:
                     extract_prompt(context, message), self.schemas[state.domain], 160
                 )
                 values = sgd.read_extraction(out, self.services[state.domain])
-                kept, dropped = ground(self.services[state.domain], values, f"{context}\n{message}")
+                service = self.services[state.domain]
+                kept, dropped = ground(service, values, f"{context}\n{message}")
                 self._merge(state, kept)
+                current = state.intents.get(state.domain)
+                state.intents[state.domain] = next_intent(service, current, context, message)
                 yield {
                     "type": "step",
                     "step": "extract",
@@ -225,9 +266,7 @@ class Agent:
         assert state.domain
         slots = state.slots.setdefault(state.domain, {})
         for k, v in values.items():
-            if k == "intent":
-                state.intents[state.domain] = v
-            elif isinstance(v, str) and v.strip():
+            if isinstance(v, str) and v.strip():
                 slots[k] = v.strip()
 
     async def _plan(self, state: State, changed: bool) -> tuple[str | None, str, Json]:

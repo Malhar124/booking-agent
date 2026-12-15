@@ -111,12 +111,6 @@ def extraction_schema(service: Json) -> Json:
     return {
         "type": "object",
         "properties": {
-            "intent": {
-                "enum": [i["name"] for i in service["intents"]],
-                "description": "; ".join(
-                    f"{i['name']}: {i['description']}" for i in service["intents"]
-                ),
-            },
             "values": {"type": "array", "items": pair, "maxItems": 8},
         },
         "additionalProperties": False,
@@ -124,14 +118,14 @@ def extraction_schema(service: Json) -> Json:
 
 
 def read_extraction(out: Json, service: Json) -> Json:
-    """{intent, slot: value} from extraction_schema output. An enum slot keeps only a listed
+    """{slot: value} from extraction_schema output. An enum slot keeps only a listed
     value, in its listed spelling; a slot given twice keeps its first value."""
     listed = {
         s["name"]: {v.lower(): v for v in [*s["possible_values"], DONTCARE]}
         for s in service["slots"]
         if s["is_categorical"]
     }
-    values: Json = {"intent": out["intent"]} if "intent" in out else {}
+    values: Json = {}
     for pair in out.get("values", []):
         slot, value = pair["slot"], pair["value"]
         if slot in listed:

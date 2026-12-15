@@ -150,8 +150,7 @@ class FakeGate:
         if "domain" in schema["properties"]:
             return {"domain": "restaurant" if message in self.answers else "other"}, {}
         flat = dict(self.answers.get(message, {}))  # tests write answers flat, the model pairs
-        out = {"values": [{"slot": k, "value": v} for k, v in flat.items() if k != "intent"]}
-        return out | ({"intent": flat["intent"]} if "intent" in flat else {}), {"path": "local"}
+        return {"values": [{"slot": k, "value": v} for k, v in flat.items()]}, {"path": "local"}
 
 
 class FakeGemma:

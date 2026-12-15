@@ -3,11 +3,11 @@ import json
 import httpx
 import pytest
 
-from agent.core import Agent, Gate, GateError, State, ground, search
+from agent.core import Agent, Gate, GateError, State, ground, next_intent, search
 from agent.llm import LLMError, Reply
 from agent.tests.fixtures import DATASET, SERVICE, FakeGate, FakeGemma, slot
 
-FIND = {"intent": "FindRestaurants", "cuisine": "Italian", "city": "San Jose"}
+FIND = {"cuisine": "Italian", "city": "San Jose"}
 
 
 async def say(agent, state, message):
@@ -179,3 +179,52 @@ def test_dontcare_needs_a_phrase_such_as_any_or_doesnt_matter():
     both = {"price_range": "dontcare", "cuisine": "dontcare"}
     assert ground(SERVICE, both, "any price, the food doesn't matter")[0] == both
     assert ground(SERVICE, both, "Italian food in San Jose")[1] == both
+
+
+async def test_a_typed_booking_request_after_a_search_books_that_option():
+    book = {"restaurant_name": "Il Forno", "time": "7 pm"}
+    gate = FakeGate({"Italian in San Jose": FIND, "book Il Forno at 7 pm": book})
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Italian in San Jose")
+    await say(agent, state, "book Il Forno at 7 pm")
+    assert state.pending and state.pending["intent"] == "ReserveRestaurant"
+
+
+def test_the_first_message_searches_unless_it_asks_to_book():
+    assert next_intent(SERVICE, None, "", "Italian in San Jose") == "FindRestaurants"
+    assert next_intent(SERVICE, None, "", "I'd like to make a reservation") == "ReserveRestaurant"
+
+
+def test_a_booking_word_or_yes_to_an_offer_books_the_current_search():
+    assert next_intent(SERVICE, "FindRestaurants", "", "Great, book it") == "ReserveRestaurant"
+    offer = "Shall I reserve a table?"
+    assert next_intent(SERVICE, "FindRestaurants", offer, "Yes, please") == "ReserveRestaurant"
+    assert next_intent(SERVICE, "FindRestaurants", offer, "No, not now") == "FindRestaurants"
+    shown = "I found these options:\n1. Il Forno\nChoose one to book it."
+    assert next_intent(SERVICE, "FindRestaurants", shown, "cheaper, please") == "FindRestaurants"
+    hello = "I can book a restaurant, a hotel or a flight. What would you like?"
+    assert next_intent(SERVICE, None, hello, "A restaurant please") == "FindRestaurants"
+
+
+def test_a_booking_stays_until_the_user_asks_for_a_search():
+    assert next_intent(SERVICE, "ReserveRestaurant", "", "at 7 pm") == "ReserveRestaurant"
+    assert next_intent(SERVICE, "ReserveRestaurant", "", "find another place") == "FindRestaurants"
+
+
+def test_round_trip_or_one_way_picks_the_flight_search():
+    names = [
+        "SearchOnewayFlight",
+        "ReserveOnewayFlight",
+        "SearchRoundtripFlights",
+        "ReserveRoundtripFlights",
+    ]
+    flights = {"intents": [{"name": n, "is_transactional": n.startswith("Reserve")} for n in names]}
+    assert next_intent(flights, None, "", "round trip flights to Paris") == "SearchRoundtripFlights"
+    assert (
+        next_intent(flights, "SearchRoundtripFlights", "", "buy the tickets")
+        == "ReserveRoundtripFlights"
+    )
+    assert (
+        next_intent(flights, "ReserveRoundtripFlights", "", "one-way instead")
+        == "SearchOnewayFlight"
+    )

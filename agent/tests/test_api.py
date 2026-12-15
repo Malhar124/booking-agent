@@ -7,7 +7,7 @@ from agent.api import AgentSettings, create_app
 from agent.llm import Reply
 from agent.tests.fixtures import DATASET, FakeGate, FakeGemma
 
-FIND = {"intent": "FindRestaurants", "cuisine": "Italian", "city": "San Jose"}
+FIND = {"cuisine": "Italian", "city": "San Jose"}
 
 
 @pytest.fixture
