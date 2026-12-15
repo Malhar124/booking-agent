@@ -51,6 +51,11 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   message names, so the span check passed them. Extraction now offers only the slots some
   intent takes; no user value in SGD's train split falls outside them. The intent field also
   carries SGD's intent descriptions, because booking requests were read as searches.
+  Measured on the same 120 turns, neither change moved the result: F1 0.712 against 0.714,
+  intent accuracy 0.35 both times (`bench/results/sgd_extract_summary.json`). The wrong
+  values moved from result slots to enum slots, which the span check does not test: 87 of
+  the 122 wrong values left are enum values such as `passengers: 1`. Both changes stay,
+  because they cost nothing and remove slots the user never fills.
 - **The local model also plans.** It is slower and weaker, and it already runs twice a turn.
   Rejected.
 - **Book when the planner says so.** A booking cannot be undone. SGD's own system asks

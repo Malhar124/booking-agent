@@ -157,7 +157,7 @@ services (train split).
 | Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
 | Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
-| Are the extracted values right? (120 turns, 40 per service, local 3B model) | One property per slot: field F1 after the span check 0.56 with the grammar, 0.62 without. Slot/value pairs: 0.71 with the grammar; without it only 29% of outputs are valid and F1 is 0.32. The span check dropped 85 values, all of them wrong. The current schema (only the slots an intent takes) is not measured yet. | `sgd_extract_superseded.json` |
+| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Current schema (slot/value pairs over the slots an intent takes): field F1 after the span check 0.71 with the grammar (precision 0.59, recall 0.90). Without the grammar only 14% of outputs are valid and F1 is 0.18. The span check dropped 106 values, 104 of them wrong. 87 of the 122 wrong values left are enum values the user never said, such as `passengers: 1`. Earlier schemas: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
 
 ### Plots
 
@@ -264,8 +264,9 @@ ends with valid output.
 - **Mask outliers:** the first mask in a new string state walks the whole trie. Later steps
   in that state are cache hits.
 - **BookingDesk enum values:** the span check cannot catch an invented enum value, because
-  every listed value passes the enum check. A smoke test got `serves_alcohol: False` that the
-  user never said.
+  every listed value passes the enum check. On 120 SGD turns, 87 of the 122 wrong values the
+  agent keeps are enum values the user never said, such as `passengers: 1` or
+  `has_wifi: False`. Only 12 enum values were new and right.
 - **BookingDesk search dates:** the mock search does not filter on date, time or party size.
   It returns SGD's recorded options with the user's values filled in.
 - **One agent process:** session locks live in memory (`agent/api.py`).
