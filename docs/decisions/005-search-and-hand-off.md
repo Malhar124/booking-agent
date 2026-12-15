@@ -28,8 +28,11 @@ options when no single one fits. Restaurants keep the SGD sample data and the Co
   dates, and no options.
 
 **A separate app.** BookingDesk moves from `web/` to `desk/` (port 5174) with its own design:
-airport wayfinding in daylight, Overpass, concrete and ink, sign yellow only on the buttons
-that leave for a booking site. Each option is a ticket whose stub holds its action.
+a seat by the window. One sky picture fills the first screen, then closes to the trip panel, which
+shows the details the agent has read and the ones it still needs. Sign yellow is only on the
+buttons that leave for a booking site. Each option is a ticket whose stub holds its action. (The
+first version, airport wayfinding in Overpass, also had a yellow page header, so yellow marked
+nothing.) The sky (`desk/src/assets/sky.webp`) was rendered for this project: no licence applies.
 
 ## Alternatives considered
 

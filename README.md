@@ -43,7 +43,7 @@ to choose the next step. See [BookingDesk](#bookingdesk).
 
 An agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003, ADR-004, ADR-005).
 Open http://localhost:5174 after `make dev`. Each message runs one turn, and the page shows
-every step in a "How this answer was made" panel:
+every step of the last answer under "How this answer was made":
 
 1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
 2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
