@@ -1,0 +1,302 @@
+{
+  "generated_at": "2026-12-15T06:32:10+00:00",
+  "machine": "macOS-26.5.1-arm64-arm-64bit arm64 python=3.11.14 mlx=0.32.5 mlx-lm=0.32.2 sentence-transformers=6.3.0 torch=2.15.0",
+  "grammar": [
+    {
+      "condition": "unconstrained",
+      "runs": 180,
+      "valid_rate": 0.0,
+      "tok_s": 15.295,
+      "mask_ms_p50": null,
+      "mask_ms_p99": null
+    },
+    {
+      "condition": "prompt_only",
+      "runs": 180,
+      "valid_rate": 0.85,
+      "tok_s": 15.03,
+      "mask_ms_p50": null,
+      "mask_ms_p99": null
+    },
+    {
+      "condition": "ours",
+      "runs": 180,
+      "valid_rate": 1.0,
+      "tok_s": 15.34,
+      "mask_ms_p50": 0.508,
+      "mask_ms_p99": 84.436
+    },
+    {
+      "condition": "outlines",
+      "runs": 180,
+      "valid_rate": 1.0,
+      "tok_s": 15.33,
+      "mask_ms_p50": null,
+      "mask_ms_p99": null
+    }
+  ],
+  "cache": {
+    "sweep": [
+      {
+        "threshold": 0.9,
+        "hit_rate": 0.95,
+        "false_hit_rate": 0.5698
+      },
+      {
+        "threshold": 0.905,
+        "hit_rate": 0.925,
+        "false_hit_rate": 0.5747
+      },
+      {
+        "threshold": 0.91,
+        "hit_rate": 0.9,
+        "false_hit_rate": 0.5814
+      },
+      {
+        "threshold": 0.915,
+        "hit_rate": 0.8667,
+        "false_hit_rate": 0.5889
+      },
+      {
+        "threshold": 0.92,
+        "hit_rate": 0.8083,
+        "false_hit_rate": 0.6008
+      },
+      {
+        "threshold": 0.925,
+        "hit_rate": 0.7667,
+        "false_hit_rate": 0.6068
+      },
+      {
+        "threshold": 0.93,
+        "hit_rate": 0.6917,
+        "false_hit_rate": 0.6261
+      },
+      {
+        "threshold": 0.935,
+        "hit_rate": 0.625,
+        "false_hit_rate": 0.6193
+      },
+      {
+        "threshold": 0.94,
+        "hit_rate": 0.5417,
+        "false_hit_rate": 0.6154
+      },
+      {
+        "threshold": 0.945,
+        "hit_rate": 0.4333,
+        "false_hit_rate": 0.6463
+      },
+      {
+        "threshold": 0.95,
+        "hit_rate": 0.3333,
+        "false_hit_rate": 0.68
+      },
+      {
+        "threshold": 0.955,
+        "hit_rate": 0.2917,
+        "false_hit_rate": 0.7009
+      },
+      {
+        "threshold": 0.96,
+        "hit_rate": 0.25,
+        "false_hit_rate": 0.6939
+      },
+      {
+        "threshold": 0.965,
+        "hit_rate": 0.2167,
+        "false_hit_rate": 0.6977
+      },
+      {
+        "threshold": 0.97,
+        "hit_rate": 0.0917,
+        "false_hit_rate": 0.8103
+      },
+      {
+        "threshold": 0.975,
+        "hit_rate": 0.0833,
+        "false_hit_rate": 0.7959
+      },
+      {
+        "threshold": 0.98,
+        "hit_rate": 0.0667,
+        "false_hit_rate": 0.8049
+      },
+      {
+        "threshold": 0.985,
+        "hit_rate": 0.0,
+        "false_hit_rate": 1.0
+      },
+      {
+        "threshold": 0.99,
+        "hit_rate": 0.0,
+        "false_hit_rate": 1.0
+      },
+      {
+        "threshold": 0.995,
+        "hit_rate": 0.0,
+        "false_hit_rate": 1.0
+      },
+      {
+        "threshold": 0.999,
+        "hit_rate": 0.0,
+        "false_hit_rate": 1.0
+      }
+    ],
+    "chosen_threshold": null,
+    "lookup_exact_ms": {
+      "p50": 0.71,
+      "p99": 3.31
+    },
+    "lookup_semantic_ms": {
+      "p50": 35.57,
+      "p99": 169.31
+    }
+  },
+  "failover": [
+    {
+      "failure_type": "503",
+      "failure_rate": 0.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.0,
+      "failover_ms_p50": null,
+      "failover_ms_p99": null
+    },
+    {
+      "failure_type": "503",
+      "failure_rate": 0.1,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.5933333333333334,
+      "failover_ms_p50": 13.2,
+      "failover_ms_p99": 60.33
+    },
+    {
+      "failure_type": "503",
+      "failure_rate": 0.5,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.88,
+      "failover_ms_p50": 17.2,
+      "failover_ms_p99": 25.07
+    },
+    {
+      "failure_type": "503",
+      "failure_rate": 1.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 1.0,
+      "failover_ms_p50": 14.3,
+      "failover_ms_p99": 27.15
+    },
+    {
+      "failure_type": "429",
+      "failure_rate": 0.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.0,
+      "failover_ms_p50": null,
+      "failover_ms_p99": null
+    },
+    {
+      "failure_type": "429",
+      "failure_rate": 0.1,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.38666666666666666,
+      "failover_ms_p50": 9.5,
+      "failover_ms_p99": 20.69
+    },
+    {
+      "failure_type": "429",
+      "failure_rate": 0.5,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.9066666666666666,
+      "failover_ms_p50": 15.1,
+      "failover_ms_p99": 24.75
+    },
+    {
+      "failure_type": "429",
+      "failure_rate": 1.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 1.0,
+      "failover_ms_p50": 14.2,
+      "failover_ms_p99": 23.05
+    },
+    {
+      "failure_type": "timeout",
+      "failure_rate": 0.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.0,
+      "failover_ms_p50": null,
+      "failover_ms_p99": null
+    },
+    {
+      "failure_type": "timeout",
+      "failure_rate": 0.1,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.38666666666666666,
+      "failover_ms_p50": 14.5,
+      "failover_ms_p99": 25.35
+    },
+    {
+      "failure_type": "timeout",
+      "failure_rate": 0.5,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.9733333333333334,
+      "failover_ms_p50": 19.3,
+      "failover_ms_p99": 42.76
+    },
+    {
+      "failure_type": "timeout",
+      "failure_rate": 1.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 1.0,
+      "failover_ms_p50": 17.5,
+      "failover_ms_p99": 47.43
+    },
+    {
+      "failure_type": "invalid_json",
+      "failure_rate": 0.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.0,
+      "failover_ms_p50": null,
+      "failover_ms_p99": null
+    },
+    {
+      "failure_type": "invalid_json",
+      "failure_rate": 0.1,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.5,
+      "failover_ms_p50": 10.8,
+      "failover_ms_p99": 39.5
+    },
+    {
+      "failure_type": "invalid_json",
+      "failure_rate": 0.5,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 0.9133333333333333,
+      "failover_ms_p50": 13.7,
+      "failover_ms_p99": 29.94
+    },
+    {
+      "failure_type": "invalid_json",
+      "failure_rate": 1.0,
+      "requests": 150,
+      "valid_rate": 1.0,
+      "local_share": 1.0,
+      "failover_ms_p50": 16.0,
+      "failover_ms_p99": 26.32
+    }
+  ]
+}

@@ -1,8 +1,2000 @@
-# macOS-26.5.1-arm64-arm-64bit arm64 model=mlx-community/Qwen2.5-3B-Instruct-4bit mlx=0.32.5 mlx_lm=0.32.2
-schema,valid,tokens,seconds,tok_per_s,mask_ms_max,output
-order,True,19,2.831,6.7,464.7,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
-order,True,19,4.058,4.7,4.81,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
-sentiment,True,18,3.169,5.7,3.11,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
-sentiment,True,18,3.242,5.6,2.43,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
-invoice,True,43,9.298,4.6,901.28,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}],""paid"":false,""notes"":""Not paid yet.""}"
-invoice,True,52,14.399,3.6,1209.94,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}],""paid"":true,""notes"":""Paid in cash""}"
+# macOS-26.5.1-arm64-arm-64bit arm64 python=3.11.14 mlx=0.32.5 mlx-lm=0.32.2 sentence-transformers=6.3.0 torch=2.15.0 model=mlx-community/Qwen2.5-3B-Instruct-4bit max_tokens=256 trie_s=2.154253125190735
+repeat,condition,schema,prompt,valid,valid_lenient,tokens,ttft_ms,seconds,decode_tok_s,mask_ms_mean,mask_ms_max,output
+0,unconstrained,order,0,False,False,43,299.1,3.316,13.92,,,"{
+  ""orderDetails"": [
+    {
+      ""quantity"": 2,
+      ""color"": ""blue"",
+      ""size"": ""M"",
+      ""destination"": ""Pune""
+    }
+  ]
+}"
+0,prompt_only,order,0,True,True,19,684.5,2.203,11.85,,,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+0,ours,order,0,True,True,19,1028.1,3.032,8.98,26.631,218.71,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+0,outlines,order,0,True,True,20,5586.8,7.09,12.64,,,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+0,unconstrained,order,1,False,False,39,638.3,3.706,12.39,,,"{
+  ""order"": {
+    ""product"": ""black hoodie"",
+    ""size"": ""XL"",
+    ""destination"": ""Mumbai"",
+    ""quantity"": 1
+  }
+}"
+0,prompt_only,order,1,True,True,19,648.3,1.981,13.51,,,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+0,ours,order,1,True,True,19,742.7,1.985,14.49,3.17,35.15,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+0,outlines,order,1,True,True,20,1347.2,3.015,11.39,,,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+0,unconstrained,order,2,False,False,71,712.3,6.096,13.0,,,"```json
+{
+  ""action"": ""send"",
+  ""items"": [
+    {""name"": ""red cap"", ""size"": ""L""},
+    {""name"": ""red cap"", ""size"": ""L""},
+    {""name"": ""red cap"", ""size"": ""L""}
+  ],
+  ""recipient"": ""Kochi""
+}
+```"
+0,prompt_only,order,2,True,True,19,704.6,2.044,13.44,,,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+0,ours,order,2,True,True,19,991.8,2.599,11.2,3.561,46.44,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+0,outlines,order,2,True,True,20,3044.1,4.432,13.69,,,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+0,unconstrained,sentiment,0,False,False,42,477.8,3.414,13.97,,,"{
+    ""classification"": ""Negative"",
+    ""reason"": ""The phrase indicates dissatisfaction with the situation, specifically the flight delay, which is described as 'just what I needed', implying frustration and disappointment.""
+}"
+0,prompt_only,sentiment,0,True,True,18,1002.1,3.433,6.99,,,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+0,ours,sentiment,0,True,True,18,1231.9,2.66,11.9,13.609,195.16,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+0,outlines,sentiment,0,True,True,19,2578.0,3.919,13.42,,,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+0,unconstrained,sentiment,1,False,False,11,640.9,1.773,8.84,,,"{
+    ""Classification"": ""Bug Fix Notification""
+}"
+0,prompt_only,sentiment,1,True,True,18,1103.7,2.691,10.71,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+0,ours,sentiment,1,True,True,18,746.9,1.902,14.71,2.711,19.63,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+0,outlines,sentiment,1,True,True,19,3444.8,4.774,13.54,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+0,unconstrained,sentiment,2,False,False,10,686.2,1.558,10.32,,,"{
+    ""Classification"": ""Delivery Status""
+}"
+0,prompt_only,sentiment,2,True,True,18,1485.1,2.865,12.32,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+0,ours,sentiment,2,True,True,18,730.4,1.932,14.15,1.156,3.46,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+0,outlines,sentiment,2,True,True,19,1537.3,2.968,12.58,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+0,unconstrained,invoice,0,False,False,74,669.0,6.681,12.14,,,"```json
+{
+  ""company"": ""Acme Corp"",
+  ""items"": [
+    {
+      ""type"": ""paper"",
+      ""amount"": 120.50
+    },
+    {
+      ""type"": ""toner"",
+      ""amount"": 45
+    }
+  ],
+  ""status"": ""not paid yet""
+}
+```"
+0,prompt_only,invoice,0,True,True,44,1168.6,4.679,12.25,,,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}], ""paid"":false, ""notes"":""Not paid yet.""}"
+0,ours,invoice,0,True,True,43,1477.9,4.803,12.63,4.121,104.23,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}],""paid"":false,""notes"":""Not paid yet.""}"
+0,outlines,invoice,0,True,True,45,3380.2,7.252,11.37,,,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}], ""paid"":false, ""notes"":""Not paid yet.""}"
+0,unconstrained,invoice,1,False,False,76,666.3,6.096,13.81,,,"```json
+{
+  ""invoice"": {
+    ""items"": [
+      {""item"": ""rice"", ""amount"": 300},
+      {""item"": ""oil"", ""amount"": 150.75},
+      {""item"": ""sugar"", ""amount"": 90}
+    ],
+    ""payment_method"": ""cash""
+  }
+}
+```"
+0,prompt_only,invoice,1,True,True,53,1550.5,6.99,9.56,,,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}], ""paid"":true, ""notes"":""Paid in cash""}"
+0,ours,invoice,1,True,True,52,1212.5,5.267,12.58,8.018,125.62,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}],""paid"":true,""notes"":""Paid in cash""}"
+0,outlines,invoice,1,True,True,54,8234.0,12.921,11.31,,,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}], ""paid"":true, ""notes"":""Paid in cash""}"
+0,unconstrained,invoice,2,False,False,82,711.2,7.786,11.45,,,"```json
+{
+  ""customer"": ""Bill from Nova Print"",
+  ""details"": {
+    ""quantity_of_posters"": 40,
+    ""price_per_poster"": 2.5,
+    ""quantity_of_banner"": 1,
+    ""total_banner_price"": 75,
+    ""payment_method"": ""card"",
+    ""job_type"": ""rush job""
+  }
+}
+```"
+0,prompt_only,invoice,2,False,False,49,1701.6,5.402,12.97,,,"{""type"":""object"",""properties"":{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}],""paid"":true,""notes"":""Paid by card, rush job""}}"
+0,ours,invoice,2,True,True,42,1235.4,4.26,13.56,5.779,126.66,"{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}],""paid"":true,""notes"":""rush job paid by card""}"
+0,outlines,invoice,2,True,True,44,4483.3,7.67,13.5,,,"{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}], ""paid"":true,""notes"":""Paid by card, rush job""}"
+0,unconstrained,contact,0,False,False,65,685.7,6.213,11.58,,,"```json
+{
+  ""success"": true,
+  ""message"": ""Contact information for Priya Nair"",
+  ""contactDetails"": {
+    ""email"": ""priya@lumen.io"",
+    ""phone"": ""+91 98200 11122""
+  }
+}
+```"
+0,prompt_only,contact,0,True,True,38,1071.5,3.704,14.05,,,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+0,ours,contact,0,True,True,38,950.7,3.969,12.26,3.406,54.57,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+0,outlines,contact,0,True,True,39,7142.8,10.386,11.72,,,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+0,unconstrained,contact,1,False,False,50,642.0,4.72,12.01,,,"{
+  ""answer"": ""I am Qwen, a helpful assistant created by Alibaba Cloud. I don't have specific contact information for Tom Weber or his email address. You can reach out to him directly at tom.weber@gmx.de.""
+}"
+0,prompt_only,contact,1,True,True,15,722.7,1.756,13.55,,,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+0,ours,contact,1,True,True,15,779.6,1.876,12.77,12.919,161.76,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+0,outlines,contact,1,True,True,16,3353.4,4.646,11.6,,,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+0,unconstrained,contact,2,False,True,55,745.9,4.588,14.06,,,"```json
+{
+  ""name"": ""Ana Lima"",
+  ""company"": ""Orbit Foods"",
+  ""email"": ""ana@orbitfoods.br"",
+  ""phone"": ""55 11 4002 8922""
+}
+```"
+0,prompt_only,contact,2,True,True,38,1196.5,5.09,9.5,,,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+0,ours,contact,2,True,True,38,1009.2,5.594,8.07,23.594,329.37,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+0,outlines,contact,2,True,True,39,9552.3,13.151,10.56,,,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+0,unconstrained,event,0,False,False,34,710.0,3.34,12.55,,,"{""answer"":""Your team retro meeting on 12 March at 15:00 is scheduled on Zoom with participants Ravi, Mei, and Jo.""}"
+0,prompt_only,event,0,False,False,48,1111.4,5.945,9.72,,,"{""type"":""object"",""properties"":{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]},""required"":[""title"",""date"",""online""]}"
+0,ours,event,0,True,True,33,1199.0,4.91,8.62,28.816,370.27,"{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]}"
+0,outlines,event,0,True,True,34,19839.1,22.046,14.96,,,"{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]}"
+0,unconstrained,event,1,False,False,82,498.2,7.282,11.94,,,"{
+    ""response"": {
+        ""status"": ""success"",
+        ""message"": ""Hall booking for the annual dinner on 20th December, 7 PM, in person, has been confirmed."",
+        ""details"": {
+            ""date"": ""20th December"",
+            ""time"": ""7 PM"",
+            ""location"": ""Hall booked for the annual dinner""
+        }
+    }
+}"
+0,prompt_only,event,1,True,True,37,897.2,3.509,13.78,,,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+0,ours,event,1,True,True,37,1084.0,4.394,10.88,40.302,932.76,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+0,outlines,event,1,True,True,38,12837.3,15.19,15.73,,,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+0,unconstrained,event,2,False,False,52,433.3,3.746,15.4,,,"{
+    ""event"": {
+        ""date"": ""2025-06-03"",
+        ""time"": ""9:00"",
+        ""location"": ""Online"",
+        ""participants"": [""Me"", ""Sam""]
+    }
+}"
+0,prompt_only,event,2,True,True,37,895.8,3.309,14.92,,,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+0,ours,event,2,True,True,37,901.8,3.297,15.03,4.896,104.31,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+0,outlines,event,2,True,True,38,2287.0,4.611,15.92,,,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+0,unconstrained,flight,0,False,False,114,454.9,7.619,15.77,,,"{
+  ""answer"": [
+    {
+      ""seat"": ""Business Class"",
+      ""details"": {
+        ""fare"": ""$500"",
+        ""services"": [
+          ""Premium Economy"",
+          ""In-flight Entertainment"",
+          ""Priority Boarding""
+        ]
+      }
+    },
+    {
+      ""seat"": ""Business Class"",
+      ""details"": {
+        ""fare"": ""$700"",
+        ""services"": [
+          ""Private Galleys"",
+          ""Executive Suites"",
+          ""Butler Service""
+        ]
+      }
+    }
+  ]
+}"
+0,prompt_only,flight,0,True,True,25,904.1,2.548,14.6,,,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+0,ours,flight,0,True,True,25,898.2,2.452,15.44,3.428,50.85,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+0,outlines,flight,0,True,True,26,2891.6,4.512,15.42,,,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+0,unconstrained,flight,1,False,False,44,416.7,3.18,15.56,,,"{
+  ""flight_details"": {
+    ""origin"": ""Paris"",
+    ""destination"": ""Lisbon"",
+    ""class"": ""Economy"",
+    ""number_of_passengers"": 4
+  }
+}"
+0,prompt_only,flight,1,True,True,27,851.7,2.69,14.14,,,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+0,ours,flight,1,True,True,27,863.6,2.659,14.48,4.397,69.93,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+0,outlines,flight,1,True,True,28,1946.8,5.169,8.38,,,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+0,unconstrained,flight,2,False,False,91,620.7,7.59,12.91,,,"{
+  ""ticketDetails"": {
+    ""flightDetails"": {
+      ""origin"": ""Dubai"",
+      ""destination"": ""London"",
+      ""class"": ""First Class"",
+      ""number_of_trips"": 2,
+      ""round_trip"": true
+    },
+    ""booking_status"": ""Confirmed"",
+    ""price"": {
+      ""amount"": 12000,
+      ""currency"": ""USD""
+    }
+  }
+}"
+0,prompt_only,flight,2,True,True,25,1327.1,3.736,9.96,,,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+0,ours,flight,2,True,True,25,1270.5,3.031,13.64,3.9,31.89,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+0,outlines,flight,2,True,True,26,7881.9,9.948,12.1,,,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+0,unconstrained,ticket,0,False,False,62,1028.4,5.293,14.3,,,"{
+    ""response"": {
+        ""customer_id"": 48213,
+        ""issue"": ""Charged twice this month"",
+        ""anger_level"": ""High"",
+        ""action_suggested"": ""Contact customer support immediately to resolve the issue and offer a refund or credit.""
+    }
+}"
+0,prompt_only,ticket,0,True,True,24,1018.3,3.493,9.3,,,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+0,ours,ticket,0,True,True,24,1099.5,2.919,12.64,9.269,146.79,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+0,outlines,ticket,0,True,True,25,9782.3,11.157,17.46,,,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+0,unconstrained,ticket,1,False,False,16,552.3,1.573,14.7,,,"{""answer"":""The export button crashes the app on Android. Not urgent.""}"
+0,prompt_only,ticket,1,False,False,28,690.2,2.469,15.18,,,"{""type"":""object"",""properties"":{""category"":""bug"",""priority"":""low"",""summary"":""export button crashes the app"",""customer_id"":null}}"
+0,ours,ticket,1,True,True,26,637.9,2.273,15.29,3.068,42.7,"{""category"":""bug"",""priority"":""medium"",""summary"":""export button crashes the app"",""customer_id"":12345}"
+0,outlines,ticket,1,True,True,27,1413.2,3.114,15.28,,,"{""category"":""bug"",""priority"":""medium"",""summary"":""export button crashes the app"",""customer_id"":12345}"
+0,unconstrained,ticket,2,False,False,59,444.5,4.042,16.12,,,"{
+  ""answer"": ""Without an account number, it is not possible to directly change the username as it typically requires the account number or email associated with the account to access and modify the username. Please provide the account number or email associated with your account to proceed with the username change.""
+}"
+0,prompt_only,ticket,2,True,True,28,690.9,2.416,15.65,,,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+0,ours,ticket,2,True,True,28,676.0,2.78,12.84,3.774,32.57,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+0,outlines,ticket,2,True,True,29,13073.8,15.261,12.8,,,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+0,unconstrained,review,0,False,False,92,639.5,10.045,9.68,,,"{
+  ""answer"": {
+    ""product_review"": ""The Zen kettle boils fast and looks great, but the lid is flimsy. 4 stars, I'd buy it again."",
+    ""rating"": 4,
+    ""comments"": {
+      ""positive_points"": [""boils fast"", ""looks great""],
+      ""negative_points"": [""lid is flimsy""],
+      ""overall_experience"": ""Would buy again""
+    }
+  }
+}"
+0,prompt_only,review,0,True,True,34,1875.9,4.911,10.87,,,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+0,ours,review,0,True,True,34,1579.6,5.356,8.74,27.018,359.91,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+0,outlines,review,0,True,True,35,20572.1,24.318,9.08,,,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+0,unconstrained,review,1,False,False,39,628.8,3.508,13.2,,,"```json
+{
+  ""rating"": 1,
+  ""comment"": ""Avoid the K2 earbuds. Battery dies in an hour and the case cracked. One star.""
+}
+```"
+0,prompt_only,review,1,True,True,34,1086.9,3.188,15.71,,,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+0,ours,review,1,True,True,34,1122.1,3.18,16.03,7.618,142.75,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+0,outlines,review,1,True,True,35,14218.6,16.205,17.12,,,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+0,unconstrained,review,2,False,False,65,438.4,4.443,15.98,,,"{
+  ""product_review"": ""Solid office chair, comfortable, good price. Assembly took ages. 3/5."",
+  ""rating"": 3,
+  ""comments"": {
+    ""product_features"": [""Solid"", ""Comfortable"", ""Good price""],
+    ""issues"": [""Assembly took ages""]
+  }
+}"
+0,prompt_only,review,2,True,True,31,958.6,2.928,15.23,,,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+0,ours,review,2,True,True,31,1116.2,3.046,15.55,2.655,47.38,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+0,outlines,review,2,True,True,32,2010.6,4.017,15.45,,,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+0,unconstrained,job,0,False,False,81,467.8,5.847,14.87,,,"{
+  ""job_description"": {
+    ""title"": ""Remote Backend Engineer"",
+    ""location"": ""Remote"",
+    ""skills_required"": {
+      ""programming_language"": [""Go""],
+      ""database"": [""Postgres""]
+    },
+    ""salary_range"": {
+      ""min"": 90000,
+      ""max"": 120000
+    }
+  }
+}"
+0,prompt_only,job,0,True,True,37,848.2,3.338,14.46,,,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+0,ours,job,0,True,True,37,929.0,4.223,10.93,14.56,409.93,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+0,outlines,job,0,True,True,38,50868.5,52.906,18.16,,,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+0,unconstrained,job,1,False,False,70,528.3,4.884,15.84,,,"{
+  ""job_title"": ""Data Analyst"",
+  ""location"": ""Berlin office"",
+  ""skills"": [""SQL"", ""Excel"", ""Tableau""],
+  ""salary_range"": {
+    ""min"": 55000,
+    ""max"": 65000,
+    ""currency"": ""EUR""
+  }
+}"
+0,prompt_only,job,1,True,True,37,850.2,3.161,15.58,,,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+0,ours,job,1,True,True,37,1295.8,4.678,10.64,54.464,1324.18,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+0,outlines,job,1,True,True,38,1760.0,4.127,15.63,,,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+0,unconstrained,job,2,False,False,66,422.7,4.547,15.76,,,"{
+  ""response"": {
+    ""candidate_found"": true,
+    ""details"": {
+      ""name"": ""John Doe"",
+      ""skills"": {
+        ""Figma"": true,
+        ""Remote Work"": true
+      },
+      ""availability"": {
+        ""part_time"": true
+      }
+    }
+  }
+}"
+0,prompt_only,job,2,True,True,26,840.6,2.456,15.48,,,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+0,ours,job,2,True,True,26,802.7,2.399,15.66,2.791,54.88,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+0,outlines,job,2,True,True,27,3947.6,4.897,27.39,,,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+0,unconstrained,recipe,0,False,False,66,417.1,4.484,15.98,,,"```json
+{
+  ""ingredients"": [
+    { ""name"": ""red lentils"", ""amount"": ""200g""},
+    { ""name"": ""onion"", ""amount"": ""50g""},
+    { ""name"": ""ginger"", ""amount"": ""10g""}
+  ]
+}
+```"
+0,prompt_only,recipe,0,True,True,50,1051.9,4.195,15.59,,,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+0,ours,recipe,0,True,True,50,1068.7,4.163,15.83,3.931,97.62,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+0,outlines,recipe,0,True,True,51,46305.3,49.221,17.15,,,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+0,unconstrained,recipe,1,False,False,41,1014.9,3.473,16.27,,,"```json
+{
+  ""ingredients"": {
+    ""flour"": 120,
+    ""milk"": 200,
+    ""egg"": 50
+  }
+}
+```"
+0,prompt_only,recipe,1,True,True,52,1039.3,4.433,15.03,,,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+0,ours,recipe,1,True,True,52,1600.9,7.915,8.08,48.913,1845.31,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+0,outlines,recipe,1,True,True,53,11436.1,15.189,13.86,,,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+0,unconstrained,recipe,2,False,False,59,583.2,5.295,12.31,,,"```json
+{
+  ""recipe"": {
+    ""ingredients"": {
+      ""chicken"": 400,
+      ""peppers"": 150,
+      ""soy_sauce"": 30
+    },
+    ""servings"": 3
+  }
+}
+```"
+0,prompt_only,recipe,2,True,True,53,1358.0,5.552,12.4,,,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+0,ours,recipe,2,True,True,53,1495.9,6.369,10.67,17.561,581.63,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+0,outlines,recipe,2,True,True,54,3943.8,8.097,12.76,,,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+0,unconstrained,appointment,0,False,False,32,443.3,2.759,13.39,,,"{
+    ""response"": ""Booked successfully. Arjun Rao's first visit with Dr. Shah scheduled for Thursday at 10:00.""
+}"
+0,prompt_only,appointment,0,True,True,28,912.9,3.036,12.72,,,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+0,ours,appointment,0,True,True,28,1198.7,3.305,12.82,4.443,49.98,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+0,outlines,appointment,0,True,True,29,5849.4,7.998,13.03,,,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+0,unconstrained,appointment,1,False,False,52,591.4,4.58,12.78,,,"```json
+{
+  ""message"": ""Your request to move Lena's follow-up to Monday 4 pm has been processed."",
+  ""action"": {
+    ""type"": ""move"",
+    ""time"": ""Monday 4 pm""
+  }
+}
+```"
+0,prompt_only,appointment,1,True,True,25,1073.5,2.987,12.55,,,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+0,ours,appointment,1,True,True,25,1047.4,2.966,12.51,3.418,51.1,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+0,outlines,appointment,1,True,True,26,2414.9,4.381,12.72,,,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+0,unconstrained,appointment,2,False,False,28,549.1,2.705,12.52,,,"```json
+{
+  ""status"": ""unavailable"",
+  ""message"": ""Doctor is not available at the requested time.""
+}
+```"
+0,prompt_only,appointment,2,True,True,26,919.3,2.935,12.4,,,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true,""doctor"":""any""}"
+0,ours,appointment,2,True,True,22,1091.2,2.783,12.41,3.525,60.7,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true}"
+0,outlines,appointment,2,True,True,23,3344.9,5.127,12.34,,,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true}"
+0,unconstrained,transaction,0,False,False,21,504.0,2.182,11.92,,,"{
+    ""message"": ""Rs 649 has been debited for Netflix monthly plan.""
+}"
+0,prompt_only,transaction,0,True,True,25,1284.5,3.166,12.76,,,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+0,ours,transaction,0,True,True,25,863.8,2.601,13.82,6.796,124.5,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+0,outlines,transaction,0,True,True,26,2574.4,4.739,11.55,,,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+0,unconstrained,transaction,1,False,False,32,1459.8,4.068,11.88,,,"{
+    ""message"": ""You received USD 1,200.00 from Upwork Escrow."",
+    ""status"": ""success""
+}"
+0,prompt_only,transaction,1,True,True,26,1360.6,4.461,8.06,,,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+0,ours,transaction,1,True,True,26,1270.7,3.725,10.19,4.146,39.35,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+0,outlines,transaction,1,True,True,27,4078.7,6.722,9.84,,,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+0,unconstrained,transaction,2,False,False,45,617.7,4.852,10.39,,,"{
+    ""paymentDetails"": {
+        ""amount"": 18.40,
+        ""currency"": ""EUR"",
+        ""location"": ""Lidl Munich"",
+        ""method"": ""Card Payment""
+    }
+}"
+0,prompt_only,transaction,2,True,True,27,1308.0,3.996,9.67,,,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+0,ours,transaction,2,True,True,27,1403.2,4.478,8.46,7.587,159.92,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+0,outlines,transaction,2,True,True,28,3662.6,6.362,10.0,,,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+0,unconstrained,shipment,0,False,False,73,645.3,6.763,11.77,,,"{
+  ""parcel"": {
+    ""id"": ""BD4412"",
+    ""status"": {
+      ""origin_hub"": ""Mumbai"",
+      ""departure_date"": ""2 May"",
+      ""destination_hub"": ""Pune"",
+      ""arrival_date"": ""3 May"",
+      ""current_status"": ""out for delivery""
+    }
+  }
+}"
+0,prompt_only,shipment,0,True,True,45,1280.2,6.703,8.11,,,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+0,ours,shipment,0,True,True,45,1519.7,4.356,15.51,2.786,48.31,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+0,outlines,shipment,0,True,True,46,7267.9,10.13,15.72,,,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+0,unconstrained,shipment,1,False,False,51,470.6,3.888,14.63,,,"{
+    ""delivery_info"": {
+        ""tracking_number"": ""77812990"",
+        ""delivery_status"": ""delivered"",
+        ""delivery_date"": ""Friday"",
+        ""delivery_location"": ""Leeds""
+    }
+}"
+0,prompt_only,shipment,1,True,True,34,1036.7,3.273,14.75,,,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+0,ours,shipment,1,True,True,34,1098.6,3.29,15.06,3.061,46.47,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+0,outlines,shipment,1,True,True,35,2223.4,4.46,15.2,,,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+0,unconstrained,shipment,2,False,False,20,430.0,1.715,14.78,,,"{
+  ""answer"": ""The ZX-1 label from yesterday has not been scanned yet.""
+}"
+0,prompt_only,shipment,2,False,False,27,936.6,2.684,14.88,,,"{""tracking"":""ZX-1"",""carrier"":null,""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+0,ours,shipment,2,True,True,27,938.9,2.684,14.9,3.31,53.65,"{""tracking"":""ZX-1"",""carrier"":"","",""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+0,outlines,shipment,2,True,True,28,2810.1,4.582,15.24,,,"{""tracking"":""ZX-1"",""carrier"": """", ""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+0,unconstrained,weather,0,False,False,71,462.6,4.95,15.6,,,"```json
+{
+  ""location"": ""Mumbai"",
+  ""temperature"": {
+    ""value"": 31,
+    ""unit"": ""degrees""
+  },
+  ""weather"": {
+    ""condition"": ""heavy rain""
+  },
+  ""additional_info"": {
+    ""warning"": ""flood warning in low areas""
+  }
+}
+```"
+0,prompt_only,weather,0,True,True,25,811.7,2.379,15.31,,,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+0,ours,weather,0,True,True,25,827.5,2.32,16.08,2.301,40.3,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+0,outlines,weather,0,True,True,26,1407.8,2.976,15.94,,,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+0,unconstrained,weather,1,False,False,29,430.1,2.184,15.96,,,"```json
+{
+  ""location"": ""Oslo"",
+  ""temperature"": ""-4"",
+  ""weather"": ""light snow""
+}
+```"
+0,prompt_only,weather,1,True,True,20,617.5,1.878,15.07,,,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+0,ours,weather,1,True,True,20,582.3,1.836,15.15,1.746,24.74,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+0,outlines,weather,1,True,True,21,1893.7,3.052,17.26,,,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+0,unconstrained,weather,2,False,False,57,398.2,3.861,16.17,,,"{
+    ""weather"": {
+        ""location"": ""Jaipur"",
+        ""sky"": ""clear"",
+        ""temperature"": {
+            ""value"": 38,
+            ""scale"": ""Celsius""
+        },
+        ""status"": ""heat advisory until evening""
+    }
+}"
+0,prompt_only,weather,2,True,True,24,596.9,2.096,15.34,,,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+0,ours,weather,2,True,True,24,640.7,2.115,15.6,3.71,57.77,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+0,outlines,weather,2,True,True,25,1326.1,2.883,15.42,,,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+0,unconstrained,movie,0,False,False,44,415.0,3.083,16.11,,,"```json
+{
+  ""title"": ""Inception"",
+  ""year"": 2010,
+  ""genre"": [""sci-fi"", ""action""],
+  ""rating"": 8.8
+}
+```"
+0,prompt_only,movie,0,True,True,31,857.3,2.771,15.68,,,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+0,ours,movie,0,True,True,31,798.4,2.68,15.95,2.565,49.38,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+0,outlines,movie,0,True,True,32,1622.7,3.627,15.47,,,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+0,unconstrained,movie,1,False,False,41,435.0,2.905,16.19,,,"```json
+{
+  ""movie"": {
+    ""title"": ""Spirited Away"",
+    ""year"": 2001,
+    ""genre"": ""Animated Drama""
+  }
+}
+```"
+0,prompt_only,movie,1,True,True,28,866.8,2.53,16.23,,,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+0,ours,movie,1,True,True,28,842.1,2.46,16.69,1.849,37.53,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+0,outlines,movie,1,True,True,29,2811.3,4.538,16.22,,,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+0,unconstrained,movie,2,False,False,49,438.5,3.345,16.51,,,"```json
+{
+  ""movieName"": ""Get Out"",
+  ""releaseYear"": 2017,
+  ""genre"": [""Horror"", ""Comedy""],
+  ""imdbRating"": 7.7
+}
+```"
+0,prompt_only,movie,2,True,True,27,863.4,2.463,16.26,,,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+0,ours,movie,2,True,True,27,834.4,2.415,16.45,2.204,43.82,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+0,outlines,movie,2,True,True,28,1573.2,3.303,15.61,,,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+0,unconstrained,meeting,0,False,False,52,400.7,3.551,16.19,,,"```json
+{
+  ""action"": ""Asha will update the sheet, Ben will email finance"",
+  ""instructions"": ""Ensure all travel expenses are accounted for and updated in the sheet. Ben, please send the updated budget review to finance.""
+}
+```"
+0,prompt_only,meeting,0,False,False,107,1078.0,7.715,15.97,,,"{""type"":""object"",""properties"":{""topic"":{""type"":""string""},""decisions"":{""type"":""array"",""items"":{""type"":""string""},""maxItems"":3,""values"":[""cut travel by 20%""]},""actions"":{""type"":""array"",""maxItems"":4,""items"":{""type"":""object"",""properties"":{""owner"":{""type"":""string""},""task"":{""type"":""string""}},""required"":[""owner"",""task""]},""values"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}}}}"
+0,ours,meeting,0,True,True,40,972.2,3.396,16.09,2.205,46.54,"{""topic"":""Budget review"",""decisions"":[""cut travel by 20%""],""actions"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}"
+0,outlines,meeting,0,True,True,41,2894.9,5.376,16.12,,,"{""topic"":""Budget review"",""decisions"":[""cut travel by 20%""],""actions"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}"
+0,unconstrained,meeting,1,False,False,21,387.4,1.684,15.42,,,"{""answer"":""The launch planning has been decided for 1 July. Kim has booked the venue.""}"
+0,prompt_only,meeting,1,True,True,25,847.2,2.353,15.94,,,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+0,ours,meeting,1,True,True,25,819.5,2.448,14.74,5.257,99.28,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+0,outlines,meeting,1,True,True,26,1902.2,3.593,14.79,,,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+0,unconstrained,meeting,2,False,False,22,467.6,1.905,14.61,,,"{""answer"":""Hiring sync, no decisions. Raj schedules two interviews and Sue writes the job post.""}"
+0,prompt_only,meeting,2,True,True,38,866.9,3.413,14.53,,,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+0,ours,meeting,2,True,True,38,862.5,3.244,15.54,2.449,41.58,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+0,outlines,meeting,2,True,True,39,3051.6,5.43,15.98,,,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+0,unconstrained,address,0,False,False,39,478.5,2.951,15.37,,,"{
+    ""address"": ""221B Baker Street"",
+    ""city"": ""London"",
+    ""postcode"": ""NW1 6XE"",
+    ""country"": ""UK""
+}"
+0,prompt_only,address,0,False,False,44,908.8,3.691,15.46,,,"{""type"":""object"",""properties"":{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""UK""},""required"":[""line1"",""city"",""postcode"",""country""]}"
+0,ours,address,0,True,True,27,886.6,2.582,15.34,2.063,31.28,"{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""GB""}"
+0,outlines,address,0,True,True,28,1583.3,3.253,16.17,,,"{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""GB""}"
+0,unconstrained,address,1,False,False,57,434.9,3.885,16.23,,,"{
+  ""address"": {
+    ""flat_number"": ""4"",
+    ""street"": ""12 MG Road"",
+    ""city"": ""Bengaluru"",
+    ""pin_code"": ""560001"",
+    ""state"": ""India""
+  }
+}"
+0,prompt_only,address,1,False,False,51,806.6,4.01,15.61,,,"{""type"":""object"",""properties"":{""line1"":""Flat 4, 12 MG Road"",""city"":""Bengaluru"",""postcode"":""560001"",""country"":""IN""},""required"":[""line1"",""city"",""postcode"",""country""]}"
+0,ours,address,1,True,True,35,904.2,3.118,15.36,2.978,73.84,"{""line1"":""Flat 4, 12 MG Road"",""city"":""Bengaluru"",""postcode"":""560001"",""country"":""IN""}"
+0,outlines,address,1,True,True,38,2533.0,4.948,15.32,,,"{""line1"":""Flat 4, 12 MG Road"", ""city"":""Bengaluru"", ""postcode"":""560001"", ""country"":""IN""}"
+0,unconstrained,address,2,False,False,61,456.3,4.201,16.02,,,"{
+  ""street"": ""Rua Augusta"",
+  ""number"": ""1500"",
+  ""city"": ""Sao Paulo"",
+  ""state"": ""Sao Paulo"",
+  ""postalCode"": ""01304-001"",
+  ""country"": ""Brazil""
+}"
+0,prompt_only,address,2,False,False,40,886.4,3.413,15.43,,,"{""type"":""object"",""properties"":{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}}"
+0,ours,address,2,True,True,34,916.7,3.067,15.35,2.465,46.28,"{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}"
+0,outlines,address,2,True,True,35,1711.9,4.168,13.84,,,"{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}"
+0,unconstrained,profile,0,False,False,38,475.6,2.867,15.47,,,"{
+    ""name"": ""Kenji"",
+    ""age"": 24,
+    ""location"": ""Osaka, Japan"",
+    ""languages"": [""Japanese"", ""English""]
+}"
+0,prompt_only,profile,0,True,True,32,1240.2,3.375,14.52,,,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+0,ours,profile,0,True,True,32,1060.5,2.998,16.0,2.722,42.47,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+0,outlines,profile,0,True,True,33,2796.7,4.786,16.09,,,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+0,unconstrained,profile,1,False,False,47,434.2,3.33,15.89,,,"```json
+{
+  ""name"": ""Maria Garcia"",
+  ""age"": 41,
+  ""location"": ""Valencia, Spain"",
+  ""languages"": [""Spanish"", ""Catalan"", ""French""]
+}
+```"
+0,prompt_only,profile,1,True,True,36,1006.9,3.635,13.32,,,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+0,ours,profile,1,True,True,36,1111.3,3.446,14.99,5.51,101.75,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+0,outlines,profile,1,True,True,37,2027.2,4.401,15.16,,,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+0,unconstrained,profile,2,False,False,37,449.0,2.877,14.82,,,"{
+    ""Sam"": {
+        ""Age"": 17,
+        ""Status"": ""Still at school"",
+        ""Location"": ""Austin, Texas, USA""
+    }
+}"
+0,prompt_only,profile,2,True,True,28,883.4,2.697,14.88,,,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+0,ours,profile,2,True,True,28,860.2,2.673,14.89,2.722,43.62,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+0,outlines,profile,2,True,True,29,3279.4,5.095,15.42,,,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+0,unconstrained,survey,0,False,False,23,356.1,1.801,15.23,,,"{""answer"":""\""Rated you 9 out of 10 in the app, said checkout was smooth.\""""}"
+0,prompt_only,survey,0,True,True,21,641.8,1.953,15.26,,,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+0,ours,survey,0,True,True,21,541.7,1.796,15.95,6.166,99.64,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+0,outlines,survey,0,True,True,22,2132.5,3.57,14.61,,,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+0,unconstrained,survey,1,False,False,96,505.1,6.944,14.75,,,"```json
+{
+  ""score"": 3,
+  ""issues"": [
+    {
+      ""issue_type"": ""survey_score"",
+      ""score"": 3,
+      ""description"": ""The survey received a score of 3, indicating it is satisfactory but not excellent.""
+    },
+    {
+      ""issue_type"": ""hold_times"",
+      ""description"": ""The hold times during the survey were too long, causing inconvenience to the respondents.""
+    }
+  ]
+}
+```"
+0,prompt_only,survey,1,True,True,23,735.2,2.249,14.54,,,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+0,ours,survey,1,True,True,23,740.4,2.237,14.7,1.851,28.85,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+0,outlines,survey,1,True,True,24,2355.4,3.929,14.62,,,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+0,unconstrained,survey,2,False,False,13,490.3,1.352,13.92,,,"{""answer"":""Store visitor gave 7, no comment.""}"
+0,prompt_only,survey,2,True,True,18,649.9,1.812,14.62,,,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+0,ours,survey,2,True,True,18,688.1,1.784,15.52,1.305,6.17,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+0,outlines,survey,2,True,True,19,1715.1,2.864,15.67,,,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+0,unconstrained,lab,0,False,False,38,385.5,2.735,15.75,,,"```json
+{
+  ""message"": ""Hemoglobin level of 10.2 g/dL is below the normal range. Please repeat the test in two weeks.""
+}
+```"
+0,prompt_only,lab,0,False,False,40,746.0,3.184,15.99,,,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":""below range, repeat in two weeks.""}"
+0,ours,lab,0,True,True,33,702.2,2.642,16.5,3.957,73.52,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":null}"
+0,outlines,lab,0,True,True,34,2142.1,4.16,16.36,,,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":null}"
+0,unconstrained,lab,1,False,False,31,374.1,2.205,16.38,,,"```json
+{
+  ""result"": {
+    ""fastingGlucose"": 92,
+    ""status"": ""normal""
+  }
+}
+```"
+0,prompt_only,lab,1,True,True,31,746.0,2.765,14.86,,,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+0,ours,lab,1,True,True,31,687.4,2.509,16.47,2.861,54.19,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+0,outlines,lab,1,True,True,32,3185.0,5.126,15.97,,,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+0,unconstrained,lab,2,False,False,59,373.2,4.362,14.54,,,"```json
+{
+  ""test_result"": {
+    ""TSH"": {
+      ""value"": 6.8,
+      ""units"": ""mIU/L"",
+      ""status"": ""high"",
+      ""action"": ""Retest after 6 weeks""
+    }
+  }
+}
+```"
+0,prompt_only,lab,2,True,True,31,719.6,2.659,15.47,,,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+0,ours,lab,2,True,True,31,855.5,2.837,15.14,2.547,53.29,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+0,outlines,lab,2,True,True,32,1479.7,3.525,15.16,,,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+1,unconstrained,order,0,False,False,43,363.7,3.003,15.91,,,"{
+  ""orderDetails"": [
+    {
+      ""quantity"": 2,
+      ""color"": ""blue"",
+      ""size"": ""M"",
+      ""destination"": ""Pune""
+    }
+  ]
+}"
+1,prompt_only,order,0,True,True,19,570.5,1.737,15.44,,,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+1,ours,order,0,True,True,19,551.7,1.75,15.02,13.891,162.78,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+1,outlines,order,0,True,True,20,2985.2,4.287,14.6,,,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+1,unconstrained,order,1,False,False,39,386.3,3.354,12.8,,,"{
+  ""order"": {
+    ""product"": ""black hoodie"",
+    ""size"": ""XL"",
+    ""destination"": ""Mumbai"",
+    ""quantity"": 1
+  }
+}"
+1,prompt_only,order,1,True,True,19,591.2,2.081,12.09,,,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+1,ours,order,1,True,True,19,662.5,1.865,14.97,4.496,67.4,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+1,outlines,order,1,True,True,20,1487.8,2.92,13.27,,,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+1,unconstrained,order,2,False,False,71,424.4,5.165,14.77,,,"```json
+{
+  ""action"": ""send"",
+  ""items"": [
+    {""name"": ""red cap"", ""size"": ""L""},
+    {""name"": ""red cap"", ""size"": ""L""},
+    {""name"": ""red cap"", ""size"": ""L""}
+  ],
+  ""recipient"": ""Kochi""
+}
+```"
+1,prompt_only,order,2,True,True,19,674.9,1.966,13.95,,,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+1,ours,order,2,True,True,19,705.3,1.921,14.8,2.542,34.04,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+1,outlines,order,2,True,True,20,2229.1,3.416,16.01,,,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+1,unconstrained,sentiment,0,False,False,42,350.2,2.838,16.48,,,"{
+    ""classification"": ""Negative"",
+    ""reason"": ""The phrase indicates dissatisfaction with the situation, specifically the flight delay, which is described as 'just what I needed', implying frustration and disappointment.""
+}"
+1,prompt_only,sentiment,0,True,True,18,676.5,1.908,13.8,,,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+1,ours,sentiment,0,True,True,18,735.6,1.867,15.02,0.776,1.44,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+1,outlines,sentiment,0,True,True,19,1247.3,2.511,14.25,,,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+1,unconstrained,sentiment,1,False,False,11,451.9,1.231,12.83,,,"{
+    ""Classification"": ""Bug Fix Notification""
+}"
+1,prompt_only,sentiment,1,True,True,18,740.7,2.04,13.09,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+1,ours,sentiment,1,True,True,18,608.8,1.775,14.58,0.908,2.57,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+1,outlines,sentiment,1,True,True,19,3050.4,4.251,14.99,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+1,unconstrained,sentiment,2,False,False,10,635.4,1.364,12.36,,,"{
+    ""Classification"": ""Delivery Status""
+}"
+1,prompt_only,sentiment,2,True,True,18,820.0,2.191,12.4,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+1,ours,sentiment,2,True,True,18,883.9,2.065,14.39,3.853,14.82,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+1,outlines,sentiment,2,True,True,19,3076.5,7.441,4.12,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+1,unconstrained,invoice,0,False,False,74,586.5,7.814,10.1,,,"```json
+{
+  ""company"": ""Acme Corp"",
+  ""items"": [
+    {
+      ""type"": ""paper"",
+      ""amount"": 120.50
+    },
+    {
+      ""type"": ""toner"",
+      ""amount"": 45
+    }
+  ],
+  ""status"": ""not paid yet""
+}
+```"
+1,prompt_only,invoice,0,True,True,44,1570.3,5.171,11.94,,,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}], ""paid"":false, ""notes"":""Not paid yet.""}"
+1,ours,invoice,0,True,True,43,1356.8,4.53,13.24,8.971,255.07,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}],""paid"":false,""notes"":""Not paid yet.""}"
+1,outlines,invoice,0,True,True,45,5535.8,9.374,11.46,,,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}], ""paid"":false, ""notes"":""Not paid yet.""}"
+1,unconstrained,invoice,1,False,False,76,612.7,7.379,11.08,,,"```json
+{
+  ""invoice"": {
+    ""items"": [
+      {""item"": ""rice"", ""amount"": 300},
+      {""item"": ""oil"", ""amount"": 150.75},
+      {""item"": ""sugar"", ""amount"": 90}
+    ],
+    ""payment_method"": ""cash""
+  }
+}
+```"
+1,prompt_only,invoice,1,True,True,53,1516.5,6.222,11.05,,,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}], ""paid"":true, ""notes"":""Paid in cash""}"
+1,ours,invoice,1,True,True,52,1516.3,6.212,10.86,5.228,139.56,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}],""paid"":true,""notes"":""Paid in cash""}"
+1,outlines,invoice,1,True,True,54,6432.0,10.763,12.24,,,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}], ""paid"":true, ""notes"":""Paid in cash""}"
+1,unconstrained,invoice,2,False,False,82,656.3,7.484,11.86,,,"```json
+{
+  ""customer"": ""Bill from Nova Print"",
+  ""details"": {
+    ""quantity_of_posters"": 40,
+    ""price_per_poster"": 2.5,
+    ""quantity_of_banner"": 1,
+    ""total_banner_price"": 75,
+    ""payment_method"": ""card"",
+    ""job_type"": ""rush job""
+  }
+}
+```"
+1,prompt_only,invoice,2,False,False,49,1507.0,6.267,10.08,,,"{""type"":""object"",""properties"":{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}],""paid"":true,""notes"":""Paid by card, rush job""}}"
+1,ours,invoice,2,True,True,42,1064.7,3.895,14.49,2.443,59.63,"{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}],""paid"":true,""notes"":""rush job paid by card""}"
+1,outlines,invoice,2,True,True,44,4381.5,7.385,14.32,,,"{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}], ""paid"":true,""notes"":""Paid by card, rush job""}"
+1,unconstrained,contact,0,False,False,65,712.8,4.952,15.1,,,"```json
+{
+  ""success"": true,
+  ""message"": ""Contact information for Priya Nair"",
+  ""contactDetails"": {
+    ""email"": ""priya@lumen.io"",
+    ""phone"": ""+91 98200 11122""
+  }
+}
+```"
+1,prompt_only,contact,0,True,True,38,964.1,3.409,15.13,,,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+1,ours,contact,0,True,True,38,908.6,3.334,15.26,2.08,50.17,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+1,outlines,contact,0,True,True,39,1774.5,4.501,13.94,,,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+1,unconstrained,contact,1,False,False,50,763.5,5.097,11.31,,,"{
+  ""answer"": ""I am Qwen, a helpful assistant created by Alibaba Cloud. I don't have specific contact information for Tom Weber or his email address. You can reach out to him directly at tom.weber@gmx.de.""
+}"
+1,prompt_only,contact,1,True,True,15,922.6,2.269,10.4,,,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+1,ours,contact,1,True,True,15,1046.3,2.23,11.83,4.0,42.93,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+1,outlines,contact,1,True,True,16,3245.7,4.679,10.47,,,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+1,unconstrained,contact,2,False,True,55,881.7,5.482,11.74,,,"```json
+{
+  ""name"": ""Ana Lima"",
+  ""company"": ""Orbit Foods"",
+  ""email"": ""ana@orbitfoods.br"",
+  ""phone"": ""55 11 4002 8922""
+}
+```"
+1,prompt_only,contact,2,True,True,38,1231.5,4.499,11.32,,,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+1,ours,contact,2,True,True,38,1204.3,4.263,12.1,1.733,38.28,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+1,outlines,contact,2,True,True,39,3681.0,6.816,12.12,,,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+1,unconstrained,event,0,False,False,34,568.6,5.793,6.32,,,"{""answer"":""Your team retro meeting on 12 March at 15:00 is scheduled on Zoom with participants Ravi, Mei, and Jo.""}"
+1,prompt_only,event,0,False,False,48,1154.1,5.002,12.21,,,"{""type"":""object"",""properties"":{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]},""required"":[""title"",""date"",""online""]}"
+1,ours,event,0,True,True,33,1216.5,33.532,0.99,27.429,282.25,"{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]}"
+1,outlines,event,0,True,True,34,11559.6,14.451,11.41,,,"{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]}"
+1,unconstrained,event,1,False,False,82,639.1,6.399,14.06,,,"{
+    ""response"": {
+        ""status"": ""success"",
+        ""message"": ""Hall booking for the annual dinner on 20th December, 7 PM, in person, has been confirmed."",
+        ""details"": {
+            ""date"": ""20th December"",
+            ""time"": ""7 PM"",
+            ""location"": ""Hall booked for the annual dinner""
+        }
+    }
+}"
+1,prompt_only,event,1,True,True,37,1296.3,5.086,9.5,,,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+1,ours,event,1,True,True,37,1385.6,4.185,12.86,7.801,102.25,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+1,outlines,event,1,True,True,38,4395.1,7.532,11.8,,,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+1,unconstrained,event,2,False,False,52,523.4,4.517,12.77,,,"{
+    ""event"": {
+        ""date"": ""2025-06-03"",
+        ""time"": ""9:00"",
+        ""location"": ""Online"",
+        ""participants"": [""Me"", ""Sam""]
+    }
+}"
+1,prompt_only,event,2,True,True,37,1168.3,4.242,11.71,,,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+1,ours,event,2,True,True,37,939.7,3.379,14.76,4.318,57.35,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+1,outlines,event,2,True,True,38,2569.2,5.953,10.93,,,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+1,unconstrained,flight,0,False,False,114,499.1,9.422,12.66,,,"{
+  ""answer"": [
+    {
+      ""seat"": ""Business Class"",
+      ""details"": {
+        ""fare"": ""$500"",
+        ""services"": [
+          ""Premium Economy"",
+          ""In-flight Entertainment"",
+          ""Priority Boarding""
+        ]
+      }
+    },
+    {
+      ""seat"": ""Business Class"",
+      ""details"": {
+        ""fare"": ""$700"",
+        ""services"": [
+          ""Private Galleys"",
+          ""Executive Suites"",
+          ""Butler Service""
+        ]
+      }
+    }
+  ]
+}"
+1,prompt_only,flight,0,True,True,25,1174.2,3.225,11.7,,,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+1,ours,flight,0,True,True,25,1086.8,3.049,12.23,13.577,189.18,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+1,outlines,flight,0,True,True,26,6349.1,8.5,11.62,,,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+1,unconstrained,flight,1,False,False,44,653.8,4.017,12.79,,,"{
+  ""flight_details"": {
+    ""origin"": ""Paris"",
+    ""destination"": ""Lisbon"",
+    ""class"": ""Economy"",
+    ""number_of_passengers"": 4
+  }
+}"
+1,prompt_only,flight,1,True,True,27,934.9,2.834,13.69,,,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+1,ours,flight,1,True,True,27,1357.9,4.865,7.41,18.193,255.77,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+1,outlines,flight,1,True,True,28,3467.1,5.323,14.55,,,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+1,unconstrained,flight,2,False,False,91,488.0,7.744,12.4,,,"{
+  ""ticketDetails"": {
+    ""flightDetails"": {
+      ""origin"": ""Dubai"",
+      ""destination"": ""London"",
+      ""class"": ""First Class"",
+      ""number_of_trips"": 2,
+      ""round_trip"": true
+    },
+    ""booking_status"": ""Confirmed"",
+    ""price"": {
+      ""amount"": 12000,
+      ""currency"": ""USD""
+    }
+  }
+}"
+1,prompt_only,flight,2,True,True,25,981.2,2.748,13.58,,,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+1,ours,flight,2,True,True,25,1239.7,3.331,11.48,3.444,34.63,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+1,outlines,flight,2,True,True,26,4616.5,6.535,13.03,,,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+1,unconstrained,ticket,0,False,False,62,486.7,5.67,11.77,,,"{
+    ""response"": {
+        ""customer_id"": 48213,
+        ""issue"": ""Charged twice this month"",
+        ""anger_level"": ""High"",
+        ""action_suggested"": ""Contact customer support immediately to resolve the issue and offer a refund or credit.""
+    }
+}"
+1,prompt_only,ticket,0,True,True,24,742.7,2.351,14.3,,,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+1,ours,ticket,0,True,True,24,673.5,2.265,14.46,3.371,59.94,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+1,outlines,ticket,0,True,True,25,2039.8,3.91,12.84,,,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+1,unconstrained,ticket,1,False,False,16,417.4,1.519,13.61,,,"{""answer"":""The export button crashes the app on Android. Not urgent.""}"
+1,prompt_only,ticket,1,False,False,28,693.5,2.603,14.14,,,"{""type"":""object"",""properties"":{""category"":""bug"",""priority"":""low"",""summary"":""export button crashes the app"",""customer_id"":null}}"
+1,ours,ticket,1,True,True,26,727.1,2.468,14.36,2.052,25.45,"{""category"":""bug"",""priority"":""medium"",""summary"":""export button crashes the app"",""customer_id"":12345}"
+1,outlines,ticket,1,True,True,27,2504.0,4.22,15.15,,,"{""category"":""bug"",""priority"":""medium"",""summary"":""export button crashes the app"",""customer_id"":12345}"
+1,unconstrained,ticket,2,False,False,59,401.6,4.099,15.69,,,"{
+  ""answer"": ""Without an account number, it is not possible to directly change the username as it typically requires the account number or email associated with the account to access and modify the username. Please provide the account number or email associated with your account to proceed with the username change.""
+}"
+1,prompt_only,ticket,2,True,True,28,667.5,2.452,15.13,,,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+1,ours,ticket,2,True,True,28,642.3,2.342,15.89,2.305,47.31,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+1,outlines,ticket,2,True,True,29,1445.9,3.567,13.2,,,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+1,unconstrained,review,0,False,False,92,774.8,8.049,12.51,,,"{
+  ""answer"": {
+    ""product_review"": ""The Zen kettle boils fast and looks great, but the lid is flimsy. 4 stars, I'd buy it again."",
+    ""rating"": 4,
+    ""comments"": {
+      ""positive_points"": [""boils fast"", ""looks great""],
+      ""negative_points"": [""lid is flimsy""],
+      ""overall_experience"": ""Would buy again""
+    }
+  }
+}"
+1,prompt_only,review,0,True,True,34,1210.9,3.608,13.77,,,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+1,ours,review,0,True,True,34,1141.0,3.914,11.9,2.383,44.37,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+1,outlines,review,0,True,True,35,3710.9,6.083,14.33,,,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+1,unconstrained,review,1,False,False,39,444.4,3.462,12.59,,,"```json
+{
+  ""rating"": 1,
+  ""comment"": ""Avoid the K2 earbuds. Battery dies in an hour and the case cracked. One star.""
+}
+```"
+1,prompt_only,review,1,True,True,34,1573.5,4.463,11.42,,,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+1,ours,review,1,True,True,34,1128.5,3.551,13.62,5.691,123.13,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+1,outlines,review,1,True,True,35,3044.4,6.263,10.56,,,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+1,unconstrained,review,2,False,False,65,569.2,5.294,13.55,,,"{
+  ""product_review"": ""Solid office chair, comfortable, good price. Assembly took ages. 3/5."",
+  ""rating"": 3,
+  ""comments"": {
+    ""product_features"": [""Solid"", ""Comfortable"", ""Good price""],
+    ""issues"": [""Assembly took ages""]
+  }
+}"
+1,prompt_only,review,2,True,True,31,1657.4,4.945,9.12,,,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+1,ours,review,2,True,True,31,1494.2,4.901,8.8,5.89,88.19,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+1,outlines,review,2,True,True,32,5010.1,7.178,14.3,,,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+1,unconstrained,job,0,False,False,81,464.6,6.998,12.25,,,"{
+  ""job_description"": {
+    ""title"": ""Remote Backend Engineer"",
+    ""location"": ""Remote"",
+    ""skills_required"": {
+      ""programming_language"": [""Go""],
+      ""database"": [""Postgres""]
+    },
+    ""salary_range"": {
+      ""min"": 90000,
+      ""max"": 120000
+    }
+  }
+}"
+1,prompt_only,job,0,True,True,37,1125.1,3.673,14.13,,,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+1,ours,job,0,True,True,37,989.0,4.168,11.33,4.551,63.66,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+1,outlines,job,0,True,True,38,2331.7,5.036,13.68,,,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+1,unconstrained,job,1,False,False,70,527.4,5.997,12.62,,,"{
+  ""job_title"": ""Data Analyst"",
+  ""location"": ""Berlin office"",
+  ""skills"": [""SQL"", ""Excel"", ""Tableau""],
+  ""salary_range"": {
+    ""min"": 55000,
+    ""max"": 65000,
+    ""currency"": ""EUR""
+  }
+}"
+1,prompt_only,job,1,True,True,37,1335.1,4.032,13.35,,,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+1,ours,job,1,True,True,37,927.6,3.666,13.14,2.366,31.74,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+1,outlines,job,1,True,True,38,3311.5,6.18,12.9,,,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+1,unconstrained,job,2,False,False,66,463.0,5.672,12.48,,,"{
+  ""response"": {
+    ""candidate_found"": true,
+    ""details"": {
+      ""name"": ""John Doe"",
+      ""skills"": {
+        ""Figma"": true,
+        ""Remote Work"": true
+      },
+      ""availability"": {
+        ""part_time"": true
+      }
+    }
+  }
+}"
+1,prompt_only,job,2,True,True,26,932.0,2.51,15.85,,,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+1,ours,job,2,True,True,26,863.2,2.573,14.62,3.365,53.05,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+1,outlines,job,2,True,True,27,2681.3,4.328,15.79,,,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+1,unconstrained,recipe,0,False,False,66,585.4,4.514,16.55,,,"```json
+{
+  ""ingredients"": [
+    { ""name"": ""red lentils"", ""amount"": ""200g""},
+    { ""name"": ""onion"", ""amount"": ""50g""},
+    { ""name"": ""ginger"", ""amount"": ""10g""}
+  ]
+}
+```"
+1,prompt_only,recipe,0,True,True,50,985.2,4.119,15.64,,,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+1,ours,recipe,0,True,True,50,997.9,4.032,16.15,1.672,43.73,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+1,outlines,recipe,0,True,True,51,2074.9,5.221,15.89,,,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+1,unconstrained,recipe,1,False,False,41,447.3,3.062,15.3,,,"```json
+{
+  ""ingredients"": {
+    ""flour"": 120,
+    ""milk"": 200,
+    ""egg"": 50
+  }
+}
+```"
+1,prompt_only,recipe,1,True,True,52,1017.6,4.228,15.88,,,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+1,ours,recipe,1,True,True,52,971.8,4.149,16.05,1.577,42.77,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+1,outlines,recipe,1,True,True,53,2494.5,5.753,15.96,,,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+1,unconstrained,recipe,2,False,False,59,411.0,4.064,15.88,,,"```json
+{
+  ""recipe"": {
+    ""ingredients"": {
+      ""chicken"": 400,
+      ""peppers"": 150,
+      ""soy_sauce"": 30
+    },
+    ""servings"": 3
+  }
+}
+```"
+1,prompt_only,recipe,2,True,True,53,991.6,4.295,15.74,,,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+1,ours,recipe,2,True,True,53,1013.1,5.696,11.11,2.858,82.13,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+1,outlines,recipe,2,True,True,54,3383.8,6.759,15.7,,,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+1,unconstrained,appointment,0,False,False,32,403.0,2.417,15.39,,,"{
+    ""response"": ""Booked successfully. Arjun Rao's first visit with Dr. Shah scheduled for Thursday at 10:00.""
+}"
+1,prompt_only,appointment,0,True,True,28,833.2,2.52,16.01,,,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+1,ours,appointment,0,True,True,28,805.8,2.494,16.0,2.885,61.28,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+1,outlines,appointment,0,True,True,29,2148.9,3.887,16.11,,,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+1,unconstrained,appointment,1,False,False,52,382.2,3.53,16.2,,,"```json
+{
+  ""message"": ""Your request to move Lena's follow-up to Monday 4 pm has been processed."",
+  ""action"": {
+    ""type"": ""move"",
+    ""time"": ""Monday 4 pm""
+  }
+}
+```"
+1,prompt_only,appointment,1,True,True,25,793.9,2.35,15.42,,,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+1,ours,appointment,1,True,True,25,864.9,2.35,16.16,3.921,76.87,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+1,outlines,appointment,1,True,True,26,1557.6,3.143,15.77,,,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+1,unconstrained,appointment,2,False,False,28,471.2,2.186,15.75,,,"```json
+{
+  ""status"": ""unavailable"",
+  ""message"": ""Doctor is not available at the requested time.""
+}
+```"
+1,prompt_only,appointment,2,True,True,26,877.7,2.427,16.14,,,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true,""doctor"":""any""}"
+1,ours,appointment,2,True,True,22,817.4,2.1,16.37,2.16,32.38,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true}"
+1,outlines,appointment,2,True,True,23,2098.8,3.471,16.03,,,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true}"
+1,unconstrained,transaction,0,False,False,21,398.1,1.66,15.84,,,"{
+    ""message"": ""Rs 649 has been debited for Netflix monthly plan.""
+}"
+1,prompt_only,transaction,0,True,True,25,867.4,2.367,16.01,,,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+1,ours,transaction,0,True,True,25,816.9,2.252,16.73,2.047,30.21,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+1,outlines,transaction,0,True,True,26,1363.0,2.886,16.42,,,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+1,unconstrained,transaction,1,False,False,32,397.4,2.341,15.95,,,"{
+    ""message"": ""You received USD 1,200.00 from Upwork Escrow."",
+    ""status"": ""success""
+}"
+1,prompt_only,transaction,1,True,True,26,818.0,2.416,15.65,,,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+1,ours,transaction,1,True,True,26,800.0,2.318,16.47,1.818,29.25,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+1,outlines,transaction,1,True,True,27,1865.1,3.196,19.53,,,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+1,unconstrained,transaction,2,False,False,45,402.5,3.151,16.01,,,"{
+    ""paymentDetails"": {
+        ""amount"": 18.40,
+        ""currency"": ""EUR"",
+        ""location"": ""Lidl Munich"",
+        ""method"": ""Card Payment""
+    }
+}"
+1,prompt_only,transaction,2,True,True,27,801.1,2.469,15.59,,,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+1,ours,transaction,2,True,True,27,877.0,2.478,16.24,1.513,23.75,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+1,outlines,transaction,2,True,True,28,1415.0,3.097,16.05,,,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+1,unconstrained,shipment,0,False,False,73,422.0,4.816,16.39,,,"{
+  ""parcel"": {
+    ""id"": ""BD4412"",
+    ""status"": {
+      ""origin_hub"": ""Mumbai"",
+      ""departure_date"": ""2 May"",
+      ""destination_hub"": ""Pune"",
+      ""arrival_date"": ""3 May"",
+      ""current_status"": ""out for delivery""
+    }
+  }
+}"
+1,prompt_only,shipment,0,True,True,45,1002.8,3.718,16.21,,,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+1,ours,shipment,0,True,True,45,950.0,3.669,16.18,1.536,27.61,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+1,outlines,shipment,0,True,True,46,2391.8,5.195,16.05,,,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+1,unconstrained,shipment,1,False,False,51,419.9,3.551,15.97,,,"{
+    ""delivery_info"": {
+        ""tracking_number"": ""77812990"",
+        ""delivery_status"": ""delivered"",
+        ""delivery_date"": ""Friday"",
+        ""delivery_location"": ""Leeds""
+    }
+}"
+1,prompt_only,shipment,1,True,True,34,1287.1,3.482,15.03,,,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+1,ours,shipment,1,True,True,34,1126.8,3.213,15.82,2.193,43.99,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+1,outlines,shipment,1,True,True,35,1745.2,4.091,14.49,,,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+1,unconstrained,shipment,2,False,False,20,443.2,1.69,15.24,,,"{
+  ""answer"": ""The ZX-1 label from yesterday has not been scanned yet.""
+}"
+1,prompt_only,shipment,2,False,False,27,849.6,2.654,14.41,,,"{""tracking"":""ZX-1"",""carrier"":null,""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+1,ours,shipment,2,True,True,27,942.0,2.741,14.45,3.334,57.83,"{""tracking"":""ZX-1"",""carrier"":"","",""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+1,outlines,shipment,2,True,True,28,2526.5,4.283,15.37,,,"{""tracking"":""ZX-1"",""carrier"": """", ""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+1,unconstrained,weather,0,False,False,71,430.3,4.833,15.9,,,"```json
+{
+  ""location"": ""Mumbai"",
+  ""temperature"": {
+    ""value"": 31,
+    ""unit"": ""degrees""
+  },
+  ""weather"": {
+    ""condition"": ""heavy rain""
+  },
+  ""additional_info"": {
+    ""warning"": ""flood warning in low areas""
+  }
+}
+```"
+1,prompt_only,weather,0,True,True,25,786.2,2.345,15.4,,,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+1,ours,weather,0,True,True,25,804.5,2.297,16.08,0.932,9.33,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+1,outlines,weather,0,True,True,26,1321.7,2.936,15.49,,,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+1,unconstrained,weather,1,False,False,29,419.8,2.364,14.4,,,"```json
+{
+  ""location"": ""Oslo"",
+  ""temperature"": ""-4"",
+  ""weather"": ""light snow""
+}
+```"
+1,prompt_only,weather,1,True,True,20,622.9,1.935,14.48,,,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+1,ours,weather,1,True,True,20,648.4,1.88,15.43,2.702,42.87,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+1,outlines,weather,1,True,True,21,2157.9,3.379,16.37,,,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+1,unconstrained,weather,2,False,False,57,372.5,3.814,16.27,,,"{
+    ""weather"": {
+        ""location"": ""Jaipur"",
+        ""sky"": ""clear"",
+        ""temperature"": {
+            ""value"": 38,
+            ""scale"": ""Celsius""
+        },
+        ""status"": ""heat advisory until evening""
+    }
+}"
+1,prompt_only,weather,2,True,True,24,597.7,2.085,15.47,,,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+1,ours,weather,2,True,True,24,587.9,2.024,16.01,0.887,6.01,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+1,outlines,weather,2,True,True,25,1026.8,2.566,15.59,,,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+1,unconstrained,movie,0,False,False,44,443.9,3.293,15.09,,,"```json
+{
+  ""title"": ""Inception"",
+  ""year"": 2010,
+  ""genre"": [""sci-fi"", ""action""],
+  ""rating"": 8.8
+}
+```"
+1,prompt_only,movie,0,True,True,31,917.3,2.884,15.25,,,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+1,ours,movie,0,True,True,31,911.0,2.853,15.45,1.825,40.68,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+1,outlines,movie,0,True,True,32,1511.7,3.393,16.47,,,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+1,unconstrained,movie,1,False,False,41,394.0,2.867,16.17,,,"```json
+{
+  ""movie"": {
+    ""title"": ""Spirited Away"",
+    ""year"": 2001,
+    ""genre"": ""Animated Drama""
+  }
+}
+```"
+1,prompt_only,movie,1,True,True,28,815.1,2.492,16.1,,,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+1,ours,movie,1,True,True,28,716.3,2.535,14.85,0.906,8.39,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+1,outlines,movie,1,True,True,29,2216.9,4.086,14.98,,,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+1,unconstrained,movie,2,False,False,49,423.3,3.563,15.29,,,"```json
+{
+  ""movieName"": ""Get Out"",
+  ""releaseYear"": 2017,
+  ""genre"": [""Horror"", ""Comedy""],
+  ""imdbRating"": 7.7
+}
+```"
+1,prompt_only,movie,2,True,True,27,881.6,2.597,15.16,,,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+1,ours,movie,2,True,True,27,772.5,2.435,15.64,0.95,11.28,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+1,outlines,movie,2,True,True,28,1510.7,3.25,15.52,,,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+1,unconstrained,meeting,0,False,False,52,403.4,3.57,16.11,,,"```json
+{
+  ""action"": ""Asha will update the sheet, Ben will email finance"",
+  ""instructions"": ""Ensure all travel expenses are accounted for and updated in the sheet. Ben, please send the updated budget review to finance.""
+}
+```"
+1,prompt_only,meeting,0,False,False,107,1071.2,7.908,15.5,,,"{""type"":""object"",""properties"":{""topic"":{""type"":""string""},""decisions"":{""type"":""array"",""items"":{""type"":""string""},""maxItems"":3,""values"":[""cut travel by 20%""]},""actions"":{""type"":""array"",""maxItems"":4,""items"":{""type"":""object"",""properties"":{""owner"":{""type"":""string""},""task"":{""type"":""string""}},""required"":[""owner"",""task""]},""values"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}}}}"
+1,ours,meeting,0,True,True,40,1063.1,3.533,15.79,2.027,41.52,"{""topic"":""Budget review"",""decisions"":[""cut travel by 20%""],""actions"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}"
+1,outlines,meeting,0,True,True,41,2183.0,4.384,18.17,,,"{""topic"":""Budget review"",""decisions"":[""cut travel by 20%""],""actions"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}"
+1,unconstrained,meeting,1,False,False,21,393.1,1.654,15.86,,,"{""answer"":""The launch planning has been decided for 1 July. Kim has booked the venue.""}"
+1,prompt_only,meeting,1,True,True,25,776.1,2.33,15.44,,,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+1,ours,meeting,1,True,True,25,853.5,2.382,15.71,2.106,27.7,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+1,outlines,meeting,1,True,True,26,1685.2,3.319,15.3,,,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+1,unconstrained,meeting,2,False,False,22,415.4,1.811,15.04,,,"{""answer"":""Hiring sync, no decisions. Raj schedules two interviews and Sue writes the job post.""}"
+1,prompt_only,meeting,2,True,True,38,880.4,3.331,15.1,,,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+1,ours,meeting,2,True,True,38,839.2,3.074,16.56,1.496,20.97,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+1,outlines,meeting,2,True,True,39,2276.0,4.627,16.16,,,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+1,unconstrained,address,0,False,False,39,393.6,2.818,15.67,,,"{
+    ""address"": ""221B Baker Street"",
+    ""city"": ""London"",
+    ""postcode"": ""NW1 6XE"",
+    ""country"": ""UK""
+}"
+1,prompt_only,address,0,False,False,44,801.5,3.613,15.3,,,"{""type"":""object"",""properties"":{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""UK""},""required"":[""line1"",""city"",""postcode"",""country""]}"
+1,ours,address,0,True,True,27,838.9,2.553,15.17,1.678,27.68,"{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""GB""}"
+1,outlines,address,0,True,True,28,1269.6,3.066,15.03,,,"{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""GB""}"
+1,unconstrained,address,1,False,False,57,388.9,3.794,16.45,,,"{
+  ""address"": {
+    ""flat_number"": ""4"",
+    ""street"": ""12 MG Road"",
+    ""city"": ""Bengaluru"",
+    ""pin_code"": ""560001"",
+    ""state"": ""India""
+  }
+}"
+1,prompt_only,address,1,False,False,51,776.6,3.905,15.98,,,"{""type"":""object"",""properties"":{""line1"":""Flat 4, 12 MG Road"",""city"":""Bengaluru"",""postcode"":""560001"",""country"":""IN""},""required"":[""line1"",""city"",""postcode"",""country""]}"
+1,ours,address,1,True,True,35,844.9,2.965,16.03,0.857,10.25,"{""line1"":""Flat 4, 12 MG Road"",""city"":""Bengaluru"",""postcode"":""560001"",""country"":""IN""}"
+1,outlines,address,1,True,True,38,1996.8,4.437,15.16,,,"{""line1"":""Flat 4, 12 MG Road"", ""city"":""Bengaluru"", ""postcode"":""560001"", ""country"":""IN""}"
+1,unconstrained,address,2,False,False,61,447.0,4.46,14.95,,,"{
+  ""street"": ""Rua Augusta"",
+  ""number"": ""1500"",
+  ""city"": ""Sao Paulo"",
+  ""state"": ""Sao Paulo"",
+  ""postalCode"": ""01304-001"",
+  ""country"": ""Brazil""
+}"
+1,prompt_only,address,2,False,False,40,885.8,3.329,15.97,,,"{""type"":""object"",""properties"":{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}}"
+1,ours,address,2,True,True,34,839.9,2.82,16.66,1.725,38.53,"{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}"
+1,outlines,address,2,True,True,35,1460.5,3.584,16.01,,,"{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}"
+1,unconstrained,profile,0,False,False,38,428.6,2.847,15.3,,,"{
+    ""name"": ""Kenji"",
+    ""age"": 24,
+    ""location"": ""Osaka, Japan"",
+    ""languages"": [""Japanese"", ""English""]
+}"
+1,prompt_only,profile,0,True,True,32,1115.8,3.2,14.87,,,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+1,ours,profile,0,True,True,32,1065.5,3.145,14.91,2.225,34.75,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+1,outlines,profile,0,True,True,33,2467.8,4.502,15.73,,,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+1,unconstrained,profile,1,False,False,47,389.0,3.28,15.91,,,"```json
+{
+  ""name"": ""Maria Garcia"",
+  ""age"": 41,
+  ""location"": ""Valencia, Spain"",
+  ""languages"": [""Spanish"", ""Catalan"", ""French""]
+}
+```"
+1,prompt_only,profile,1,True,True,36,842.9,3.013,16.13,,,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+1,ours,profile,1,True,True,36,706.1,3.02,15.12,1.941,24.38,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+1,outlines,profile,1,True,True,37,1543.7,3.887,15.37,,,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+1,unconstrained,profile,2,False,False,37,411.9,2.782,15.19,,,"{
+    ""Sam"": {
+        ""Age"": 17,
+        ""Status"": ""Still at school"",
+        ""Location"": ""Austin, Texas, USA""
+    }
+}"
+1,prompt_only,profile,2,True,True,28,896.4,2.674,15.19,,,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+1,ours,profile,2,True,True,28,762.9,2.473,15.79,1.956,19.19,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+1,outlines,profile,2,True,True,29,1914.0,3.543,17.19,,,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+1,unconstrained,survey,0,False,False,23,372.5,1.771,15.73,,,"{""answer"":""\""Rated you 9 out of 10 in the app, said checkout was smooth.\""""}"
+1,prompt_only,survey,0,True,True,21,613.4,1.98,14.63,,,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+1,ours,survey,0,True,True,21,658.4,1.963,15.33,2.081,31.55,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+1,outlines,survey,0,True,True,22,1058.6,2.416,15.47,,,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+1,unconstrained,survey,1,False,False,96,452.1,6.435,15.88,,,"```json
+{
+  ""score"": 3,
+  ""issues"": [
+    {
+      ""issue_type"": ""survey_score"",
+      ""score"": 3,
+      ""description"": ""The survey received a score of 3, indicating it is satisfactory but not excellent.""
+    },
+    {
+      ""issue_type"": ""hold_times"",
+      ""description"": ""The hold times during the survey were too long, causing inconvenience to the respondents.""
+    }
+  ]
+}
+```"
+1,prompt_only,survey,1,True,True,23,675.4,2.078,15.68,,,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+1,ours,survey,1,True,True,23,655.4,1.998,16.39,1.798,26.94,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+1,outlines,survey,1,True,True,24,1968.0,3.216,18.44,,,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+1,unconstrained,survey,2,False,False,13,421.9,1.272,14.12,,,"{""answer"":""Store visitor gave 7, no comment.""}"
+1,prompt_only,survey,2,True,True,18,765.5,1.939,14.48,,,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+1,ours,survey,2,True,True,18,700.8,1.791,15.59,0.782,1.69,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+1,outlines,survey,2,True,True,19,1560.1,3.043,12.14,,,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+1,unconstrained,lab,0,False,False,38,487.0,2.932,15.13,,,"```json
+{
+  ""message"": ""Hemoglobin level of 10.2 g/dL is below the normal range. Please repeat the test in two weeks.""
+}
+```"
+1,prompt_only,lab,0,False,False,40,901.1,3.416,15.51,,,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":""below range, repeat in two weeks.""}"
+1,ours,lab,0,True,True,33,860.5,2.908,15.63,1.96,45.32,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":null}"
+1,outlines,lab,0,True,True,34,3023.9,5.401,13.89,,,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":null}"
+1,unconstrained,lab,1,False,False,31,433.9,2.402,15.25,,,"```json
+{
+  ""result"": {
+    ""fastingGlucose"": 92,
+    ""status"": ""normal""
+  }
+}
+```"
+1,prompt_only,lab,1,True,True,31,876.6,2.879,14.98,,,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+1,ours,lab,1,True,True,31,826.3,2.774,15.4,1.492,24.0,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+1,outlines,lab,1,True,True,32,1488.7,3.479,15.57,,,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+1,unconstrained,lab,2,False,False,59,423.2,4.001,16.21,,,"```json
+{
+  ""test_result"": {
+    ""TSH"": {
+      ""value"": 6.8,
+      ""units"": ""mIU/L"",
+      ""status"": ""high"",
+      ""action"": ""Retest after 6 weeks""
+    }
+  }
+}
+```"
+1,prompt_only,lab,2,True,True,31,864.3,2.764,15.79,,,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+1,ours,lab,2,True,True,31,870.8,2.828,15.33,1.876,39.05,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+1,outlines,lab,2,True,True,32,1646.9,3.733,14.86,,,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+2,unconstrained,order,0,False,False,43,445.3,3.163,15.45,,,"{
+  ""orderDetails"": [
+    {
+      ""quantity"": 2,
+      ""color"": ""blue"",
+      ""size"": ""M"",
+      ""destination"": ""Pune""
+    }
+  ]
+}"
+2,prompt_only,order,0,True,True,19,720.8,1.883,15.48,,,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+2,ours,order,0,True,True,19,634.2,1.758,16.02,1.842,22.33,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+2,outlines,order,0,True,True,20,1936.9,3.065,16.84,,,"{""item"":""shirts"",""quantity"":2,""size"":""M"",""city"":""Pune""}"
+2,unconstrained,order,1,False,False,39,433.0,2.841,15.78,,,"{
+  ""order"": {
+    ""product"": ""black hoodie"",
+    ""size"": ""XL"",
+    ""destination"": ""Mumbai"",
+    ""quantity"": 1
+  }
+}"
+2,prompt_only,order,1,True,True,19,656.9,1.885,14.65,,,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+2,ours,order,1,True,True,19,716.0,1.905,15.14,2.502,28.94,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+2,outlines,order,1,True,True,20,1354.6,2.623,14.98,,,"{""item"":""hoodie"",""quantity"":1,""size"":""XL"",""city"":""Mumbai""}"
+2,unconstrained,order,2,False,False,71,455.2,5.17,14.85,,,"```json
+{
+  ""action"": ""send"",
+  ""items"": [
+    {""name"": ""red cap"", ""size"": ""L""},
+    {""name"": ""red cap"", ""size"": ""L""},
+    {""name"": ""red cap"", ""size"": ""L""}
+  ],
+  ""recipient"": ""Kochi""
+}
+```"
+2,prompt_only,order,2,True,True,19,667.3,1.861,15.08,,,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+2,ours,order,2,True,True,19,635.3,1.755,16.08,2.061,22.27,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+2,outlines,order,2,True,True,20,1825.1,3.067,15.3,,,"{""item"":""cap"",""quantity"":3,""size"":""L"",""city"":""Kochi""}"
+2,unconstrained,sentiment,0,False,False,42,433.6,3.129,15.21,,,"{
+    ""classification"": ""Negative"",
+    ""reason"": ""The phrase indicates dissatisfaction with the situation, specifically the flight delay, which is described as 'just what I needed', implying frustration and disappointment.""
+}"
+2,prompt_only,sentiment,0,True,True,18,692.3,1.866,14.49,,,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+2,ours,sentiment,0,True,True,18,719.4,1.817,15.48,0.869,3.28,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+2,outlines,sentiment,0,True,True,19,1131.3,2.354,14.72,,,"{""label"":""negative"",""confidence"":0.95,""sarcastic"":true}"
+2,unconstrained,sentiment,1,False,False,11,432.8,1.158,13.78,,,"{
+    ""Classification"": ""Bug Fix Notification""
+}"
+2,prompt_only,sentiment,1,True,True,18,641.4,1.839,14.19,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+2,ours,sentiment,1,True,True,18,678.3,1.761,15.7,0.602,1.21,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+2,outlines,sentiment,1,True,True,19,1769.3,2.598,21.73,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+2,unconstrained,sentiment,2,False,False,10,386.7,0.998,14.72,,,"{
+    ""Classification"": ""Delivery Status""
+}"
+2,prompt_only,sentiment,2,True,True,18,606.6,1.752,14.84,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+2,ours,sentiment,2,True,True,18,589.2,1.683,15.54,0.524,1.08,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+2,outlines,sentiment,2,True,True,19,1013.2,2.217,14.95,,,"{""label"":""positive"",""confidence"":0.95,""sarcastic"":false}"
+2,unconstrained,invoice,0,False,False,74,468.5,5.283,15.16,,,"```json
+{
+  ""company"": ""Acme Corp"",
+  ""items"": [
+    {
+      ""type"": ""paper"",
+      ""amount"": 120.50
+    },
+    {
+      ""type"": ""toner"",
+      ""amount"": 45
+    }
+  ],
+  ""status"": ""not paid yet""
+}
+```"
+2,prompt_only,invoice,0,True,True,44,1123.8,4.048,14.7,,,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}], ""paid"":false, ""notes"":""Not paid yet.""}"
+2,ours,invoice,0,True,True,43,1117.4,3.667,16.47,1.724,38.08,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}],""paid"":false,""notes"":""Not paid yet.""}"
+2,outlines,invoice,0,True,True,45,3075.6,5.799,16.16,,,"{""vendor"":""Acme Corp"",""lines"":[{""description"":""paper"",""amount"":120.5},{""description"":""toner"",""amount"":45}], ""paid"":false, ""notes"":""Not paid yet.""}"
+2,unconstrained,invoice,1,False,False,76,452.1,5.266,15.58,,,"```json
+{
+  ""invoice"": {
+    ""items"": [
+      {""item"": ""rice"", ""amount"": 300},
+      {""item"": ""oil"", ""amount"": 150.75},
+      {""item"": ""sugar"", ""amount"": 90}
+    ],
+    ""payment_method"": ""cash""
+  }
+}
+```"
+2,prompt_only,invoice,1,True,True,53,1131.5,4.56,15.17,,,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}], ""paid"":true, ""notes"":""Paid in cash""}"
+2,ours,invoice,1,True,True,52,1073.2,4.27,15.95,1.542,35.81,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}],""paid"":true,""notes"":""Paid in cash""}"
+2,outlines,invoice,1,True,True,54,2145.3,5.435,16.11,,,"{""vendor"":""Delta Foods"",""lines"":[{""description"":""rice"",""amount"":300},{""description"":""oil"",""amount"":150.75},{""description"":""sugar"",""amount"":90}], ""paid"":true, ""notes"":""Paid in cash""}"
+2,unconstrained,invoice,2,False,False,82,457.3,5.628,15.67,,,"```json
+{
+  ""customer"": ""Bill from Nova Print"",
+  ""details"": {
+    ""quantity_of_posters"": 40,
+    ""price_per_poster"": 2.5,
+    ""quantity_of_banner"": 1,
+    ""total_banner_price"": 75,
+    ""payment_method"": ""card"",
+    ""job_type"": ""rush job""
+  }
+}
+```"
+2,prompt_only,invoice,2,False,False,49,1125.4,4.337,14.95,,,"{""type"":""object"",""properties"":{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}],""paid"":true,""notes"":""Paid by card, rush job""}}"
+2,ours,invoice,2,True,True,42,1099.0,3.682,15.87,2.432,59.09,"{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}],""paid"":true,""notes"":""rush job paid by card""}"
+2,outlines,invoice,2,True,True,44,2620.3,5.294,16.08,,,"{""vendor"":""Nova Print"",""lines"":[{""description"":""40 posters"",""amount"":100},{""description"":""banner"",""amount"":75}], ""paid"":true,""notes"":""Paid by card, rush job""}"
+2,unconstrained,contact,0,False,False,65,618.7,4.651,15.87,,,"```json
+{
+  ""success"": true,
+  ""message"": ""Contact information for Priya Nair"",
+  ""contactDetails"": {
+    ""email"": ""priya@lumen.io"",
+    ""phone"": ""+91 98200 11122""
+  }
+}
+```"
+2,prompt_only,contact,0,True,True,38,918.3,3.433,14.72,,,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+2,ours,contact,0,True,True,38,897.8,3.335,15.18,1.558,34.8,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+2,outlines,contact,0,True,True,39,1577.1,3.989,15.76,,,"{""name"":""Priya Nair"",""email"":""priya@lumen.io"",""phone"":""+919820011122"",""company"":""Lumen Labs""}"
+2,unconstrained,contact,1,False,False,50,426.7,3.457,16.17,,,"{
+  ""answer"": ""I am Qwen, a helpful assistant created by Alibaba Cloud. I don't have specific contact information for Tom Weber or his email address. You can reach out to him directly at tom.weber@gmx.de.""
+}"
+2,prompt_only,contact,1,True,True,15,648.8,1.516,16.14,,,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+2,ours,contact,1,True,True,15,626.7,1.481,16.39,2.161,25.1,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+2,outlines,contact,1,True,True,16,1866.7,2.466,25.02,,,"{""name"":""Tom Weber"",""email"":""tom.weber@gmx.de""}"
+2,unconstrained,contact,2,False,True,55,645.1,4.297,14.79,,,"```json
+{
+  ""name"": ""Ana Lima"",
+  ""company"": ""Orbit Foods"",
+  ""email"": ""ana@orbitfoods.br"",
+  ""phone"": ""55 11 4002 8922""
+}
+```"
+2,prompt_only,contact,2,True,True,38,926.0,3.452,14.65,,,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+2,ours,contact,2,True,True,38,871.2,3.283,15.34,1.481,31.5,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+2,outlines,contact,2,True,True,39,1319.0,3.743,15.68,,,"{""name"":""Ana Lima"",""email"":""ana@orbitfoods.br"",""phone"":""55 11 4002 8922"",""company"":""Orbit Foods""}"
+2,unconstrained,event,0,False,False,34,417.7,2.488,15.94,,,"{""answer"":""Your team retro meeting on 12 March at 15:00 is scheduled on Zoom with participants Ravi, Mei, and Jo.""}"
+2,prompt_only,event,0,False,False,48,854.1,3.863,15.62,,,"{""type"":""object"",""properties"":{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]},""required"":[""title"",""date"",""online""]}"
+2,ours,event,0,True,True,33,889.0,2.934,15.65,1.489,22.91,"{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]}"
+2,outlines,event,0,True,True,34,1447.2,3.616,15.21,,,"{""title"":""Team retro"",""date"":""12 March"",""start_hour"":15,""online"":true,""attendees"":[""Ravi"",""Mei"",""Jo""]}"
+2,unconstrained,event,1,False,False,82,456.6,5.566,15.85,,,"{
+    ""response"": {
+        ""status"": ""success"",
+        ""message"": ""Hall booking for the annual dinner on 20th December, 7 PM, in person, has been confirmed."",
+        ""details"": {
+            ""date"": ""20th December"",
+            ""time"": ""7 PM"",
+            ""location"": ""Hall booked for the annual dinner""
+        }
+    }
+}"
+2,prompt_only,event,1,True,True,37,777.3,3.07,15.7,,,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+2,ours,event,1,True,True,37,802.3,3.025,16.2,1.682,19.71,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+2,outlines,event,1,True,True,38,2159.7,4.585,15.26,,,"{""title"":""Annual Dinner"",""date"":""20 December"",""start_hour"":19,""online"":false,""attendees"":[""John Doe"",""Jane Doe"",""Alice Smith"",""Bob Johnson""]}"
+2,unconstrained,event,2,False,False,52,455.9,3.897,14.82,,,"{
+    ""event"": {
+        ""date"": ""2025-06-03"",
+        ""time"": ""9:00"",
+        ""location"": ""Online"",
+        ""participants"": [""Me"", ""Sam""]
+    }
+}"
+2,prompt_only,event,2,True,True,37,869.9,3.303,14.8,,,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+2,ours,event,2,True,True,37,833.4,3.148,15.56,1.409,31.33,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+2,outlines,event,2,True,True,38,1409.3,3.697,16.17,,,"{""title"":""Quick sync"",""date"":""2025-06-03"",""start_hour"":9,""online"":true,""attendees"":[""just me"",""and Sam""]}"
+2,unconstrained,flight,0,False,False,114,386.8,7.598,15.67,,,"{
+  ""answer"": [
+    {
+      ""seat"": ""Business Class"",
+      ""details"": {
+        ""fare"": ""$500"",
+        ""services"": [
+          ""Premium Economy"",
+          ""In-flight Entertainment"",
+          ""Priority Boarding""
+        ]
+      }
+    },
+    {
+      ""seat"": ""Business Class"",
+      ""details"": {
+        ""fare"": ""$700"",
+        ""services"": [
+          ""Private Galleys"",
+          ""Executive Suites"",
+          ""Butler Service""
+        ]
+      }
+    }
+  ]
+}"
+2,prompt_only,flight,0,True,True,25,883.2,2.452,15.3,,,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+2,ours,flight,0,True,True,25,810.6,2.454,14.6,1.892,27.34,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+2,outlines,flight,0,True,True,26,1916.3,3.343,17.53,,,"{""from"":""Delhi"",""to"":""Singapore"",""passengers"":2,""cabin"":""business"",""return_trip"":false}"
+2,unconstrained,flight,1,False,False,44,397.1,3.088,15.98,,,"{
+  ""flight_details"": {
+    ""origin"": ""Paris"",
+    ""destination"": ""Lisbon"",
+    ""class"": ""Economy"",
+    ""number_of_passengers"": 4
+  }
+}"
+2,prompt_only,flight,1,True,True,27,800.1,2.416,16.09,,,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+2,ours,flight,1,True,True,27,788.0,2.502,15.17,4.136,74.37,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+2,outlines,flight,1,True,True,28,1323.3,3.128,14.96,,,"{""from"":""Paris"",""to"":""Lisbon"",""passengers"":4,""cabin"":""economy"",""return_trip"":false}"
+2,unconstrained,flight,2,False,False,91,417.6,6.201,15.56,,,"{
+  ""ticketDetails"": {
+    ""flightDetails"": {
+      ""origin"": ""Dubai"",
+      ""destination"": ""London"",
+      ""class"": ""First Class"",
+      ""number_of_trips"": 2,
+      ""round_trip"": true
+    },
+    ""booking_status"": ""Confirmed"",
+    ""price"": {
+      ""amount"": 12000,
+      ""currency"": ""USD""
+    }
+  }
+}"
+2,prompt_only,flight,2,True,True,25,799.2,2.28,16.21,,,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+2,ours,flight,2,True,True,25,799.8,2.27,16.32,1.094,11.05,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+2,outlines,flight,2,True,True,26,1862.5,3.414,16.12,,,"{""from"":""Dubai"",""to"":""London"",""passengers"":1,""cabin"":""first"",""return_trip"":true}"
+2,unconstrained,ticket,0,False,False,62,385.5,4.364,15.33,,,"{
+    ""response"": {
+        ""customer_id"": 48213,
+        ""issue"": ""Charged twice this month"",
+        ""anger_level"": ""High"",
+        ""action_suggested"": ""Contact customer support immediately to resolve the issue and offer a refund or credit.""
+    }
+}"
+2,prompt_only,ticket,0,True,True,24,693.0,2.218,15.08,,,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+2,ours,ticket,0,True,True,24,646.0,2.152,15.27,1.529,22.95,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+2,outlines,ticket,0,True,True,25,1361.3,2.978,14.85,,,"{""category"":""billing"",""priority"":""high"",""summary"":""Duplicate billing charge"",""customer_id"":48213}"
+2,unconstrained,ticket,1,False,False,16,385.2,1.337,15.75,,,"{""answer"":""The export button crashes the app on Android. Not urgent.""}"
+2,prompt_only,ticket,1,False,False,28,600.0,2.295,15.93,,,"{""type"":""object"",""properties"":{""category"":""bug"",""priority"":""low"",""summary"":""export button crashes the app"",""customer_id"":null}}"
+2,ours,ticket,1,True,True,26,600.5,2.116,16.49,0.493,4.02,"{""category"":""bug"",""priority"":""medium"",""summary"":""export button crashes the app"",""customer_id"":12345}"
+2,outlines,ticket,1,True,True,27,1651.5,2.667,25.61,,,"{""category"":""bug"",""priority"":""medium"",""summary"":""export button crashes the app"",""customer_id"":12345}"
+2,unconstrained,ticket,2,False,False,59,402.4,4.13,15.56,,,"{
+  ""answer"": ""Without an account number, it is not possible to directly change the username as it typically requires the account number or email associated with the account to access and modify the username. Please provide the account number or email associated with your account to proceed with the username change.""
+}"
+2,prompt_only,ticket,2,True,True,28,657.2,2.507,14.59,,,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+2,ours,ticket,2,True,True,28,674.6,2.459,15.13,2.023,42.43,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+2,outlines,ticket,2,True,True,29,1139.0,2.888,16.01,,,"{""category"":""account"",""priority"":""medium"",""summary"":""How to change username without account number"",""customer_id"":12345}"
+2,unconstrained,review,0,False,False,92,421.6,5.984,16.36,,,"{
+  ""answer"": {
+    ""product_review"": ""The Zen kettle boils fast and looks great, but the lid is flimsy. 4 stars, I'd buy it again."",
+    ""rating"": 4,
+    ""comments"": {
+      ""positive_points"": [""boils fast"", ""looks great""],
+      ""negative_points"": [""lid is flimsy""],
+      ""overall_experience"": ""Would buy again""
+    }
+  }
+}"
+2,prompt_only,review,0,True,True,34,1007.2,3.092,15.83,,,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+2,ours,review,0,True,True,34,1041.6,3.2,15.29,1.694,28.65,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+2,outlines,review,0,True,True,35,2186.5,4.431,15.15,,,"{""product"":""Zen kettle"",""stars"":4,""pros"":[""boils fast"",""looks great""],""cons"":[""lid is flimsy""],""would_buy_again"":true}"
+2,unconstrained,review,1,False,False,39,436.6,2.95,15.12,,,"```json
+{
+  ""rating"": 1,
+  ""comment"": ""Avoid the K2 earbuds. Battery dies in an hour and the case cracked. One star.""
+}
+```"
+2,prompt_only,review,1,True,True,34,1036.7,3.097,16.02,,,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+2,ours,review,1,True,True,34,967.3,2.99,16.32,1.702,30.54,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+2,outlines,review,1,True,True,35,1528.1,3.728,15.46,,,"{""product"":""K2 earbuds"",""stars"":1,""pros"":[""""],""cons"":[""Battery dies in an hour"",""Case cracked""],""would_buy_again"":false}"
+2,unconstrained,review,2,False,False,65,459.2,4.735,14.97,,,"{
+  ""product_review"": ""Solid office chair, comfortable, good price. Assembly took ages. 3/5."",
+  ""rating"": 3,
+  ""comments"": {
+    ""product_features"": [""Solid"", ""Comfortable"", ""Good price""],
+    ""issues"": [""Assembly took ages""]
+  }
+}"
+2,prompt_only,review,2,True,True,31,1179.8,3.214,14.75,,,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+2,ours,review,2,True,True,31,1130.7,3.075,15.43,1.946,29.7,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+2,outlines,review,2,True,True,32,2389.0,4.363,15.7,,,"{""product"":""office chair"",""stars"":3,""pros"":[""comfortable"",""good price""],""cons"":[""Assembly took ages""],""would_buy_again"":false}"
+2,unconstrained,job,0,False,False,81,450.9,5.469,15.94,,,"{
+  ""job_description"": {
+    ""title"": ""Remote Backend Engineer"",
+    ""location"": ""Remote"",
+    ""skills_required"": {
+      ""programming_language"": [""Go""],
+      ""database"": [""Postgres""]
+    },
+    ""salary_range"": {
+      ""min"": 90000,
+      ""max"": 120000
+    }
+  }
+}"
+2,prompt_only,job,0,True,True,37,927.3,3.326,15.01,,,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+2,ours,job,0,True,True,37,879.1,3.245,15.22,1.711,33.83,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+2,outlines,job,0,True,True,38,1599.2,4.012,15.34,,,"{""title"":""remote backend engineer"",""remote"":true,""salary_min"":90000,""salary_max"":120000,""skills"":[""Go"",""Postgres""]}"
+2,unconstrained,job,1,False,False,70,427.7,4.674,16.25,,,"{
+  ""job_title"": ""Data Analyst"",
+  ""location"": ""Berlin office"",
+  ""skills"": [""SQL"", ""Excel"", ""Tableau""],
+  ""salary_range"": {
+    ""min"": 55000,
+    ""max"": 65000,
+    ""currency"": ""EUR""
+  }
+}"
+2,prompt_only,job,1,True,True,37,863.9,3.127,15.91,,,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+2,ours,job,1,True,True,37,845.4,3.197,15.31,2.033,42.49,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+2,outlines,job,1,True,True,38,3075.6,5.546,14.98,,,"{""title"":""Data analyst"",""remote"":false,""salary_min"":55000,""salary_max"":65000,""skills"":[""SQL"",""Excel"",""Tableau""]}"
+2,unconstrained,job,2,False,False,66,458.4,4.646,15.52,,,"{
+  ""response"": {
+    ""candidate_found"": true,
+    ""details"": {
+      ""name"": ""John Doe"",
+      ""skills"": {
+        ""Figma"": true,
+        ""Remote Work"": true
+      },
+      ""availability"": {
+        ""part_time"": true
+      }
+    }
+  }
+}"
+2,prompt_only,job,2,True,True,26,853.7,2.437,15.79,,,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+2,ours,job,2,True,True,26,834.0,2.395,16.01,1.985,31.78,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+2,outlines,job,2,True,True,27,1587.5,3.285,15.32,,,"{""title"":""part-time designer"",""remote"":true,""salary_min"":0,""salary_max"":0,""skills"":[""Figma""]}"
+2,unconstrained,recipe,0,False,False,66,413.4,4.701,15.16,,,"```json
+{
+  ""ingredients"": [
+    { ""name"": ""red lentils"", ""amount"": ""200g""},
+    { ""name"": ""onion"", ""amount"": ""50g""},
+    { ""name"": ""ginger"", ""amount"": ""10g""}
+  ]
+}
+```"
+2,prompt_only,recipe,0,True,True,50,1090.6,4.361,14.98,,,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+2,ours,recipe,0,True,True,50,1030.2,4.148,15.71,2.848,104.73,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+2,outlines,recipe,0,True,True,51,1881.8,4.985,16.11,,,"{""dish"":""Dal"",""servings"":4,""vegetarian"":true,""ingredients"":[{""name"":""red lentils"",""grams"":200},{""name"":""onion"",""grams"":50},{""name"":""ginger"",""grams"":10}]}"
+2,unconstrained,recipe,1,False,False,41,399.5,2.946,15.71,,,"```json
+{
+  ""ingredients"": {
+    ""flour"": 120,
+    ""milk"": 200,
+    ""egg"": 50
+  }
+}
+```"
+2,prompt_only,recipe,1,True,True,52,1118.4,4.436,15.37,,,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+2,ours,recipe,1,True,True,52,1050.2,4.415,15.16,1.333,31.99,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+2,outlines,recipe,1,True,True,53,2873.5,6.079,16.22,,,"{""dish"":""Pancakes"",""servings"":2,""vegetarian"":true,""ingredients"":[{""name"":""Flour"",""grams"":120},{""name"":""Milk"",""grams"":200},{""name"":""Egg"",""grams"":50}]}"
+2,unconstrained,recipe,2,False,False,59,415.9,4.051,15.96,,,"```json
+{
+  ""recipe"": {
+    ""ingredients"": {
+      ""chicken"": 400,
+      ""peppers"": 150,
+      ""soy_sauce"": 30
+    },
+    ""servings"": 3
+  }
+}
+```"
+2,prompt_only,recipe,2,True,True,53,1069.5,4.517,15.08,,,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+2,ours,recipe,2,True,True,53,1116.2,4.495,15.39,1.419,35.31,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+2,outlines,recipe,2,True,True,54,2310.7,5.594,16.14,,,"{""dish"":""Chicken stir fry"",""servings"":3,""vegetarian"":false,""ingredients"":[{""name"":""chicken"",""grams"":400},{""name"":""peppers"",""grams"":150},{""name"":""soy sauce"",""grams"":30}]}"
+2,unconstrained,appointment,0,False,False,32,398.6,2.333,16.02,,,"{
+    ""response"": ""Booked successfully. Arjun Rao's first visit with Dr. Shah scheduled for Thursday at 10:00.""
+}"
+2,prompt_only,appointment,0,True,True,28,800.6,2.546,15.47,,,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+2,ours,appointment,0,True,True,28,787.7,2.553,15.3,1.55,24.95,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+2,outlines,appointment,0,True,True,29,2390.2,4.253,15.03,,,"{""patient"":""Arjun Rao"",""doctor"":""Dr. Shah"",""day"":""thu"",""hour"":10,""first_visit"":true}"
+2,unconstrained,appointment,1,False,False,52,430.4,3.733,15.44,,,"```json
+{
+  ""message"": ""Your request to move Lena's follow-up to Monday 4 pm has been processed."",
+  ""action"": {
+    ""type"": ""move"",
+    ""time"": ""Monday 4 pm""
+  }
+}
+```"
+2,prompt_only,appointment,1,True,True,25,849.9,2.404,15.45,,,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+2,ours,appointment,1,True,True,25,790.8,2.263,16.3,1.69,28.41,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+2,outlines,appointment,1,True,True,26,1405.6,2.954,16.15,,,"{""patient"":""Lena"",""doctor"":""Dr unknown"",""day"":""mon"",""hour"":16,""first_visit"":false}"
+2,unconstrained,appointment,2,False,False,28,382.0,2.108,15.64,,,"```json
+{
+  ""status"": ""unavailable"",
+  ""message"": ""Doctor is not available at the requested time.""
+}
+```"
+2,prompt_only,appointment,2,True,True,26,815.7,2.486,14.96,,,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true,""doctor"":""any""}"
+2,ours,appointment,2,True,True,22,829.1,2.249,14.79,1.61,25.43,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true}"
+2,outlines,appointment,2,True,True,23,2048.7,3.488,15.29,,,"{""patient"":""Omar Haddad"",""day"":""sat"",""hour"":9,""first_visit"":true}"
+2,unconstrained,transaction,0,False,False,21,429.3,1.775,14.86,,,"{
+    ""message"": ""Rs 649 has been debited for Netflix monthly plan.""
+}"
+2,prompt_only,transaction,0,True,True,25,872.5,2.437,15.35,,,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+2,ours,transaction,0,True,True,25,789.3,2.252,16.41,1.395,20.73,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+2,outlines,transaction,0,True,True,26,1392.5,2.961,15.94,,,"{""amount"":649,""currency"":""INR"",""direction"":""debit"",""merchant"":""Netflix"",""recurring"":true}"
+2,unconstrained,transaction,1,False,False,32,389.2,2.312,16.12,,,"{
+    ""message"": ""You received USD 1,200.00 from Upwork Escrow."",
+    ""status"": ""success""
+}"
+2,prompt_only,transaction,1,True,True,26,819.2,2.475,15.1,,,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+2,ours,transaction,1,True,True,26,838.1,2.499,15.06,1.354,21.34,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+2,outlines,transaction,1,True,True,27,2186.6,3.893,15.24,,,"{""amount"":1200,""currency"":""USD"",""direction"":""credit"",""merchant"":""Upwork"",""recurring"":false}"
+2,unconstrained,transaction,2,False,False,45,452.4,3.365,15.11,,,"{
+    ""paymentDetails"": {
+        ""amount"": 18.40,
+        ""currency"": ""EUR"",
+        ""location"": ""Lidl Munich"",
+        ""method"": ""Card Payment""
+    }
+}"
+2,prompt_only,transaction,2,True,True,27,848.9,2.557,15.23,,,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+2,ours,transaction,2,True,True,27,825.5,2.415,16.35,1.535,24.88,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+2,outlines,transaction,2,True,True,28,1551.3,3.183,16.54,,,"{""amount"":18.4,""currency"":""EUR"",""direction"":""credit"",""merchant"":""Lidl Munich"",""recurring"":false}"
+2,unconstrained,shipment,0,False,False,73,435.0,5.131,15.33,,,"{
+  ""parcel"": {
+    ""id"": ""BD4412"",
+    ""status"": {
+      ""origin_hub"": ""Mumbai"",
+      ""departure_date"": ""2 May"",
+      ""destination_hub"": ""Pune"",
+      ""arrival_date"": ""3 May"",
+      ""current_status"": ""out for delivery""
+    }
+  }
+}"
+2,prompt_only,shipment,0,True,True,45,1136.2,4.067,15.01,,,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+2,ours,shipment,0,True,True,45,1084.9,3.947,15.37,2.165,37.69,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+2,outlines,shipment,0,True,True,46,2377.4,5.153,16.21,,,"{""tracking"":""BD4412"",""carrier"":""BlueDart"",""status"":""out_for_delivery"",""events"":[{""place"":""Mumbai hub"",""day"":""2 May""},{""place"":""Pune"",""day"":""3 May""}]}"
+2,unconstrained,shipment,1,False,False,51,412.8,3.644,15.47,,,"{
+    ""delivery_info"": {
+        ""tracking_number"": ""77812990"",
+        ""delivery_status"": ""delivered"",
+        ""delivery_date"": ""Friday"",
+        ""delivery_location"": ""Leeds""
+    }
+}"
+2,prompt_only,shipment,1,True,True,34,1072.5,3.399,14.18,,,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+2,ours,shipment,1,True,True,34,1070.4,3.272,14.99,2.368,50.82,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+2,outlines,shipment,1,True,True,35,2129.5,4.342,15.36,,,"{""tracking"":""77812990"",""carrier"":""DHL"",""status"":""delivered"",""events"":[{""place"":""Leeds"",""day"":""Friday""}]}"
+2,unconstrained,shipment,2,False,False,20,427.2,1.683,15.12,,,"{
+  ""answer"": ""The ZX-1 label from yesterday has not been scanned yet.""
+}"
+2,prompt_only,shipment,2,False,False,27,864.1,2.57,15.24,,,"{""tracking"":""ZX-1"",""carrier"":null,""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+2,ours,shipment,2,True,True,27,812.1,2.409,16.28,1.994,29.06,"{""tracking"":""ZX-1"",""carrier"":"","",""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+2,outlines,shipment,2,True,True,28,2882.8,4.358,18.3,,,"{""tracking"":""ZX-1"",""carrier"": """", ""status"":""created"",""events"":[{""place"":""created"",""day"":""yesterday""}]}"
+2,unconstrained,weather,0,False,False,71,430.8,5.029,15.22,,,"```json
+{
+  ""location"": ""Mumbai"",
+  ""temperature"": {
+    ""value"": 31,
+    ""unit"": ""degrees""
+  },
+  ""weather"": {
+    ""condition"": ""heavy rain""
+  },
+  ""additional_info"": {
+    ""warning"": ""flood warning in low areas""
+  }
+}
+```"
+2,prompt_only,weather,0,True,True,25,895.6,2.477,15.18,,,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+2,ours,weather,0,True,True,25,885.7,2.306,16.89,2.27,40.79,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+2,outlines,weather,0,True,True,26,1437.6,3.062,15.39,,,"{""city"":""Mumbai"",""temp_c"":31,""condition"":""rain"",""alert"":""flood warning in low areas""}"
+2,unconstrained,weather,1,False,False,29,432.5,2.196,15.87,,,"```json
+{
+  ""location"": ""Oslo"",
+  ""temperature"": ""-4"",
+  ""weather"": ""light snow""
+}
+```"
+2,prompt_only,weather,1,True,True,20,640.3,1.865,15.52,,,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+2,ours,weather,1,True,True,20,645.7,1.858,15.68,1.068,11.33,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+2,outlines,weather,1,True,True,21,1421.2,2.742,15.14,,,"{""city"":""Oslo"",""temp_c"":-4.0,""condition"":""snow"",""alert"":""""}"
+2,unconstrained,weather,2,False,False,57,471.8,4.137,15.28,,,"{
+    ""weather"": {
+        ""location"": ""Jaipur"",
+        ""sky"": ""clear"",
+        ""temperature"": {
+            ""value"": 38,
+            ""scale"": ""Celsius""
+        },
+        ""status"": ""heat advisory until evening""
+    }
+}"
+2,prompt_only,weather,2,True,True,24,714.6,2.301,14.5,,,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+2,ours,weather,2,True,True,24,628.2,2.057,16.09,2.102,33.3,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+2,outlines,weather,2,True,True,25,1907.8,3.351,16.63,,,"{""city"":""Jaipur"",""temp_c"":38,""condition"":""sunny"",""alert"":""heat advisory until evening""}"
+2,unconstrained,movie,0,False,False,44,465.4,3.15,16.02,,,"```json
+{
+  ""title"": ""Inception"",
+  ""year"": 2010,
+  ""genre"": [""sci-fi"", ""action""],
+  ""rating"": 8.8
+}
+```"
+2,prompt_only,movie,0,True,True,31,866.9,2.863,15.03,,,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+2,ours,movie,0,True,True,31,925.8,2.87,15.43,2.399,59.79,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+2,outlines,movie,0,True,True,32,1823.1,3.9,14.93,,,"{""title"":""Inception (2010)"",""year"":2010,""genres"":[""sci-fi"",""action""],""rating"":8.8}"
+2,unconstrained,movie,1,False,False,41,439.7,3.032,15.43,,,"```json
+{
+  ""movie"": {
+    ""title"": ""Spirited Away"",
+    ""year"": 2001,
+    ""genre"": ""Animated Drama""
+  }
+}
+```"
+2,prompt_only,movie,1,True,True,28,845.2,2.595,15.43,,,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+2,ours,movie,1,True,True,28,802.2,2.482,16.08,1.587,30.84,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+2,outlines,movie,1,True,True,29,2069.1,3.783,16.34,,,"{""title"":""Spirited Away"",""year"":2001,""genres"":[""animation"",""drama""],""rating"":7.9}"
+2,unconstrained,movie,2,False,False,49,454.0,3.586,15.33,,,"```json
+{
+  ""movieName"": ""Get Out"",
+  ""releaseYear"": 2017,
+  ""genre"": [""Horror"", ""Comedy""],
+  ""imdbRating"": 7.7
+}
+```"
+2,prompt_only,movie,2,True,True,27,897.9,2.652,14.82,,,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+2,ours,movie,2,True,True,27,886.0,2.576,15.39,2.472,52.03,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+2,outlines,movie,2,True,True,28,1443.5,3.14,15.92,,,"{""title"":""Get Out"",""year"":2017,""genres"":[""horror"",""comedy""],""rating"":7.7}"
+2,unconstrained,meeting,0,False,False,52,405.1,3.616,15.88,,,"```json
+{
+  ""action"": ""Asha will update the sheet, Ben will email finance"",
+  ""instructions"": ""Ensure all travel expenses are accounted for and updated in the sheet. Ben, please send the updated budget review to finance.""
+}
+```"
+2,prompt_only,meeting,0,False,False,107,1031.0,7.779,15.71,,,"{""type"":""object"",""properties"":{""topic"":{""type"":""string""},""decisions"":{""type"":""array"",""items"":{""type"":""string""},""maxItems"":3,""values"":[""cut travel by 20%""]},""actions"":{""type"":""array"",""maxItems"":4,""items"":{""type"":""object"",""properties"":{""owner"":{""type"":""string""},""task"":{""type"":""string""}},""required"":[""owner"",""task""]},""values"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}}}}"
+2,ours,meeting,0,True,True,40,1105.8,3.619,15.52,1.944,38.41,"{""topic"":""Budget review"",""decisions"":[""cut travel by 20%""],""actions"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}"
+2,outlines,meeting,0,True,True,41,2412.9,4.996,15.48,,,"{""topic"":""Budget review"",""decisions"":[""cut travel by 20%""],""actions"":[{""owner"":""Asha"",""task"":""update the sheet""},{""owner"":""Ben"",""task"":""emails finance""}]}"
+2,unconstrained,meeting,1,False,False,21,386.6,1.667,15.62,,,"{""answer"":""The launch planning has been decided for 1 July. Kim has booked the venue.""}"
+2,prompt_only,meeting,1,True,True,25,859.4,2.361,15.99,,,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+2,ours,meeting,1,True,True,25,792.8,2.273,16.22,3.123,53.95,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+2,outlines,meeting,1,True,True,26,1539.5,3.161,15.42,,,"{""topic"":""Launch Planning"",""decisions"":[""1 July""],""actions"":[{""owner"":""Kim"",""task"":""Book the venue""}]}"
+2,unconstrained,meeting,2,False,False,22,427.6,1.884,14.42,,,"{""answer"":""Hiring sync, no decisions. Raj schedules two interviews and Sue writes the job post.""}"
+2,prompt_only,meeting,2,True,True,38,948.1,3.397,15.11,,,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+2,ours,meeting,2,True,True,38,858.8,3.323,15.02,2.033,38.62,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+2,outlines,meeting,2,True,True,39,2655.5,5.024,16.05,,,"{""topic"":""Hiring"",""decisions"":[""None""],""actions"":[{""owner"":""Raj"",""task"":""Schedules two interviews""},{""owner"":""Sue"",""task"":""Writes the job post""}]}"
+2,unconstrained,address,0,False,False,39,396.1,2.77,16.01,,,"{
+    ""address"": ""221B Baker Street"",
+    ""city"": ""London"",
+    ""postcode"": ""NW1 6XE"",
+    ""country"": ""UK""
+}"
+2,prompt_only,address,0,False,False,44,779.3,3.533,15.61,,,"{""type"":""object"",""properties"":{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""UK""},""required"":[""line1"",""city"",""postcode"",""country""]}"
+2,ours,address,0,True,True,27,894.2,2.582,15.4,1.975,35.09,"{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""GB""}"
+2,outlines,address,0,True,True,28,1362.5,3.183,14.83,,,"{""line1"":""221B Baker Street"",""city"":""London"",""postcode"":""NW1 6XE"",""country"":""GB""}"
+2,unconstrained,address,1,False,False,57,494.9,4.199,15.12,,,"{
+  ""address"": {
+    ""flat_number"": ""4"",
+    ""street"": ""12 MG Road"",
+    ""city"": ""Bengaluru"",
+    ""pin_code"": ""560001"",
+    ""state"": ""India""
+  }
+}"
+2,prompt_only,address,1,False,False,51,829.2,3.993,15.8,,,"{""type"":""object"",""properties"":{""line1"":""Flat 4, 12 MG Road"",""city"":""Bengaluru"",""postcode"":""560001"",""country"":""IN""},""required"":[""line1"",""city"",""postcode"",""country""]}"
+2,ours,address,1,True,True,35,822.3,2.873,16.58,1.548,34.14,"{""line1"":""Flat 4, 12 MG Road"",""city"":""Bengaluru"",""postcode"":""560001"",""country"":""IN""}"
+2,outlines,address,1,True,True,38,1784.5,4.133,15.75,,,"{""line1"":""Flat 4, 12 MG Road"", ""city"":""Bengaluru"", ""postcode"":""560001"", ""country"":""IN""}"
+2,unconstrained,address,2,False,False,61,478.9,4.41,15.26,,,"{
+  ""street"": ""Rua Augusta"",
+  ""number"": ""1500"",
+  ""city"": ""Sao Paulo"",
+  ""state"": ""Sao Paulo"",
+  ""postalCode"": ""01304-001"",
+  ""country"": ""Brazil""
+}"
+2,prompt_only,address,2,False,False,40,905.3,3.554,14.72,,,"{""type"":""object"",""properties"":{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}}"
+2,ours,address,2,True,True,34,947.9,2.974,16.29,1.661,36.87,"{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}"
+2,outlines,address,2,True,True,35,1449.0,3.622,15.64,,,"{""line1"":""Rua Augusta 1500"",""city"":""Sao Paulo"",""postcode"":""01304-001"",""country"":""BR""}"
+2,unconstrained,profile,0,False,False,38,432.3,2.73,16.1,,,"{
+    ""name"": ""Kenji"",
+    ""age"": 24,
+    ""location"": ""Osaka, Japan"",
+    ""languages"": [""Japanese"", ""English""]
+}"
+2,prompt_only,profile,0,True,True,32,1006.0,3.097,14.82,,,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+2,ours,profile,0,True,True,32,1089.3,3.085,15.53,2.239,34.86,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+2,outlines,profile,0,True,True,33,2376.7,4.538,14.8,,,"{""name"":""Kenji"",""age"":24,""languages"":[""Japanese"",""English""],""home"":{""city"":""Osaka"",""country"":""Japan""},""student"":true}"
+2,unconstrained,profile,1,False,False,47,495.9,3.397,15.85,,,"```json
+{
+  ""name"": ""Maria Garcia"",
+  ""age"": 41,
+  ""location"": ""Valencia, Spain"",
+  ""languages"": [""Spanish"", ""Catalan"", ""French""]
+}
+```"
+2,prompt_only,profile,1,True,True,36,812.6,3.015,15.89,,,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+2,ours,profile,1,True,True,36,817.1,2.96,16.33,2.154,32.71,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+2,outlines,profile,1,True,True,37,1668.7,4.086,14.89,,,"{""name"":""Maria Garcia"",""age"":41,""languages"":[""Spanish"",""Catalan"",""French""],""home"":{""city"":""Valencia"",""country"":""Spain""},""student"":false}"
+2,unconstrained,profile,2,False,False,37,434.5,2.845,14.93,,,"{
+    ""Sam"": {
+        ""Age"": 17,
+        ""Status"": ""Still at school"",
+        ""Location"": ""Austin, Texas, USA""
+    }
+}"
+2,prompt_only,profile,2,True,True,28,868.5,2.684,14.87,,,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+2,ours,profile,2,True,True,28,846.5,2.651,14.96,3.376,64.8,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+2,outlines,profile,2,True,True,29,2016.9,3.691,16.73,,,"{""name"":""Sam"",""age"":17,""languages"":[""English""],""home"":{""city"":""Austin"",""country"":""USA""},""student"":true}"
+2,unconstrained,survey,0,False,False,23,417.0,1.802,15.89,,,"{""answer"":""\""Rated you 9 out of 10 in the app, said checkout was smooth.\""""}"
+2,prompt_only,survey,0,True,True,21,656.4,1.966,15.27,,,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+2,ours,survey,0,True,True,21,653.9,1.856,16.64,1.332,18.45,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+2,outlines,survey,0,True,True,22,1337.1,2.727,15.11,,,"{""version"":""v2"",""nps"":9,""channel"":""app"",""comment"":""checkout was smooth""}"
+2,unconstrained,survey,1,False,False,96,459.8,6.666,15.31,,,"```json
+{
+  ""score"": 3,
+  ""issues"": [
+    {
+      ""issue_type"": ""survey_score"",
+      ""score"": 3,
+      ""description"": ""The survey received a score of 3, indicating it is satisfactory but not excellent.""
+    },
+    {
+      ""issue_type"": ""hold_times"",
+      ""description"": ""The hold times during the survey were too long, causing inconvenience to the respondents.""
+    }
+  ]
+}
+```"
+2,prompt_only,survey,1,True,True,23,710.5,2.148,15.3,,,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+2,ours,survey,1,True,True,23,632.2,1.99,16.21,2.016,32.58,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+2,outlines,survey,1,True,True,24,1768.9,3.077,17.58,,,"{""version"":""v2"",""nps"":3,""channel"":""phone"",""comment"":""hold times too long.""}"
+2,unconstrained,survey,2,False,False,13,435.4,1.201,15.67,,,"{""answer"":""Store visitor gave 7, no comment.""}"
+2,prompt_only,survey,2,True,True,18,644.9,1.715,15.89,,,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+2,ours,survey,2,True,True,18,637.3,1.703,15.95,1.002,4.54,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+2,outlines,survey,2,True,True,19,1292.5,2.532,14.52,,,"{""version"":""v2"",""nps"":7,""channel"":""store"",""comment"":""""}"
+2,unconstrained,lab,0,False,False,38,480.9,2.93,15.11,,,"```json
+{
+  ""message"": ""Hemoglobin level of 10.2 g/dL is below the normal range. Please repeat the test in two weeks.""
+}
+```"
+2,prompt_only,lab,0,False,False,40,945.6,3.521,15.15,,,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":""below range, repeat in two weeks.""}"
+2,ours,lab,0,True,True,33,918.1,2.89,16.23,1.617,32.85,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":null}"
+2,outlines,lab,0,True,True,34,2089.7,4.148,16.03,,,"{""test"":""Hemoglobin"",""value"":10.2,""unit"":""g/dL"",""flag"":""low"",""retest"":true,""notes"":null}"
+2,unconstrained,lab,1,False,False,31,429.2,2.288,16.14,,,"```json
+{
+  ""result"": {
+    ""fastingGlucose"": 92,
+    ""status"": ""normal""
+  }
+}
+```"
+2,prompt_only,lab,1,True,True,31,845.8,2.833,15.1,,,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+2,ours,lab,1,True,True,31,922.6,2.863,15.46,2.061,45.34,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+2,outlines,lab,1,True,True,32,1601.0,3.668,15.0,,,"{""test"":""Fasting glucose"",""value"":92,""unit"":""mg/dL"",""flag"":""normal"",""retest"":false,""notes"":null}"
+2,unconstrained,lab,2,False,False,59,468.2,4.216,15.48,,,"```json
+{
+  ""test_result"": {
+    ""TSH"": {
+      ""value"": 6.8,
+      ""units"": ""mIU/L"",
+      ""status"": ""high"",
+      ""action"": ""Retest after 6 weeks""
+    }
+  }
+}
+```"
+2,prompt_only,lab,2,True,True,31,818.8,2.745,15.58,,,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+2,ours,lab,2,True,True,31,838.2,2.654,16.52,1.849,38.05,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
+2,outlines,lab,2,True,True,32,2261.6,4.279,15.37,,,"{""test"":""TSH"",""value"":6.8,""unit"":""mIU/L"",""flag"":""high"",""retest"":true,""notes"":null}"
