@@ -24,7 +24,8 @@ Each user message runs one turn (`agent/core.py`):
 2. **Extract.** SchemaGate, local, the service's schema built from SGD (`agent/sgd.py`): a
    list of `{slot, value}` pairs, so the model can name the slots in any order. Code keeps an enum slot's value only if SGD lists it. 160 tokens.
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
-   agent's last message (SGD's own rule for non-categorical slots). An enum value needs a sign
+   agent's last message (SGD's own rule for non-categorical slots); a number may appear as its
+   word ("two" for 2). An enum value needs a sign
    there: its digit or number word, its name, or a topic word. `dontcare` needs a phrase such
    as "any" or "doesn't matter". Code then picks the intent from the user's words
    (`next_intent`): a booking word, or yes to an agent question that offers a booking, books
@@ -33,8 +34,10 @@ Each user message runs one turn (`agent/core.py`):
    If Gemma fails (no key, 429, 5xx, a tool it was not offered), rules from the SGD schema
    pick the step.
 5. **Act.** Code builds the arguments from the state, adds SGD's enum defaults, and checks
-   them with jsonschema. A search runs on a pool of SGD's recorded results. A booking intent
-   only becomes `pending`. The booking happens when the user presses Confirm
+   them with jsonschema. A search runs on a pool of SGD's recorded results. The Choose button,
+   or a typed booking that names one shown option as whole words (`named_option`), copies the
+   option's values; values the user gave in that message win. A booking intent only becomes
+   `pending`. The booking happens when the user presses Confirm
    (`POST /v1/agent/sessions/{id}/confirm`).
 
 SchemaGate gets `options.cloud = false` on every call, so its route is cache, then local.
@@ -69,6 +72,12 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   94.2% of all 11,522 SGD turns with an intent (`bench/results/sgd_intent_summary.json`).
   Without the intent field, value F1 on the seed-8 turns is 0.73 against 0.72, and a call
   takes 4.75 s against 5.37 s.
+- **An extraction prompt that asks for every value "with all of its words".** On the 14
+  seed-8 turns where the model missed values, it raised recall from 0.42 to 0.54, but those
+  turns were picked after the misses were seen. On 120 new turns (seed 9) it lost: F1 0.724
+  against 0.739, exactly right turns 47.5% against 57.5%, 5.68 s against 5.42 s per call. A
+  one-off run, not committed. Rejected; the prompt stays "Fill only the fields that the user
+  states or accepts in this message. Copy each value exactly as written."
 - **The local model also plans.** It is slower and weaker, and it already runs twice a turn.
   Rejected.
 - **Book when the planner says so.** A booking cannot be undone. SGD's own system asks
@@ -90,4 +99,8 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
 - The intent comes from English words chosen for SGD's three services; it is wrong after
   5.8% of SGD turns. The planner's 98.5% uses SGD's intent, so with the rule's intent the
   agent's real step accuracy is lower. That is not measured.
+- A typed booking such as "Buy the Delta Airlines flight" used to ask again for values the
+  shown option already had. It now takes them, if the message names the option's full name as
+  whole words. A plain substring match is wrong on SGD: the restaurant "B" is inside "book",
+  and "Toro" is inside "Toronto".
 - Sessions lock in one process (`agent/api.py`, `shortcut:` comment). Run one agent process.

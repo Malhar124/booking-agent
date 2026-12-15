@@ -11,16 +11,16 @@
       "turn_exact": 0.5083
     },
     "grounded": {
-      "precision": 0.7424,
-      "recall": 0.2083,
-      "f1": 0.3254,
+      "precision": 0.7313,
+      "recall": 0.2222,
+      "f1": 0.3409,
       "turn_exact": 0.6
     },
     "span_check_dropped": {
       "right": 1,
-      "wrong": 32
+      "wrong": 31
     },
-    "seconds_mean": 4.95
+    "seconds_mean": 4.58
   },
   "ours": {
     "turns": 120,
@@ -32,15 +32,15 @@
       "turn_exact": 0.3083
     },
     "grounded": {
-      "precision": 0.6944,
-      "recall": 0.7639,
-      "f1": 0.7275,
+      "precision": 0.6881,
+      "recall": 0.7917,
+      "f1": 0.7362,
       "turn_exact": 0.5333
     },
     "span_check_dropped": {
       "right": 3,
-      "wrong": 135
+      "wrong": 133
     },
-    "seconds_mean": 4.75
+    "seconds_mean": 4.51
   }
 }
