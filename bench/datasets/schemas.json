@@ -1,64 +1,823 @@
 [
-  {
-    "name": "order",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "item": {"type": "string"},
-        "quantity": {"type": "integer"},
-        "size": {"enum": ["S", "M", "L", "XL"]},
-        "city": {"type": "string"}
-      },
-      "required": ["item", "quantity", "size", "city"]
+ {
+  "name": "order",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "item": {
+     "type": "string"
     },
-    "prompts": [
-      "Extract the order details: 2 blue shirts, size M, deliver to Pune",
-      "I want one black hoodie in XL shipped to Mumbai."
-    ]
+    "quantity": {
+     "type": "integer"
+    },
+    "size": {
+     "enum": [
+      "S",
+      "M",
+      "L",
+      "XL"
+     ]
+    },
+    "city": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item",
+    "quantity",
+    "size",
+    "city"
+   ]
   },
-  {
-    "name": "sentiment",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "label": {"enum": ["positive", "negative", "neutral"]},
-        "confidence": {"type": "number"},
-        "sarcastic": {"type": "boolean"}
-      },
-      "required": ["label", "confidence", "sarcastic"]
+  "prompts": [
+   "Extract the order details: 2 blue shirts, size M, deliver to Pune",
+   "I want one black hoodie in XL shipped to Mumbai.",
+   "Please send 3 red caps, size L, to Kochi."
+  ]
+ },
+ {
+  "name": "sentiment",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "enum": [
+      "positive",
+      "negative",
+      "neutral"
+     ]
     },
-    "prompts": [
-      "Classify: 'Great, my flight is delayed again. Just what I needed.'",
-      "Classify: 'The new update fixed every bug I reported.'"
-    ]
+    "confidence": {
+     "type": "number"
+    },
+    "sarcastic": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "label",
+    "confidence",
+    "sarcastic"
+   ]
   },
-  {
-    "name": "invoice",
-    "schema": {
+  "prompts": [
+   "Classify: 'Great, my flight is delayed again. Just what I needed.'",
+   "Classify: 'The new update fixed every bug I reported.'",
+   "Classify: 'The package arrived on Tuesday.'"
+  ]
+ },
+ {
+  "name": "invoice",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "vendor": {
+     "type": "string"
+    },
+    "lines": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 5,
+     "items": {
       "type": "object",
       "properties": {
-        "vendor": {"type": "string"},
-        "lines": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 5,
-          "items": {
-            "type": "object",
-            "properties": {
-              "description": {"type": "string"},
-              "amount": {"type": "number"}
-            },
-            "required": ["description", "amount"]
-          }
-        },
-        "paid": {"type": "boolean"},
-        "notes": {"type": "string"}
+       "description": {
+        "type": "string"
+       },
+       "amount": {
+        "type": "number"
+       }
       },
-      "required": ["vendor", "lines", "paid"]
+      "required": [
+       "description",
+       "amount"
+      ]
+     }
     },
-    "prompts": [
-      "Acme Corp billed us 120.50 for paper and 45 for toner. Not paid yet.",
-      "Invoice from Delta Foods: rice 300, oil 150.75, sugar 90. Paid in cash."
-    ]
-  }
+    "paid": {
+     "type": "boolean"
+    },
+    "notes": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor",
+    "lines",
+    "paid"
+   ]
+  },
+  "prompts": [
+   "Acme Corp billed us 120.50 for paper and 45 for toner. Not paid yet.",
+   "Invoice from Delta Foods: rice 300, oil 150.75, sugar 90. Paid in cash.",
+   "Bill from Nova Print: 40 posters at 2.5 each, banner 75. Paid by card, rush job."
+  ]
+ },
+ {
+  "name": "contact",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "email": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "company": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "email"
+   ]
+  },
+  "prompts": [
+   "Reach Priya Nair at priya@lumen.io or +91 98200 11122, she works at Lumen Labs.",
+   "Contact: Tom Weber, tom.weber@gmx.de.",
+   "Save this: Ana Lima from Orbit Foods, ana@orbitfoods.br, phone 55 11 4002 8922."
+  ]
+ },
+ {
+  "name": "event",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "date": {
+     "type": "string"
+    },
+    "start_hour": {
+     "type": "integer"
+    },
+    "online": {
+     "type": "boolean"
+    },
+    "attendees": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 6
+    }
+   },
+   "required": [
+    "title",
+    "date",
+    "online"
+   ]
+  },
+  "prompts": [
+   "Team retro on 12 March at 15:00 on Zoom with Ravi, Mei and Jo.",
+   "Book the hall for the annual dinner, 20 December, 7 pm, in person.",
+   "Quick sync tomorrow (2025-06-03) at 9, online, just me and Sam."
+  ]
+ },
+ {
+  "name": "flight",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    },
+    "passengers": {
+     "type": "integer"
+    },
+    "cabin": {
+     "enum": [
+      "economy",
+      "premium",
+      "business",
+      "first"
+     ]
+    },
+    "return_trip": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "passengers",
+    "cabin",
+    "return_trip"
+   ]
+  },
+  "prompts": [
+   "Two business seats from Delhi to Singapore, one way.",
+   "Return flight Paris to Lisbon for a family of four, economy.",
+   "I need a first class ticket from Dubai to London and back."
+  ]
+ },
+ {
+  "name": "ticket",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "category": {
+     "enum": [
+      "billing",
+      "bug",
+      "account",
+      "other"
+     ]
+    },
+    "priority": {
+     "enum": [
+      "low",
+      "medium",
+      "high"
+     ]
+    },
+    "summary": {
+     "type": "string"
+    },
+    "customer_id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "category",
+    "priority",
+    "summary"
+   ]
+  },
+  "prompts": [
+   "Customer 48213 was charged twice this month and is angry.",
+   "The export button crashes the app on Android. Not urgent.",
+   "Someone asks how to change their username, no account number given."
+  ]
+ },
+ {
+  "name": "review",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "product": {
+     "type": "string"
+    },
+    "stars": {
+     "enum": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    "pros": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 3
+    },
+    "cons": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 3
+    },
+    "would_buy_again": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "product",
+    "stars",
+    "pros",
+    "cons",
+    "would_buy_again"
+   ]
+  },
+  "prompts": [
+   "The Zen kettle boils fast and looks great, but the lid is flimsy. 4 stars, I'd buy it again.",
+   "Avoid the K2 earbuds. Battery dies in an hour and the case cracked. One star.",
+   "Solid office chair, comfortable, good price. Assembly took ages. 3/5."
+  ]
+ },
+ {
+  "name": "job",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "remote": {
+     "type": "boolean"
+    },
+    "salary_min": {
+     "type": "number"
+    },
+    "salary_max": {
+     "type": "number"
+    },
+    "skills": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "maxItems": 5
+    }
+   },
+   "required": [
+    "title",
+    "remote",
+    "skills"
+   ]
+  },
+  "prompts": [
+   "Hiring a remote backend engineer, Go and Postgres, 90k to 120k.",
+   "Data analyst in our Berlin office. SQL, Excel and Tableau. Pay 55,000-65,000 EUR.",
+   "Looking for a part-time designer who knows Figma. Fully remote."
+  ]
+ },
+ {
+  "name": "recipe",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "dish": {
+     "type": "string"
+    },
+    "servings": {
+     "type": "integer"
+    },
+    "vegetarian": {
+     "type": "boolean"
+    },
+    "ingredients": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 6,
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "grams": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "name",
+       "grams"
+      ]
+     }
+    }
+   },
+   "required": [
+    "dish",
+    "servings",
+    "vegetarian",
+    "ingredients"
+   ]
+  },
+  "prompts": [
+   "Dal for 4: 200 g red lentils, 50 g onion, 10 g ginger.",
+   "Pancakes for two need 120 g flour, 200 g milk and 50 g egg.",
+   "Chicken stir fry, serves 3: 400 g chicken, 150 g peppers, 30 g soy sauce."
+  ]
+ },
+ {
+  "name": "appointment",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "patient": {
+     "type": "string"
+    },
+    "doctor": {
+     "type": "string"
+    },
+    "day": {
+     "enum": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat"
+     ]
+    },
+    "hour": {
+     "type": "integer"
+    },
+    "first_visit": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "patient",
+    "day",
+    "hour",
+    "first_visit"
+   ]
+  },
+  "prompts": [
+   "Book Arjun Rao with Dr. Shah on Thursday at 10, it is his first visit.",
+   "Move Lena's follow-up to Monday 4 pm.",
+   "New patient Omar Haddad wants Saturday morning, 9 o'clock, any doctor."
+  ]
+ },
+ {
+  "name": "transaction",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "amount": {
+     "type": "number"
+    },
+    "currency": {
+     "enum": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+     ]
+    },
+    "direction": {
+     "enum": [
+      "debit",
+      "credit"
+     ]
+    },
+    "merchant": {
+     "type": "string"
+    },
+    "recurring": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "amount",
+    "currency",
+    "direction",
+    "merchant",
+    "recurring"
+   ]
+  },
+  "prompts": [
+   "Rs 649 debited for Netflix monthly plan.",
+   "You received USD 1,200.00 from Upwork Escrow.",
+   "Card payment of 18.40 EUR at Lidl Munich."
+  ]
+ },
+ {
+  "name": "shipment",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "tracking": {
+     "type": "string"
+    },
+    "carrier": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "created",
+      "in_transit",
+      "out_for_delivery",
+      "delivered",
+      "lost"
+     ]
+    },
+    "events": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "properties": {
+       "place": {
+        "type": "string"
+       },
+       "day": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "place",
+       "day"
+      ]
+     }
+    }
+   },
+   "required": [
+    "tracking",
+    "status",
+    "events"
+   ]
+  },
+  "prompts": [
+   "Parcel BD4412 with BlueDart left Mumbai hub on 2 May, reached Pune on 3 May, out for delivery now.",
+   "DHL 77812990 was delivered on Friday in Leeds.",
+   "Order ZX-1 label created yesterday, no scans yet."
+  ]
+ },
+ {
+  "name": "weather",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "city": {
+     "type": "string"
+    },
+    "temp_c": {
+     "type": "number"
+    },
+    "condition": {
+     "enum": [
+      "sunny",
+      "cloudy",
+      "rain",
+      "snow",
+      "storm"
+     ]
+    },
+    "alert": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "city",
+    "temp_c",
+    "condition"
+   ]
+  },
+  "prompts": [
+   "Mumbai today: 31 degrees, heavy rain, flood warning in low areas.",
+   "Oslo is at -4 C with light snow.",
+   "Clear skies in Jaipur, 38 C, heat advisory until evening."
+  ]
+ },
+ {
+  "name": "movie",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "year": {
+     "type": "integer"
+    },
+    "genres": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "action",
+       "comedy",
+       "drama",
+       "horror",
+       "sci-fi",
+       "animation"
+      ]
+     },
+     "minItems": 1,
+     "maxItems": 3
+    },
+    "rating": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "title",
+    "year",
+    "genres"
+   ]
+  },
+  "prompts": [
+   "Inception (2010) is a sci-fi action film, rated 8.8.",
+   "Spirited Away, a 2001 animated drama.",
+   "Get Out came out in 2017; horror with a bit of comedy, 7.7 on IMDb."
+  ]
+ },
+ {
+  "name": "meeting",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "topic": {
+     "type": "string"
+    },
+    "decisions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 3
+    },
+    "actions": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "properties": {
+       "owner": {
+        "type": "string"
+       },
+       "task": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "owner",
+       "task"
+      ]
+     }
+    }
+   },
+   "required": [
+    "topic",
+    "decisions",
+    "actions"
+   ]
+  },
+  "prompts": [
+   "Budget review: we agreed to cut travel by 20%. Asha will update the sheet, Ben emails finance.",
+   "Launch planning. Decided on 1 July. Kim books the venue.",
+   "Hiring sync, no decisions. Raj schedules two interviews and Sue writes the job post."
+  ]
+ },
+ {
+  "name": "address",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "line1": {
+     "type": "string"
+    },
+    "city": {
+     "type": "string"
+    },
+    "postcode": {
+     "type": "string"
+    },
+    "country": {
+     "enum": [
+      "IN",
+      "US",
+      "GB",
+      "DE",
+      "FR",
+      "BR"
+     ]
+    }
+   },
+   "required": [
+    "line1",
+    "city",
+    "postcode",
+    "country"
+   ]
+  },
+  "prompts": [
+   "Ship to 221B Baker Street, London NW1 6XE, UK.",
+   "Flat 4, 12 MG Road, Bengaluru 560001, India.",
+   "Rua Augusta 1500, Sao Paulo, CEP 01304-001, Brazil."
+  ]
+ },
+ {
+  "name": "profile",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "age": {
+     "type": "integer"
+    },
+    "languages": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 4
+    },
+    "home": {
+     "type": "object",
+     "properties": {
+      "city": {
+       "type": "string"
+      },
+      "country": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "city",
+      "country"
+     ]
+    },
+    "student": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "age",
+    "home",
+    "student"
+   ]
+  },
+  "prompts": [
+   "I'm Kenji, 24, a grad student in Osaka, Japan. I speak Japanese and English.",
+   "Maria Garcia, 41, lives in Valencia, Spain; speaks Spanish, Catalan and French.",
+   "Sam is 17 and still at school in Austin, Texas, USA."
+  ]
+ },
+ {
+  "name": "survey",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "version": {
+     "const": "v2"
+    },
+    "nps": {
+     "type": "integer"
+    },
+    "channel": {
+     "enum": [
+      "web",
+      "app",
+      "phone",
+      "store"
+     ]
+    },
+    "comment": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "version",
+    "nps",
+    "channel"
+   ]
+  },
+  "prompts": [
+   "Rated us 9 out of 10 in the app, said checkout was smooth.",
+   "Phone survey: score 3, hold times too long.",
+   "Store visitor gave 7, no comment."
+  ]
+ },
+ {
+  "name": "lab",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "test": {
+     "type": "string"
+    },
+    "value": {
+     "type": "number"
+    },
+    "unit": {
+     "type": "string"
+    },
+    "flag": {
+     "enum": [
+      "low",
+      "normal",
+      "high"
+     ]
+    },
+    "retest": {
+     "type": "boolean"
+    },
+    "notes": {
+     "type": "null"
+    }
+   },
+   "required": [
+    "test",
+    "value",
+    "unit",
+    "flag",
+    "retest",
+    "notes"
+   ]
+  },
+  "prompts": [
+   "Hemoglobin 10.2 g/dL, below range, repeat in two weeks.",
+   "Fasting glucose 92 mg/dL, normal.",
+   "TSH 6.8 mIU/L, high. Retest after 6 weeks."
+  ]
+ }
 ]
