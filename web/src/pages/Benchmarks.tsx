@@ -59,7 +59,7 @@ function Grammar({ rows }: { rows: BenchSummary["grammar"] }) {
                 <TableCell>{r.condition}</TableCell>
                 <TableCell className="text-right">{r.runs}</TableCell>
                 <TableCell className="text-right">{pct(r.valid_rate)}</TableCell>
-                <TableCell className="text-right">{r.tok_s ?? "n/a"}</TableCell>
+                <TableCell className="text-right">{r.tok_s == null ? "n/a" : r.tok_s.toFixed(1)}</TableCell>
                 <TableCell className="text-right">{msText(r.mask_ms_p50)}</TableCell>
                 <TableCell className="text-right">{msText(r.mask_ms_p99)}</TableCell>
               </TableRow>
@@ -140,6 +140,10 @@ function Failover({ rows }: { rows: BenchSummary["failover"] }) {
       <h2 id="failover-heading" className="text-lg font-bold">
         Failover (H4)
       </h2>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        Measured with the fake worker, so failover is the time the gateway needs to switch to the local path. With the
+        real model, the first local token also waits for the model, about 0.6 to 0.9 seconds on this Mac.
+      </p>
       <div className="rounded-md border bg-card">
         <Table>
           <TableHeader>
