@@ -263,3 +263,11 @@ def test_a_named_option_must_be_a_whole_word_in_the_message():
     find = "FindRestaurants"
     assert named_option(shown, find, "book a table in toronto") is None  # not "b", not "toro"
     assert named_option(shown, find, "Book B for two") == shown[0]
+
+
+async def test_a_value_the_user_gives_wins_over_the_named_option():
+    gate = FakeGate({"Italian in San Jose": FIND, "book Il Forno, cheap": {"price_range": "cheap"}})
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Italian in San Jose")
+    await say(agent, state, "book Il Forno, cheap")  # the option says "moderate"
+    assert state.slots[state.domain]["price_range"] == "cheap"
