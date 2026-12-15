@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { msText } from "@/lib/format";
 
 const SchemaEditor = lazy(() => import("@/components/SchemaEditor"));
 
@@ -70,8 +71,6 @@ function parseSchema(text: string): { schema: Record<string, unknown> } | { erro
     return { error: `The schema is not valid JSON: ${(e as Error).message}` };
   }
 }
-
-const ms = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`;
 
 export function Playground() {
   const [prompt, setPrompt] = useState(EXAMPLE_PROMPT);
@@ -227,10 +226,10 @@ export function Playground() {
                 <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
                   {(
                     [
-                      ["Latency", ms(result.latency_ms)],
-                      ["First token", result.ttft_ms != null ? ms(result.ttft_ms) : null],
+                      ["Latency", msText(result.latency_ms)],
+                      ["First token", result.ttft_ms != null ? msText(result.ttft_ms) : null],
                       ["Tokens", result.tokens],
-                      ["Failover", result.failover_ms != null ? ms(result.failover_ms) : null],
+                      ["Failover", result.failover_ms != null ? msText(result.failover_ms) : null],
                       ["Similarity", result.similarity],
                     ] as const
                   ).map(([k, v]) =>
