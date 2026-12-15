@@ -1,0 +1,6 @@
+openapi.json
+pnpm-lock.yaml
+src/api/schema.ts
+dist/
+test-results/
+playwright-report/

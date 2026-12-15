@@ -1,0 +1,26 @@
+# Local hooks run the same tools as make lint, at the versions in uv.lock and pnpm-lock.yaml.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run mypy gateway/grammar gateway/core
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: prettier
+        name: prettier
+        entry: web/node_modules/.bin/prettier --write --ignore-unknown
+        language: system
+        files: ^web/
+        exclude: ^web/(openapi\.json|pnpm-lock\.yaml|src/api/schema\.ts)$
