@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     embed_device: str = "cpu"  # CPU leaves unified memory to the LLM on 8 GB Macs
     inference_backend: Literal["mlx", "fake"] = "mlx"
 
-    cloud_mode: Literal["canned", "real"] = "canned"
+    cloud_mode: Literal["canned", "real", "off"] = "canned"  # off: cache, then local only
     cloud_api_base: str = ""  # OpenAI-compatible base URL, e.g. https://api.groq.com/openai/v1
     cloud_api_key: SecretStr = SecretStr("")
     cloud_model: str = ""

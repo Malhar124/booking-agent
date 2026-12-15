@@ -115,7 +115,11 @@ class Router:
 
         reason, failed_at = "forced_local", None
         if opts.force_path != "local":
-            if opts.force_path == "cloud" or self.breaker.allow():
+            if self.settings.cloud_mode == "off":
+                if opts.force_path == "cloud":
+                    raise RouteError(400, "cloud_off", "the cloud path is turned off")
+                reason = "cloud_off"
+            elif opts.force_path == "cloud" or self.breaker.allow():
                 try:
                     output, tokens = await self.cloud.generate(
                         req.prompt, req.schema_, opts.max_tokens, opts.temperature
