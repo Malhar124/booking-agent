@@ -49,7 +49,8 @@ shows every step in a "Last turn" panel:
    and a list of `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value
    only if SGD lists it.
 3. **Span check.** A free-text value stays only if it appears in the user's message or the
-   agent's last message.
+   agent's last message. An enum value needs a sign there: its digit or number word, its name,
+   or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any".
 4. **Plan.** Gemma 4 31B (Gemini API) picks a tool by name or answers in text. With no
    `GEMINI_API_KEY`, or when Gemma fails, rules from the SGD schema decide.
 5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema. A
@@ -157,7 +158,7 @@ services (train split).
 | Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
 | Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
-| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Current schema (slot/value pairs over the slots an intent takes): field F1 after the span check 0.71 with the grammar (precision 0.59, recall 0.90). Without the grammar only 14% of outputs are valid and F1 is 0.18. The span check dropped 106 values, 104 of them wrong. 87 of the 122 wrong values left are enum values the user never said, such as `passengers: 1`. Earlier schemas: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
+| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.72 with the grammar (precision 0.70, recall 0.75); 57% of turns exactly right. The earlier check, which tested free text only, gives 0.64 and 38% on the same answers. Without the grammar only 19% of outputs are valid and F1 is 0.19. The span check dropped 170 values, 164 of them wrong. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
 
 ### Plots
 
@@ -263,10 +264,12 @@ ends with valid output.
   field F1 from 0.62 to 0.56 (ADR-003). Use a list of pairs, as BookingDesk does.
 - **Mask outliers:** the first mask in a new string state walks the whole trie. Later steps
   in that state are cache hits.
-- **BookingDesk enum values:** the span check cannot catch an invented enum value, because
-  every listed value passes the enum check. On 120 SGD turns, 87 of the 122 wrong values the
-  agent keeps are enum values the user never said, such as `passengers: 1` or
-  `has_wifi: False`. Only 12 enum values were new and right.
+- **BookingDesk enum values:** an enum value needs a sign in the text. Yes/no and price slots
+  use a short topic-word list (`TOPIC` in `agent/core.py`) for the three SGD services only; a
+  yes/no slot of a new service never passes until it has an entry. Over all 12,485 SGD turns
+  the check drops 56 of 7,894 correct values (0.7%), for example "Delta" for Delta Airlines.
+- **BookingDesk intent:** the local model names the right intent (search or book) in only
+  25% to 35% of the turns where SGD states one (`intent_accuracy_when_stated`).
 - **BookingDesk search dates:** the mock search does not filter on date, time or party size.
   It returns SGD's recorded options with the user's values filled in.
 - **One agent process:** session locks live in memory (`agent/api.py`).

@@ -25,7 +25,9 @@ Each user message runs one turn (`agent/core.py`):
    optional `intent` enum and a list of `{slot, value}` pairs, so the model can name the slots
    in any order. Code keeps an enum slot's value only if SGD lists it. 160 tokens.
 3. **Span check.** A free-text value stays only if it appears in the user's message or the
-   agent's last message (SGD's own rule for non-categorical slots).
+   agent's last message (SGD's own rule for non-categorical slots). An enum value needs a sign
+   there: its digit or number word, its name, or a topic word. `dontcare` needs a phrase such
+   as "any" or "doesn't matter".
 4. **Plan.** Gemma picks one tool name, or answers in text. The tools have no parameters.
    If Gemma fails (no key, 429, 5xx, a tool it was not offered), rules from the SGD schema
    pick the step.
@@ -52,10 +54,12 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   intent takes; no user value in SGD's train split falls outside them. The intent field also
   carries SGD's intent descriptions, because booking requests were read as searches.
   Measured on the same 120 turns, neither change moved the result: F1 0.712 against 0.714,
-  intent accuracy 0.35 both times (`bench/results/sgd_extract_summary.json`). The wrong
-  values moved from result slots to enum slots, which the span check does not test: 87 of
-  the 122 wrong values left are enum values such as `passengers: 1`. Both changes stay,
-  because they cost nothing and remove slots the user never fills.
+  intent accuracy 0.35 both times (`pairs_intent_slots` in
+  `bench/results/sgd_extract_superseded.json`). The wrong values moved from result slots to
+  enum slots, which the span check did not test then: 87 of the 122 wrong values left were
+  enum values such as `passengers: 1`. Both changes stay,
+  because they cost nothing and remove slots the user never fills. The span check now tests
+  enum values too (see Consequences).
 - **The local model also plans.** It is slower and weaker, and it already runs twice a turn.
   Rejected.
 - **Book when the planner says so.** A booking cannot be undone. SGD's own system asks
@@ -68,6 +72,9 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   11,125 turns (`bench/results/sgd_planner_rules.json`).
 - Gemma sees the last six messages and a state summary. The free tier lets Google use the
   data to improve its products, so send it only SGD-like test conversations.
-- The span check drops invented free text. An enum value can still be invented, because
-  every listed value passes the check.
+- The span check drops invented free text and enum values with no sign in the text. On 120
+  SGD turns not used to design it (seed 8), it raised field F1 from 0.64 to 0.72 and exactly
+  right turns from 38% to 57%, against the free-text-only check on the same answers. Over all
+  12,485 SGD turns it drops 56 of 7,894 correct values (0.7%). Its topic words cover only the
+  three SGD services.
 - Sessions lock in one process (`agent/api.py`, `shortcut:` comment). Run one agent process.
