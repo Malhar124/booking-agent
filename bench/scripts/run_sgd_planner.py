@@ -64,6 +64,8 @@ async def main() -> None:
     llm = None
     if args.planner == "gemma":
         cfg = AgentSettings()
+        if not cfg.gemini_api_key.get_secret_value():
+            ap.error("--planner gemma needs GEMINI_API_KEY in .env")
         llm = Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model, max_wait_s=90)
         cases = random.Random(7).sample(cases, args.sample)
     agent = Agent(ds, NoGate(), llm)
