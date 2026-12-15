@@ -63,7 +63,7 @@ describe("App", () => {
         ["step", { type: "step", step: "extract", values: { city: "San Jose" }, dropped: { date: "today" } }],
         ["step", { type: "step", step: "plan", by: "rules", error: "no_key", tool: "FindRestaurants" }],
         ["step", { type: "step", step: "tool", intent: "FindRestaurants", args: {}, found: 1 }],
-        ["reply", reply("I found these options.", SEARCHED)],
+        ["reply", reply("I found these options:\n1. Il Forno: cuisine Italian\nChoose one to book it.", SEARCHED)],
       ]),
       json([reply("Please confirm.", { results: [OPTION], pending: PENDING })]),
       json([
@@ -75,8 +75,8 @@ describe("App", () => {
     render(<App />);
 
     await say("Italian in San Jose");
-    expect(await screen.findByText("I found these options.")).toBeInTheDocument();
-    const trace = screen.getByRole("region", { name: "How this answer was made" });
+    expect(await screen.findByText("I found 1 restaurant. Choose one to book it.")).toBeInTheDocument();
+    const trace = screen.getByText("How this answer was made").closest("details")!;
     expect(within(trace).getByText("by the local model")).toBeInTheDocument();
     expect(within(trace).getByText(/Dropped, not in the message: date: today/)).toBeInTheDocument();
     expect(within(trace).getByText(/Rules \(Gemma: no_key\)/)).toBeInTheDocument();
@@ -98,7 +98,12 @@ describe("App", () => {
   it("opens a flight on the site that sells it, in a new tab, with no in-app booking", async () => {
     const flights = { results: [FLIGHT], searched: "SearchOnewayFlight", intents: { flight: "SearchOnewayFlight" } };
     const search = { site: "Aviasales", url: "https://www.aviasales.com/search/NYC0503CHI1" };
-    stubFetch(sse([["reply", reply("I found these options.", { ...flights, domain: "flight" }, { link: search })]]));
+    stubFetch(
+      sse([
+        ["step", { type: "step", step: "tool", intent: "SearchOnewayFlight", args: {}, found: 1 }],
+        ["reply", reply("I found these options:", { ...flights, domain: "flight" }, { link: search })],
+      ]),
+    );
     render(<App />);
     await say("Flights from New York to Chicago on March 5th");
 
@@ -110,7 +115,10 @@ describe("App", () => {
     expect(open).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.queryByRole("button", { name: /Choose/ })).not.toBeInTheDocument();
     const conversation = screen.getByRole("list", { name: "Conversation" });
-    expect(within(conversation).getByRole("link", { name: /^Open on Aviasales/ })).toHaveAttribute("href", search.url);
+    expect(within(conversation).getByRole("link", { name: /^See more on Aviasales/ })).toHaveAttribute(
+      "href",
+      search.url,
+    );
     expect(screen.getByText(/found in the last 48 hours/)).toBeInTheDocument();
   });
 
@@ -128,7 +136,7 @@ describe("App", () => {
     render(<App />);
     await say("hi");
     expect(await screen.findByRole("alert")).toHaveTextContent("The agent failed on this message.");
-    await userEvent.type(screen.getByLabelText("Message"), "again");
+    expect(screen.getByLabelText("Message")).toHaveValue("hi"); // ready to send again
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(); // not stuck in a busy state
   });
 
@@ -136,7 +144,54 @@ describe("App", () => {
     stubFetch();
     render(<App />);
     const status = await screen.findByRole("region", { name: "Live prices" });
-    expect(await within(status).findByText("Off: you get a search on Aviasales")).toBeInTheDocument();
-    expect(within(status).getByText("Off: you get a search on Booking.com")).toBeInTheDocument();
+    expect(within(status).getByText("a search on Aviasales")).toBeInTheDocument();
+    expect(within(status).getByText("a search on Booking.com")).toBeInTheDocument();
+  });
+
+  it("asks for a missing detail in plain words and takes a pressed answer", async () => {
+    const missing = { type: "step", step: "tool", intent: "ReserveRestaurant", missing: ["time"] };
+    const slots = { restaurant: { restaurant_name: "Il Forno", city: "San Jose" } };
+    const asking = { slots, intents: { restaurant: "ReserveRestaurant" } };
+    const calls = stubFetch(
+      sse([
+        ["step", missing],
+        ["reply", reply("Please tell me the time for the reservation or to find availability.", asking)],
+      ]),
+      sse([["reply", reply("Please confirm.", { pending: PENDING })]]),
+    );
+    render(<App />);
+    await say("book Il Forno in San Jose");
+    expect(await screen.findByText("What time should the table be for?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "7 pm" }));
+    expect(await screen.findByRole("region", { name: "Confirm this booking" })).toBeInTheDocument();
+    expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ message: "7 pm", session_id: SID });
+  });
+
+  it("starts a new session on a new request", async () => {
+    const calls = stubFetch(sse([["reply", reply("Hello.", {})]]), sse([["reply", reply("Hello.", {})]]));
+    render(<App />);
+    await say("hi");
+    await userEvent.click(await screen.findByRole("button", { name: "New request" }));
+    expect(screen.getByRole("list", { name: "Examples" })).toBeInTheDocument();
+    await say("hi");
+    await screen.findByText("Hello.");
+    expect(JSON.parse(String(calls()[1]![1].body)).session_id).toBeNull();
+  });
+
+  it("shows an error that arrives while the opening transition still waits", async () => {
+    stubFetch(new Response("{}", { status: 502, statusText: "Bad Gateway" }));
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const later = (update: () => void) => ({
+      updateCallbackDone: new Promise((r) => setTimeout(r, 50)).then(update), // the browser calls it on a later frame
+    });
+    Object.assign(document, { startViewTransition: later });
+    try {
+      render(<App />);
+      await say("hi");
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(screen.queryByText("Reading your message")).not.toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(document, "startViewTransition");
+    }
   });
 });

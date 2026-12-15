@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Trace } from "./Trace";
+import { Trace, doing } from "./Trace";
 
 describe("Trace", () => {
   it("names the shown option that a typed booking took its values from", () => {
@@ -11,7 +11,7 @@ describe("Trace", () => {
       dropped: {},
       option: "Il Forno",
     } as const;
-    render(<Trace steps={[extract]} busy={false} />);
+    render(<Trace steps={[extract]} />);
     expect(screen.getByText("time: 7 pm. Other values from the shown option: Il Forno")).toBeInTheDocument();
   });
 
@@ -21,19 +21,20 @@ describe("Trace", () => {
       { type: "step", step: "tool", intent: "ReserveHotel", handoff: null },
       { type: "step", step: "tool", intent: "SearchHotel", found: 0, note: "Live hotel prices are off." },
     ] as const;
-    render(<Trace steps={[...steps]} busy={false} />);
+    render(<Trace steps={[...steps]} />);
     expect(screen.getByText("gives the link to Bahia Resort Hotel")).toBeInTheDocument();
     expect(screen.getByText("no one shown option")).toBeInTheDocument();
     expect(screen.getByText("0 found. Live hotel prices are off.")).toBeInTheDocument();
   });
 
   it("names the missing slots in words", () => {
-    render(
-      <Trace
-        steps={[{ type: "step", step: "tool", intent: "SearchHotel", missing: ["check_in_date"] }]}
-        busy={false}
-      />,
-    );
+    render(<Trace steps={[{ type: "step", step: "tool", intent: "SearchHotel", missing: ["check_in_date"] }]} />);
     expect(screen.getByText("asks for check in date")).toBeInTheDocument();
+  });
+
+  it("says what the agent does now from the last finished step", () => {
+    expect(doing([])).toBe("Reading your message");
+    expect(doing([{ type: "step", step: "plan", tool: "SearchHotel" }])).toBe("Searching");
+    expect(doing([{ type: "step", step: "plan", tool: null }])).toBe("Writing the answer");
   });
 });

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Details, OpenLink } from "./Ticket";
+import { Details, OpenLink, cheapest } from "./Ticket";
 
 describe("OpenLink", () => {
   it("shows no link that is not https", () => {
@@ -20,5 +20,13 @@ describe("Details", () => {
     expect(screen.getByText("Serves alcohol").nextSibling).toHaveTextContent("Yes");
     expect(screen.getByText("Has live music").nextSibling).toHaveTextContent("No");
     expect(screen.getByText("Stops").nextSibling).toHaveTextContent("Nonstop");
+  });
+});
+
+describe("cheapest", () => {
+  it("marks the one lowest price, and nothing on a tie or a single price", () => {
+    expect(cheapest([{ price: "1,120 USD" }, { price: "96 USD" }, {}])).toBe(1);
+    expect(cheapest([{ price_per_night: "$90" }, { price_per_night: "$90" }])).toBe(-1);
+    expect(cheapest([{ price: "96 USD" }, {}])).toBe(-1);
   });
 });

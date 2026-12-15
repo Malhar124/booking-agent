@@ -1,6 +1,6 @@
 import type { Fields, StepEvent } from "./api";
 
-export const fields = (f: Fields) =>
+const fields = (f: Fields) =>
   Object.entries(f)
     .map(([k, v]) => `${k.replaceAll("_", " ")}: ${v}`)
     .join(", ");
@@ -36,36 +36,44 @@ function describe(s: StepEvent): [string, string] {
   }
 }
 
-/** The steps of the last turn: which model read what, who planned, what ran. */
-export function Trace({ steps, busy }: { steps: StepEvent[]; busy: boolean }) {
+const took = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+/** The steps of one turn, closed until asked for: which model read what, who planned, what ran. */
+export function Trace({ steps }: { steps: StepEvent[] }) {
+  if (steps.length === 0) return null;
   return (
-    <section aria-labelledby="trace-heading" className="space-y-3">
-      <h2 id="trace-heading" className="text-lg font-extrabold">
+    <details className="group text-sm">
+      <summary className="inline-flex min-h-11 items-center text-muted underline decoration-rule decoration-2 underline-offset-4 hover:text-ink">
         How this answer was made
-      </h2>
-      {steps.length === 0 && !busy ? (
-        <p className="text-sm text-muted">Each step of your next message shows here.</p>
-      ) : (
-        <ol className="space-y-2 text-sm" aria-busy={busy}>
-          {steps.map((s, i) => {
-            const [label, detail] = describe(s);
-            const path = typeof s.path === "string" ? PATHS[s.path] : undefined;
-            return (
-              <li key={i} className="border-l-4 border-ink bg-ticket px-3 py-2">
-                <p className="flex flex-wrap gap-x-2">
-                  <span className="font-bold">{label}</span>
-                  {path && <span className="text-muted">by {path}</span>}
-                  {typeof s.latency_ms === "number" && (
-                    <span className="text-muted tabular-nums">in {Math.round(s.latency_ms)} ms</span>
-                  )}
-                </p>
-                <p className="mt-0.5 break-words text-muted">{detail}</p>
-              </li>
-            );
-          })}
-          {busy && <li className="px-3 py-2 text-muted">Working on the next step</li>}
-        </ol>
-      )}
-    </section>
+      </summary>
+      <ol className="mt-1 ml-1.5 border-l-2 border-rule">
+        {steps.map((s, i) => {
+          const [label, detail] = describe(s);
+          const path = typeof s.path === "string" ? PATHS[s.path] : undefined;
+          return (
+            <li
+              key={i}
+              className="relative pb-4 pl-5 before:absolute before:top-1 before:-left-[0.4375rem] before:size-3 before:rounded-full before:border-2 before:border-sky before:bg-ground last:pb-1"
+            >
+              <p className="flex flex-wrap gap-x-1.5">
+                <span className="font-semibold">{label}</span>
+                {path && <span className="text-muted">by {path}</span>}
+                {typeof s.latency_ms === "number" && <span className="text-muted">in {took(s.latency_ms)}</span>}
+              </p>
+              <p className="mt-0.5 break-words text-muted">{detail}</p>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
   );
+}
+
+/** What the agent does now, from the last step that finished. */
+export function doing(steps: StepEvent[]): string {
+  const last = steps.at(-1);
+  if (!last) return "Reading your message";
+  if (last.step === "route") return "Picking out the details";
+  if (last.step === "extract") return "Choosing what to do next";
+  return /^(Search|Find)/.test(String(last.tool)) ? "Searching" : "Writing the answer";
 }
