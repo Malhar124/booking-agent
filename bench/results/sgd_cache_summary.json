@@ -1,0 +1,35 @@
+{
+  "requests": 12485,
+  "exact_hit_rate": {
+    "topic_prompt": 0.0127,
+    "field_prompt": 0.0127,
+    "message_only_upper_bound": 0.1431
+  },
+  "semantic_field_prompt": {
+    "0.9": {
+      "hit_rate": 0.894,
+      "wrong_hit_share": 0.3756,
+      "wrong_answers_per_1000": 335.8
+    },
+    "0.95": {
+      "hit_rate": 0.4911,
+      "wrong_hit_share": 0.2544,
+      "wrong_answers_per_1000": 124.9
+    },
+    "0.97": {
+      "hit_rate": 0.2584,
+      "wrong_hit_share": 0.1203,
+      "wrong_answers_per_1000": 31.1
+    },
+    "0.98": {
+      "hit_rate": 0.1653,
+      "wrong_hit_share": 0.0557,
+      "wrong_answers_per_1000": 9.2
+    },
+    "0.99": {
+      "hit_rate": 0.0811,
+      "wrong_hit_share": 0.0198,
+      "wrong_answers_per_1000": 1.6
+    }
+  }
+}
