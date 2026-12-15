@@ -169,9 +169,13 @@ def next_intent(service: Json, current: str | None, context: str, message: str) 
     return find
 
 
+def _number_said(value: str, said: str) -> bool:
+    return re.search(rf"\b({value}|{NUMBERS[int(value)]})\b", said) is not None
+
+
 def _listed_value_said(slot: str, value: str, said: str) -> bool:
     if value.isdigit() and int(value) < len(NUMBERS):
-        return re.search(rf"\b({value}|{NUMBERS[int(value)]})\b", said) is not None
+        return _number_said(value, said)
     if value in ("True", "False") or slot in TOPIC:
         return slot in TOPIC and re.search(TOPIC[slot], said) is not None
     return value.lower() in said
@@ -180,9 +184,10 @@ def _listed_value_said(slot: str, value: str, said: str) -> bool:
 def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     """SGD's span rule, made stricter for listed values. Returns kept, dropped.
 
-    A free-text value must appear in what the user or the agent just said. A listed (enum) value
-    passes the grammar whatever was said, so it needs a sign: the value, its number word, or a
-    topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't matter".
+    A free-text value must appear in what the user or the agent just said; a number may appear
+    as its word ("two" for 2). A listed (enum) value passes the grammar whatever was said, so it
+    needs a sign: the value, its number word, or a topic word ("wifi" for has_wifi). "dontcare"
+    needs a phrase such as "any" or "doesn't matter".
     """
     listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
     said = said.lower()
@@ -196,7 +201,9 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
         elif k in listed:
             ok = _listed_value_said(k, v, said)
         else:
-            ok = v.strip().lower() in said
+            v = v.strip()
+            number = v.isdigit() and int(v) < len(NUMBERS) and _number_said(v, said)
+            ok = v.lower() in said or number
         (kept if ok else dropped)[k] = v
     return kept, dropped
 
