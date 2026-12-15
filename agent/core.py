@@ -91,11 +91,13 @@ class Gate:
         try:
             async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
                 r = await http.post(f"{self.base}/v1/generate", json=body)
-            data = r.json() if r.status_code == 200 else {}
+            data = r.json()
         except (httpx.TransportError, ValueError) as e:
             raise GateError(f"SchemaGate failed: {type(e).__name__}") from e
-        if not data.get("valid"):
-            raise GateError(f"SchemaGate answered {r.status_code} without a valid output")
+        if r.status_code != 200 or not isinstance(data, dict) or not data.get("valid"):
+            detail = data.get("detail") if isinstance(data, dict) else None
+            code = detail.get("code") if isinstance(detail, dict) else "invalid_output"
+            raise GateError(f"SchemaGate {r.status_code}: {code}")
         meta = {k: data.get(k) for k in ("path", "latency_ms", "fallback_reason")}
         return data["output"], meta
 
@@ -110,8 +112,23 @@ def route_prompt(current: str | None, context: str, message: str) -> str:
 def extract_prompt(context: str, message: str) -> str:
     return (
         f"Agent: {context or '(start)'}\nUser: {message}\n"
-        "Fill only the fields that the user states or accepts in this message."
+        "Fill only the fields that the user states or accepts in this message. "
+        "Copy each value exactly as written."
     )
+
+
+def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
+    """SGD's span rule: a free-text value must appear in what the user or the agent just said.
+
+    Enum fields are already safe (the grammar allows only listed values). Returns kept, dropped.
+    """
+    free = {s["name"] for s in service["slots"] if not s["is_categorical"]}
+    kept: Json = {}
+    dropped: Json = {}
+    for k, v in values.items():
+        bad = k in free and isinstance(v, str) and v.strip().lower() not in said.lower()
+        (dropped if bad else kept)[k] = v
+    return kept, dropped
 
 
 def search(pool: list[dict[str, str]], args: dict[str, str]) -> list[dict[str, str]]:
@@ -140,7 +157,7 @@ class Agent:
         before = state.model_dump(include={"domain", "intents", "slots"})
         try:
             out, meta = await self.gate.json(
-                route_prompt(state.domain, context, message), sgd.domain_schema(), 16
+                route_prompt(state.domain, context, message), sgd.domain_schema(), 32
             )
             if out["domain"] in self.services and out["domain"] != state.domain:
                 state.domain, state.results, state.searched = out["domain"], [], None
@@ -149,8 +166,15 @@ class Agent:
                 values, meta = await self.gate.json(
                     extract_prompt(context, message), self.schemas[state.domain], 160
                 )
-                self._merge(state, values)
-                yield {"type": "step", "step": "extract", "values": values, **meta}
+                kept, dropped = ground(self.services[state.domain], values, f"{context}\n{message}")
+                self._merge(state, kept)
+                yield {
+                    "type": "step",
+                    "step": "extract",
+                    "values": kept,
+                    "dropped": dropped,
+                    **meta,
+                }
         except GateError as e:
             yield {"type": "step", "step": "error", "error": str(e)}
             yield self._say(state, "I could not read that message. Please try again.")

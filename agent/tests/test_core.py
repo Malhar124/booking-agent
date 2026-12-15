@@ -121,6 +121,15 @@ async def test_gate_keeps_requests_off_the_cloud_and_rejects_invalid_answers():
         await gate.json("p", {"type": "object"}, 16)
 
 
+async def test_gate_errors_name_the_gateways_error_code():
+    detail = {"detail": {"code": "max_tokens_too_small", "message": "needs 18 tokens"}}
+    gate = Gate(
+        "http://gw", transport=httpx.MockTransport(lambda _: httpx.Response(400, json=detail))
+    )
+    with pytest.raises(GateError, match="400: max_tokens_too_small"):
+        await gate.json("p", {"type": "object"}, 16)
+
+
 async def test_a_tool_that_was_not_offered_falls_back_to_the_rules():
     agent = Agent(DATASET, FakeGate({}), FakeGemma(Reply("", "ReserveRestaurant", 1)))
     events = await say(agent, State(), "hello")  # no topic yet, so no tools were offered
@@ -129,3 +138,17 @@ async def test_a_tool_that_was_not_offered_falls_back_to_the_rules():
 
 def state_free(events):
     return events[-1]["state"]["pending"] is None and events[-1]["text"].startswith("I can book")
+
+
+async def test_a_free_text_value_must_appear_in_the_message_or_the_agents_last_message():
+    said = "book Il Forno at 7 pm"
+    invented = {"restaurant_name": "Il Forno", "time": "7 pm", "city": "not specified"}
+    agent, state = Agent(DATASET, FakeGate({said: invented}), None), State(domain="restaurant")
+    state.slots["restaurant"] = {"city": "San Jose"}
+    events = await say(agent, state, said)
+    assert steps(events, "extract")[0]["dropped"] == {"city": "not specified"}
+    assert state.slots["restaurant"] == {
+        "city": "San Jose",
+        "restaurant_name": "Il Forno",
+        "time": "7 pm",
+    }
