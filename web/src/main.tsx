@@ -11,6 +11,7 @@ const ChaosPage = lazy(() => import("@/pages/Chaos"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const CacheExplorer = lazy(() => import("@/pages/CacheExplorer"));
 const Benchmarks = lazy(() => import("@/pages/Benchmarks"));
+const Chat = lazy(() => import("@/pages/Chat"));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 
@@ -26,6 +27,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="dashboard" element={<Dashboard />} />
               <Route path="cache" element={<CacheExplorer />} />
               <Route path="benchmarks" element={<Benchmarks />} />
+              <Route path="agent" element={<Chat />} />
               <Route path="*" element={<p className="text-sm">No page here. Use the links above.</p>} />
             </Route>
           </Routes>

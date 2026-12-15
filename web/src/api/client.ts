@@ -32,7 +32,7 @@ export class ApiError extends Error {
   }
 }
 
-async function toApiError(r: Response): Promise<ApiError> {
+export async function toApiError(r: Response): Promise<ApiError> {
   const body: unknown = await r.json().catch(() => null);
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (Array.isArray(detail)) {
@@ -44,7 +44,7 @@ async function toApiError(r: Response): Promise<ApiError> {
   return new ApiError(r.status, d?.code ?? `http_${r.status}`, d?.message ?? r.statusText);
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { ...init, headers: { "Content-Type": "application/json" } });
   if (!r.ok) throw await toApiError(r);
   return (r.status === 204 ? undefined : await r.json()) as T;
