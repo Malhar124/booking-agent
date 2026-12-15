@@ -250,5 +250,9 @@ def test_a_named_option_is_the_one_with_the_longest_name_in_the_message():
 
 def test_a_free_text_number_may_be_said_as_a_word():
     days = {"slots": [slot("number_of_days")]}
-    assert ground(days, {"number_of_days": "2"}, "the room for two days")[0] == {"number_of_days": "2"}
-    assert ground(days, {"number_of_days": "3"}, "the room for two days")[1] == {"number_of_days": "3"}
+    assert ground(days, {"number_of_days": "2"}, "the room for two days")[0] == {
+        "number_of_days": "2"
+    }
+    assert ground(days, {"number_of_days": "3"}, "the room for two days")[1] == {
+        "number_of_days": "3"
+    }
