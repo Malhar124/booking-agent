@@ -47,7 +47,9 @@ async def step(agent: Agent, c: sgd.Case) -> tuple[str, str]:
     tool, _, trace = await agent._plan(state, changed=bool(c.slots or c.intent))
     if not tool:
         return "respond", trace["by"]
-    _, act = agent._act(state, tool)  # the agent's own step, so the bench cannot drift from it
+    _, act = await agent._act(
+        state, tool
+    )  # the agent's own step, so the bench cannot drift from it
     if "missing" in act or "error" in act:
         return "respond", trace["by"]
     return (f"confirm:{tool}" if state.pending else f"call:{tool}"), trace["by"]

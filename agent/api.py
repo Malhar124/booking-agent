@@ -24,8 +24,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
 from agent import sgd
-from agent.core import Agent, Event, Gate, JsonSource, Planner, State
+from agent.core import Agent, Event, Gate, JsonSource, Planner, Search, State
 from agent.llm import Gemma
+from agent.travel import Travel
 
 log = structlog.get_logger()
 SESSION_ID = r"^[0-9a-f]{32}$"
@@ -46,6 +47,8 @@ class AgentSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     gemini_api_key: SecretStr = SecretStr("")
+    travelpayouts_token: SecretStr = SecretStr("")  # empty: flights give an Aviasales link
+    hasdata_api_key: SecretStr = SecretStr("")  # empty: hotels give a Booking.com link
     gemma_model: str = "gemma-4-31b-it"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
@@ -83,6 +86,7 @@ def create_app(
     ds: sgd.Dataset | None = None,
     gate: JsonSource | None = None,
     llm: Planner | None = None,
+    travel: Search | None = None,
 ) -> FastAPI:
     cfg = settings or AgentSettings()
     # shortcut: in-process locks, one per session seen; fine for one process, else use the DB.
@@ -96,6 +100,10 @@ def create_app(
             ds or sgd.load(cfg.sgd_path),
             gate or Gate(cfg.gateway_url),
             llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
+            travel
+            or Travel(
+                cfg.travelpayouts_token.get_secret_value(), cfg.hasdata_api_key.get_secret_value()
+            ),
         )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(cfg.agent_db_path) as db:
@@ -169,7 +177,7 @@ def create_app(
         async with locks[sid]:
             state = await need(sid)
             try:
-                events: list[Event] = app.state.agent.select(state, req.index)
+                events: list[Event] = await app.state.agent.select(state, req.index)
             except IndexError:
                 raise _error(409, "no_such_option", "that option is not shown") from None
             await save(sid, state, "select", str(req.index), events)
@@ -188,6 +196,8 @@ def create_app(
         return {
             "status": "ok",
             "planner": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
+            "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else "link",
+            "hotels": "hasdata" if cfg.hasdata_api_key.get_secret_value() else "link",
         }
 
     return app

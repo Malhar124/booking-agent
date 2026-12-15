@@ -5,7 +5,16 @@ import pytest
 
 from agent.core import Agent, Gate, GateError, State, ground, named_option, next_intent, search
 from agent.llm import LLMError, Reply
-from agent.tests.fixtures import DATASET, SERVICE, FakeGate, FakeGemma, slot
+from agent.tests.fixtures import (
+    DATASET,
+    SERVICE,
+    TRAVEL_DATASET,
+    FakeGate,
+    FakeGemma,
+    FakeTravel,
+    slot,
+)
+from agent.travel import Found
 
 FIND = {"cuisine": "Italian", "city": "San Jose"}
 
@@ -35,7 +44,9 @@ async def test_nothing_is_booked_until_the_user_confirms_the_chosen_option():
     gemma = FakeGemma(Reply("", "FindRestaurants", 1), Reply("", "ReserveRestaurant", 1))
     agent, state = Agent(DATASET, gate, gemma), State()
     await say(agent, state, "Italian in San Jose")
-    assert "time" in agent.select(state, 0)[-1]["text"]  # the option has no time: ask for it
+    assert (
+        "time" in (await agent.select(state, 0))[-1]["text"]
+    )  # the option has no time: ask for it
     await say(agent, state, "at 7 pm")
     args = {"restaurant_name": "Il Forno", "city": "San Jose", "time": "7 pm", "party_size": "2"}
     assert state.pending == {"domain": "restaurant", "intent": "ReserveRestaurant", "args": args}
@@ -91,10 +102,10 @@ async def test_a_new_message_drops_an_unconfirmed_booking_and_cancel_books_nothi
     assert state.bookings == []
 
 
-def test_select_refuses_an_option_that_was_not_shown():
+async def test_select_refuses_an_option_that_was_not_shown():
     agent = Agent(DATASET, FakeGate({}), None)
     with pytest.raises(IndexError):
-        agent.select(State(domain="restaurant"), 0)
+        await agent.select(State(domain="restaurant"), 0)
 
 
 def test_search_matches_case_blind_and_shows_the_asked_date_and_count():
@@ -271,3 +282,62 @@ async def test_a_value_the_user_gives_wins_over_the_named_option():
     await say(agent, state, "Italian in San Jose")
     await say(agent, state, "book Il Forno, cheap")  # the option says "moderate"
     assert state.slots[state.domain]["price_range"] == "cheap"
+
+
+BAHIA = {
+    "hotel_name": "Bahia Resort Hotel",
+    "price_per_night": "$270",
+    "link": "https://www.bahiahotel.com/",
+    "site": "bahiahotel.com",
+}
+STAY = {"destination": "San Diego", "check_in_date": "March 10th", "number_of_days": "3"}
+
+
+def hotel_agent(found, said):
+    travel = FakeTravel(found)
+    return Agent(TRAVEL_DATASET, FakeGate(said, domain="hotel"), None, travel), travel
+
+
+async def test_a_live_hotel_search_asks_for_the_stay_dates_before_it_searches():
+    agent, travel = hotel_agent(
+        Found([BAHIA]), {"a hotel in San Diego": STAY | {"check_in_date": ""}}
+    )
+    state = State(domain="hotel")
+    events = await say(agent, state, "a hotel in San Diego")
+    assert steps(events, "tool")[0]["missing"] == ["check_in_date", "number_of_days"]
+    assert travel.seen == []
+
+
+async def test_a_typed_booking_of_a_live_option_gives_its_link_and_books_nothing():
+    said = {"San Diego from March 10th for 3 days": STAY, "book the Bahia Resort Hotel": {}}
+    agent, travel = hotel_agent(Found([BAHIA], site="Booking.com", link="https://b.example/"), said)
+    state = State(domain="hotel")
+    events = await say(agent, state, "San Diego from March 10th for 3 days")
+    assert travel.seen == [("SearchHotel", STAY)]  # "dontcare" defaults are not sent
+    assert "Open one on its site to book it." in events[-1]["text"]
+    assert events[-1]["link"] == {"site": "Booking.com", "url": "https://b.example/"}
+
+    events = await say(agent, state, "book the Bahia Resort Hotel")
+    assert events[-1]["text"] == "Open Bahia Resort Hotel on bahiahotel.com to book it."
+    assert events[-1]["link"] == {"site": "bahiahotel.com", "url": "https://www.bahiahotel.com/"}
+    assert state.pending is None and state.bookings == []
+    assert state.intents["hotel"] == "SearchHotel"  # the options stay on screen
+
+
+async def test_a_live_booking_that_names_no_shown_option_points_at_the_options():
+    said = {"San Diego from March 10th for 3 days": STAY, "book it": {}}
+    agent, _ = hotel_agent(Found([BAHIA, BAHIA | {"hotel_name": "Hotel Del"}]), said)
+    state = State(domain="hotel")
+    await say(agent, state, "San Diego from March 10th for 3 days")
+    events = await say(agent, state, "book it")
+    assert events[-1]["text"] == "Open the option you want on its site to book it."
+    assert "link" not in events[-1]
+
+
+async def test_no_live_options_give_the_reason_and_the_search_on_the_site():
+    off = Found(note="Live hotel prices are off.", site="Booking.com", link="https://b.example/")
+    agent, _ = hotel_agent(off, {"San Diego from March 10th for 3 days": STAY})
+    state = State(domain="hotel")
+    events = await say(agent, state, "San Diego from March 10th for 3 days")
+    assert events[-1]["text"] == "Live hotel prices are off. Search it on Booking.com."
+    assert events[-1]["link"] == {"site": "Booking.com", "url": "https://b.example/"}

@@ -2,7 +2,8 @@
 
 SchemaGate's local model reads every value from the user's words (first the topic, then the
 fields). Gemma only picks the next step: a tool name or a short reply. Code builds the tool
-arguments from the state, validates them, and books only after an explicit confirm.
+arguments from the state and validates them. A restaurant (SGD sample data) is booked only after
+an explicit confirm; a flight or a hotel is handed to the site that sells it (agent/travel.py).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from agent import sgd
 from agent.llm import LLMError, Reply, Tool
+from agent.travel import LIVE, NEEDS, Found
 
 Json = dict[str, Any]
 Event = dict[str, Any]
@@ -32,7 +34,7 @@ SEARCHES = {
     ),
     "SearchHotel": (
         "ReserveHotel",
-        ["hotel_name", "star_rating", "price_per_night", "street_address"],
+        ["hotel_name", "star_rating", "price_per_night", "rating", "street_address"],
     ),
     "SearchOnewayFlight": (
         "ReserveOnewayFlight",
@@ -43,12 +45,14 @@ SEARCHES = {
         ["airlines", "outbound_departure_time", "inbound_departure_time", "price"],
     ),
 }
+HANDOFF = {SEARCHES[s][0] for s in LIVE}  # bookings that the site of the option makes
 # Fields the user asks for, not properties of an option: the mock search does not filter on them.
 ASKED = ("date", "time", "passengers", "party_size", "number_of")
-SYSTEM = """You are BookingDesk. You search and book restaurants, hotels and flights.
+SYSTEM = """You are BookingDesk. You find restaurants, hotels and flights.
 Each user message ends with the booking state. An extractor fills in the known values.
 If the user wants a search or a booking and its required fields are known, call that tool.
-A booking tool only shows the user a confirmation. Never say that a booking is done.
+A booking tool only shows a confirmation or a link to the site that sells it.
+Never say that a booking is done.
 Otherwise reply in at most two short sentences: ask for missing fields, or answer the user.
 Never invent names, prices or times that are not in the state."""
 
@@ -76,6 +80,10 @@ class Planner(Protocol):
     async def chat(
         self, system: str, messages: list[tuple[str, str]], tools: list[Tool]
     ) -> Reply: ...
+
+
+class Search(Protocol):
+    async def search(self, intent: str, args: dict[str, str]) -> Found: ...
 
 
 class Gate:
@@ -240,8 +248,11 @@ def search(pool: list[dict[str, str]], args: dict[str, str]) -> list[dict[str, s
 
 
 class Agent:
-    def __init__(self, ds: sgd.Dataset, gate: JsonSource, llm: Planner | None) -> None:
-        self.gate, self.llm = gate, llm
+    def __init__(
+        self, ds: sgd.Dataset, gate: JsonSource, llm: Planner | None, travel: Search | None = None
+    ) -> None:
+        """With no `travel`, flights and hotels also use SGD's sample data (the benches)."""
+        self.gate, self.llm, self.travel = gate, llm, travel
         self.services = {d: ds.services[s] for d, s in sgd.SERVICES.items() if s in ds.services}
         self.schemas = {d: sgd.extraction_schema(s) for d, s in self.services.items()}
         self.pool = sgd.results_pool(ds)
@@ -288,10 +299,12 @@ class Agent:
 
         tool, text, trace = await self._plan(state, changed)
         yield {"type": "step", "step": "plan", "tool": tool, **trace}
+        link = None
         if tool:
-            text, trace = self._act(state, tool)
+            text, trace = await self._act(state, tool)
+            link = trace.get("link")
             yield {"type": "step", "step": "tool", "intent": tool, **trace}
-        yield self._say(state, text)
+        yield self._say(state, text, link)
 
     def _take_named_option(self, state: State, message: str, said: Json) -> str | None:
         """A typed booking that names a shown option takes its values, as the Choose button
@@ -353,9 +366,7 @@ class Agent:
             "Known: " + ("; ".join(f"{k}={v}" for k, v in known.items()) or "nothing"),
         ]
         if intent:
-            missing = [
-                s for s in self._intent(state.domain, intent)["required_slots"] if s not in known
-            ]
+            missing = [s for s in self._required(state.domain, intent) if s not in known]
             lines.append(f"Missing for {intent}: {', '.join(missing) or 'none'}.")
         return "\n".join(lines)
 
@@ -365,17 +376,30 @@ class Agent:
         return [
             Tool(
                 i["name"],
-                f"{i['description']}. Needs: {', '.join(i['required_slots'])}."
-                + (" Shows the user a confirmation." if i["is_transactional"] else ""),
+                f"{i['description']}. Needs: {', '.join(self._required(state.domain, i['name']))}."
+                + (
+                    " Gives the user a link to book it on the site that sells it."
+                    if self.travel and i["name"] in HANDOFF
+                    else " Shows the user a confirmation."
+                    if i["is_transactional"]
+                    else ""
+                ),
             )
             for i in self.services[state.domain]["intents"]
         ]
 
-    def _act(self, state: State, name: str) -> tuple[str, Json]:
-        """Run one tool with arguments from the state: ask, search, or propose a booking."""
+    def _required(self, domain: sgd.Domain, name: str) -> list[str]:
+        extra = NEEDS.get(name, []) if self.travel else []
+        return [*self._intent(domain, name)["required_slots"], *extra]
+
+    async def _act(self, state: State, name: str) -> tuple[str, Json]:
+        """Run one tool with arguments from the state: ask, search, propose a booking, or hand a
+        flight or a hotel to the site that sells it."""
         assert state.domain
         service, intent = self.services[state.domain], self._intent(state.domain, name)
         state.intents[state.domain] = name
+        if self.travel and name in HANDOFF:
+            return self._handoff(state)
         known = state.slots.get(state.domain, {})
         categorical = {s["name"] for s in service["slots"] if s["is_categorical"]}
         defaults = {
@@ -385,7 +409,7 @@ class Agent:
         }
         names = [*intent["required_slots"], *intent["optional_slots"]]
         args = defaults | {k: known[k] for k in names if k in known}
-        missing = [k for k in intent["required_slots"] if k not in known]
+        missing = [k for k in self._required(state.domain, name) if k not in known]
         if missing:
             slot = next(s for s in service["slots"] if s["name"] == missing[0])
             desc = slot["description"]
@@ -398,22 +422,46 @@ class Agent:
             state.pending = {"domain": state.domain, "intent": name, "args": args}
             fields = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in args.items())
             return f"Please confirm. {intent['description']}: {fields}.", {"args": args}
+        if self.travel and name in LIVE:
+            found = await self.travel.search(
+                name, args | {k: known[k] for k in NEEDS.get(name, [])}
+            )
+            state.results, state.searched = found.options, name
+            trace: Json = {"args": args, "found": len(found.options)}
+            if found.link:
+                trace["link"] = {"site": found.site, "url": found.link}
+            if not found.options:
+                more = f" Search it on {found.site}." if found.link else ""
+                return found.note + more, trace | {"note": found.note}
+            return _listing(name, state.results, "Open one on its site to book it."), trace
         state.results, state.searched = search(self.pool.get(name, []), args), name
         if not state.results:
             return "I found no match. Try another place or fewer filters.", {
                 "args": args,
                 "found": 0,
             }
-        show = SEARCHES[name][1]
-        lines = [
-            f"{n}. {e[show[0]]}: "
-            + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in show[1:] if k in e)
-            for n, e in enumerate(state.results, 1)
-        ]
-        text = "I found these options:\n" + "\n".join(lines) + "\nChoose one to book it."
+        text = _listing(name, state.results, "Choose one to book it.")
         return text, {"args": args, "found": len(state.results)}
 
-    def select(self, state: State, index: int) -> list[Event]:
+    def _handoff(self, state: State) -> tuple[str, Json]:
+        """The site of the option books it: give the link of the one option the slots name."""
+        assert state.domain
+        known = state.slots.get(state.domain, {})
+        names = {s["name"] for s in self.services[state.domain]["slots"]}
+        fits = [
+            r for r in state.results if all(known.get(k) == v for k, v in r.items() if k in names)
+        ]
+        if state.searched:
+            state.intents[state.domain] = state.searched  # the options stay on screen
+        if len(fits) != 1 or state.searched is None:
+            first = "Open" if state.results else "Search first, then open"
+            return f"{first} the option you want on its site to book it.", {"handoff": None}
+        option, key = fits[0], SEARCHES[state.searched][1][0]
+        link = {"site": option["site"], "url": option["link"]}
+        text = f"Open {option[key]} on {option['site']} to book it."
+        return text, {"handoff": option[key], "link": link}
+
+    async def select(self, state: State, index: int) -> list[Event]:
         """The user picks a shown option: its values fill the slots, then the booking step runs."""
         if state.domain is None or state.searched is None or not 0 <= index < len(state.results):
             raise IndexError("no such option")
@@ -424,10 +472,10 @@ class Agent:
         )
         state.history.append(("user", f"[chose option {index + 1}]"))
         booking = SEARCHES[state.searched][0]
-        text, trace = self._act(state, booking)
+        text, trace = await self._act(state, booking)
         return [
             {"type": "step", "step": "tool", "intent": booking, **trace},
-            self._say(state, text),
+            self._say(state, text, trace.get("link")),
         ]
 
     def confirm(self, state: State, accept: bool) -> list[Event]:
@@ -443,6 +491,18 @@ class Agent:
         text = f"Booked. Your confirmation number is {booking['confirmation']}."
         return [{"type": "step", "step": "book", **booking}, self._say(state, text)]
 
-    def _say(self, state: State, text: str) -> Event:
+    def _say(self, state: State, text: str, link: Json | None = None) -> Event:
+        """The reply; `link` is a search or an option on the site that books it."""
         state.history.append(("model", text))
-        return {"type": "reply", "text": text, "state": state.model_dump(exclude={"history"})}
+        event = {"type": "reply", "text": text, "state": state.model_dump(exclude={"history"})}
+        return event | ({"link": link} if link else {})
+
+
+def _listing(name: str, results: list[dict[str, str]], then: str) -> str:
+    show = SEARCHES[name][1]
+    lines = [
+        f"{n}. {e[show[0]]}: "
+        + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in show[1:] if k in e)
+        for n, e in enumerate(results, 1)
+    ]
+    return "I found these options:\n" + "\n".join(lines) + f"\n{then}"

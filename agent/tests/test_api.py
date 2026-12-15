@@ -65,5 +65,6 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
     assert r.status_code == 409 and r.json()["detail"]["code"] == "no_such_option"
 
 
-def test_healthz_names_the_planner(client):
-    assert client.get("/healthz").json() == {"status": "ok", "planner": "rules"}
+def test_healthz_names_the_planner_and_the_travel_searches(client):
+    health = {"status": "ok", "planner": "rules", "flights": "link", "hotels": "link"}
+    assert client.get("/healthz").json() == health

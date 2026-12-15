@@ -4,6 +4,7 @@ from typing import Any
 
 from agent.core import GateError
 from agent.sgd import Dataset
+from agent.travel import Found
 
 
 def slot(name: str, values: list[str] | None = None) -> dict[str, Any]:
@@ -136,19 +137,63 @@ DIALOGUE: dict[str, Any] = {
 
 DATASET = Dataset({"Restaurants_1": SERVICE}, [DIALOGUE])
 
+# The hotel service as SGD has it, cut to the slots the live search reads.
+HOTEL: dict[str, Any] = {
+    "service_name": "Hotels_1",
+    "description": "Find and book hotels",
+    "slots": [
+        slot("destination"),
+        slot("check_in_date"),
+        slot("number_of_days"),
+        slot("hotel_name"),
+        slot("price_per_night"),
+        slot("number_of_rooms", ["1", "2", "3"]),
+    ],
+    "intents": [
+        {
+            "name": "SearchHotel",
+            "description": "Find a hotel at a given location",
+            "is_transactional": False,
+            "required_slots": ["destination"],
+            "optional_slots": {"number_of_rooms": "dontcare"},
+            "result_slots": ["destination", "hotel_name", "price_per_night"],
+        },
+        {
+            "name": "ReserveHotel",
+            "description": "Reserve a selected hotel for given dates",
+            "is_transactional": True,
+            "required_slots": ["hotel_name", "check_in_date", "number_of_days", "destination"],
+            "optional_slots": {"number_of_rooms": "1"},
+            "result_slots": ["hotel_name", "check_in_date", "number_of_days", "destination"],
+        },
+    ],
+}
+TRAVEL_DATASET = Dataset({"Restaurants_1": SERVICE, "Hotels_1": HOTEL}, [])
+
+
+class FakeTravel:
+    """Gives the same answer to every live search and keeps what it was asked."""
+
+    def __init__(self, found: Found) -> None:
+        self.found, self.seen = found, []
+
+    async def search(self, intent: str, args: dict[str, str]) -> Found:
+        self.seen.append((intent, args))
+        return self.found
+
 
 class FakeGate:
-    """Messages in `answers` are about restaurants; their value is what the extractor returns."""
+    """Messages in `answers` are about `domain`; their value is what the extractor returns."""
 
-    def __init__(self, answers, fail=False):
-        self.answers, self.fail = answers, fail
+    def __init__(self, answers, fail=False, domain="restaurant"):
+        self.answers, self.fail, self.domain = answers, fail, domain
 
     async def json(self, prompt, schema, max_tokens):
         if self.fail:
             raise GateError("worker down")
         message = prompt.split("User: ")[1].split("\n")[0]
         if "domain" in schema["properties"]:
-            return {"domain": "restaurant" if message in self.answers else "other"}, {}
+            return {"domain": self.domain if message in self.answers else "other"}, {}
         flat = dict(self.answers.get(message, {}))  # tests write answers flat, the model pairs
         return {"values": [{"slot": k, "value": v} for k, v in flat.items()]}, {"path": "local"}
 
