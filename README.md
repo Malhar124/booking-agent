@@ -7,9 +7,10 @@ cache, a cloud model, and a local 3B model on Apple Silicon. The local model use
 grammar engine that masks every token that would break the schema, so the last path cannot
 return invalid JSON.
 
-BookingDesk (`agent/`) is a booking agent for restaurants, hotels and flights built on top of
-it. It gets every structured output from SchemaGate and uses a cloud model only to choose the
-next step. See [BookingDesk](#bookingdesk).
+BookingDesk (`agent/`, app in `desk/`) is a travel agent built on top of it. It finds flights
+and hotels with live prices and sends the user to the site that sells them; restaurants are
+SGD sample data. It gets every structured output from SchemaGate and uses a cloud model only
+to choose the next step. See [BookingDesk](#bookingdesk).
 
 ![Demo: a cloud outage, failover to the local model, the grammar view and a cache hit](docs/demo.gif)
 
@@ -35,14 +36,14 @@ next step. See [BookingDesk](#bookingdesk).
 - The circuit breaker opens after 3 failures in 30 s. After 15 s it lets one probe through.
 - The local queue holds at most 8 requests. More requests get 429.
 - No path returns an answer that fails the jsonschema check (spec 6.2).
-- The web app (React, :5173) has a Playground, Chaos, Dashboard, Cache and Benchmarks page.
+- The console (React, :5173) has a Playground, Chaos, Dashboard, Cache and Benchmarks page.
   The Playground shows, for each token, how many vocabulary tokens the mask allowed.
 
 ## BookingDesk
 
-A booking agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003, ADR-004).
-Open http://localhost:5173/agent after `make dev`. Each message runs one turn, and the page
-shows every step in a "Last turn" panel:
+An agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003, ADR-004, ADR-005).
+Open http://localhost:5174 after `make dev`. Each message runs one turn, and the page shows
+every step in a "How this answer was made" panel:
 
 1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
 2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
@@ -55,17 +56,31 @@ shows every step in a "Last turn" panel:
    booking, books the current search; a search word searches; anything else keeps the intent.
 4. **Plan.** Gemma 4 31B (Gemini API) picks a tool by name or answers in text. With no
    `GEMINI_API_KEY`, or when Gemma fails, rules from the SGD schema decide.
-5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema. A
-   search shows up to 3 of SGD's recorded results as options. The Choose button, or a typed
-   booking that names one shown option in full ("Buy the Delta Airlines flight"), fills the
-   option's values; values the user gives win. A booking waits for the Confirm button: only
-   `POST /v1/agent/sessions/{id}/confirm` books.
+5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
+   - Flights and hotels: a search asks for live prices (Travelpayouts for flights, HasData
+     for hotels) and shows up to 3 options, each with an "Open on <site>" link. A hotel
+     search first asks for the check-in date and the number of nights. A booking books
+     nothing: it points at the shown option to open. With no key or no result, the agent says
+     why and gives one search link on Aviasales or Booking.com.
+   - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
+     typed booking that names one shown option in full, fills the option's values; values
+     the user gives win. A booking waits for the Confirm button: only
+     `POST /v1/agent/sessions/{id}/confirm` books, in the sample database.
 
 - SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
   model, never from the cloud path.
 - Sessions and turns are stored in SQLite (`data/agent.db`).
 - Gemma sees the last six messages. The Gemini free tier lets Google use them to improve its
   products, so send test conversations only.
+- Live search sends the place and dates to Travelpayouts or HasData, never the conversation.
+
+| `.env` key | Where to get it | Without it |
+|---|---|---|
+| `TRAVELPAYOUTS_TOKEN` | Travelpayouts partner account, API token | An Aviasales search link, no options |
+| `HASDATA_API_KEY` | HasData account (free: 1,000 credits a month, 10 a search) | A Booking.com search link, no options |
+| `GEMINI_API_KEY` | Google AI Studio | Rules plan the next step |
+
+`GET :8003/healthz` and the app's "Live prices" panel show which ones are on.
 
 ## Results
 
@@ -177,19 +192,19 @@ Needs an Apple Silicon Mac, `uv` and `pnpm`. uv installs Python 3.11.
 
 ```bash
 make setup   # uv sync, pnpm install, .env from .env.example, pre-commit hooks
-make dev     # worker :8002, mock cloud :8001, gateway :8000, agent :8003, web app :5173
+make dev     # worker :8002, mock cloud :8001, gateway :8000, agent :8003, console :5173, BookingDesk :5174
 ```
 
 The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD
 booking data. The default `CLOUD_MODE=canned` needs no API key. BookingDesk plans with Gemma
 when `GEMINI_API_KEY` is set in `.env`, and with rules when it is not. Open http://localhost:5173, then use the Chaos page to
-simulate an outage.
+simulate an outage. Open http://localhost:5174 for BookingDesk.
 
 | Command | What it does |
 |---|---|
-| `make test` | pytest (unit, property-based, brute-force mask checks) and vitest |
+| `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
 | `make e2e` | Playwright: outage, local answer, then a cache hit. Needs ports 8000 to 8002 and 5173 free. |
-| `make lint` | ruff, mypy (strict) on `gateway/grammar`, `gateway/core` and `agent`, tsc, prettier |
+| `make lint` | ruff, mypy (strict) on `gateway/grammar`, `gateway/core` and `agent`, tsc and prettier for both apps |
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
 | `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |
@@ -206,8 +221,9 @@ Tests use a fake inference backend and a hashing embedder, so CI runs on Linux w
 | `gateway/api` | FastAPI app: `/v1/generate`, `/v1/generate/stream` (SSE), metrics, cache, chaos, bench |
 | `gateway/worker` | Inference worker: MLX backend and a fake backend |
 | `gateway/mock_cloud` | Mock cloud with chaos injection (503, 429, timeout, invalid JSON) |
-| `agent` | BookingDesk: SGD data and schemas, Gemma client, turn loop, HTTP API (:8003) |
-| `web` | Vite, React 19, TypeScript, Tailwind 4, shadcn/ui, TanStack Query |
+| `agent` | BookingDesk: SGD data and schemas, Gemma client, turn loop, live search, HTTP API (:8003) |
+| `web` | SchemaGate console: Vite, React 19, TypeScript, Tailwind 4, shadcn/ui, TanStack Query |
+| `desk` | BookingDesk app: Vite, React 19, TypeScript, Tailwind 4 |
 | `bench` | Datasets, benchmark scripts, results and plots |
 | `docs/decisions` | Architecture decision records |
 
@@ -279,8 +295,15 @@ ends with valid output.
 - **BookingDesk named options:** a typed booking takes an option's values only if it names the
   option's full name as whole words: "Delta" does not name "Delta Airlines". Two shown options
   with the same name name neither, and the agent asks for the missing values.
-- **BookingDesk search dates:** the mock search does not filter on date, time or party size.
-  It returns SGD's recorded options with the user's values filled in.
+- **BookingDesk restaurant search:** the sample search does not filter on date, time or party
+  size. It returns SGD's recorded options with the user's values filled in.
+- **BookingDesk live search:** flight prices come from searches that Travelpayouts users made
+  in the last 48 hours, so a rare route has none. The live search ignores seat class,
+  refundable fares and the passenger count. The search links, two Travelpayouts endpoints and
+  the HasData response shape are not documented; ADR-005 lists what was checked by hand.
+- **BookingDesk dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
+  "next Friday"). The local model can miss a value in a follow-up message; the agent then
+  asks for it again.
 - **One agent process:** session locks live in memory (`agent/api.py`).
 
 ## Future work
