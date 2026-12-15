@@ -134,7 +134,8 @@ def plot_cache(s: BenchSummary) -> None:
 
 def plot_failover(s: BenchSummary) -> None:
     kinds = list(dict.fromkeys(r.failure_type for r in s.failover))
-    fig, axes = plt.subplots(1, len(kinds), figsize=(10, 2.8), sharey=True)
+    fig, grid = plt.subplots(1, len(kinds), figsize=(10, 2.8), sharey=True, squeeze=False)
+    axes = grid[0]
     for ax, kind in zip(axes, kinds, strict=True):
         rows = [r for r in s.failover if r.failure_type == kind and r.failover_ms_p99 is not None]
         xs = [f"{r.failure_rate:.0%}" for r in rows]
