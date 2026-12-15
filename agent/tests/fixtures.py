@@ -1,0 +1,135 @@
+"""A small service and dialogue in the SGD format, written by hand for the tests."""
+
+from typing import Any
+
+from agent.sgd import Dataset
+
+
+def slot(name: str, values: list[str] | None = None) -> dict[str, Any]:
+    return {
+        "name": name,
+        "description": f"The {name.replace('_', ' ')}",
+        "is_categorical": values is not None,
+        "possible_values": values or [],
+    }
+
+
+SERVICE: dict[str, Any] = {
+    "service_name": "Restaurants_1",
+    "description": "Find and book restaurants",
+    "slots": [
+        slot("restaurant_name"),
+        slot("city"),
+        slot("cuisine"),
+        slot("time"),
+        slot("party_size", ["1", "2", "3", "4"]),
+        slot("price_range", ["cheap", "moderate", "pricey"]),
+    ],
+    "intents": [
+        {
+            "name": "FindRestaurants",
+            "description": "Find a restaurant",
+            "is_transactional": False,
+            "required_slots": ["cuisine", "city"],
+            "optional_slots": {"price_range": "dontcare"},
+            "result_slots": ["restaurant_name", "city", "cuisine", "price_range"],
+        },
+        {
+            "name": "ReserveRestaurant",
+            "description": "Book a table",
+            "is_transactional": True,
+            "required_slots": ["restaurant_name", "city", "time"],
+            "optional_slots": {"party_size": "2"},
+            "result_slots": ["restaurant_name", "city", "time", "party_size"],
+        },
+    ],
+}
+
+RESULTS = [
+    {
+        "restaurant_name": "Sushi Ya",
+        "city": "San Jose",
+        "cuisine": "Japanese",
+        "price_range": "cheap",
+    },
+    {
+        "restaurant_name": "Il Forno",
+        "city": "San Jose",
+        "cuisine": "Italian",
+        "price_range": "moderate",
+    },
+    {"restaurant_name": "Roma", "city": "Fremont", "cuisine": "Italian", "price_range": "pricey"},
+]
+
+
+def act(
+    name: str, slot_name: str = "", values: list[str] | None = None, **kw: Any
+) -> dict[str, Any]:
+    return {"act": name, "slot": slot_name, "values": values or [], **kw}
+
+
+def user(text: str, actions: list[dict[str, Any]], intent: str, state: dict[str, list[str]]):
+    frame = {
+        "service": "Restaurants_1",
+        "slots": [],
+        "actions": actions,
+        "state": {"active_intent": intent, "requested_slots": [], "slot_values": state},
+    }
+    return {"speaker": "USER", "utterance": text, "frames": [frame]}
+
+
+def system(text: str, actions: list[dict[str, Any]], call: dict[str, Any] | None = None):
+    frame: dict[str, Any] = {"service": "Restaurants_1", "slots": [], "actions": actions}
+    if call:
+        frame |= {"service_call": call, "service_results": RESULTS[1:2]}
+    return {"speaker": "SYSTEM", "utterance": text, "frames": [frame]}
+
+
+FIND = {"cuisine": ["Italian"], "city": ["San Jose"]}
+BOOK = FIND | {"restaurant_name": ["Il Forno"], "time": ["7 pm", "19:00"], "party_size": ["2"]}
+
+DIALOGUE: dict[str, Any] = {
+    "dialogue_id": "1_00001",
+    "services": ["Restaurants_1"],
+    "turns": [
+        user(
+            "Find me Italian food in San Jose",
+            [
+                act("INFORM_INTENT", "intent", ["FindRestaurants"]),
+                act("INFORM", "cuisine", ["Italian"], canonical_values=["Italian"]),
+                act("INFORM", "city", ["San Jose"], canonical_values=["San Jose"]),
+            ],
+            "FindRestaurants",
+            FIND,
+        ),
+        system(
+            "How about Il Forno?",
+            [act("OFFER", "restaurant_name", ["Il Forno"])],
+            {"method": "FindRestaurants", "parameters": {"cuisine": "Italian", "city": "San Jose"}},
+        ),
+        user(
+            "Book it for 2 at 7 pm",
+            [
+                act("INFORM_INTENT", "intent", ["ReserveRestaurant"]),
+                act("SELECT", "restaurant_name", ["Il Forno"]),
+                act("INFORM", "time", ["7 pm"], canonical_values=["19:00"]),
+                act("INFORM", "party_size", ["2"], canonical_values=["2"]),
+            ],
+            "ReserveRestaurant",
+            BOOK,
+        ),
+        system("Please confirm: Il Forno at 7 pm for 2.", [act("CONFIRM", "time", ["7 pm"])]),
+        user("Yes", [act("AFFIRM")], "ReserveRestaurant", BOOK),
+        system(
+            "Your table is booked.",
+            [act("NOTIFY_SUCCESS")],
+            {
+                "method": "ReserveRestaurant",
+                "parameters": {"restaurant_name": "Il Forno", "city": "San Jose", "time": "19:00"},
+            },
+        ),
+        user("Thanks", [act("THANK_YOU")], "ReserveRestaurant", BOOK),
+    ],
+}
+
+DATASET = Dataset({"Restaurants_1": SERVICE}, [DIALOGUE])
