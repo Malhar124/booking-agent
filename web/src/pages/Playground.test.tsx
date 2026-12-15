@@ -6,7 +6,11 @@ import { Playground } from "./Playground";
 
 vi.mock("@/components/SchemaEditor", () => ({
   default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <textarea aria-label="Schema (JSON)" value={value} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)} />
+    <textarea
+      aria-label="Schema (JSON)"
+      value={value}
+      onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)}
+    />
   ),
 }));
 
@@ -23,8 +27,15 @@ function sse(events: [string, unknown][]): Response {
 
 const VOCAB = 263;
 const done = {
-  output: { label: "pos" }, path: "local", valid: true, similarity: null, latency_ms: 812.4,
-  ttft_ms: 120.2, tokens: 2, fallback_reason: "cloud_503", failover_ms: 41.5,
+  output: { label: "pos" },
+  path: "local",
+  valid: true,
+  similarity: null,
+  latency_ms: 812.4,
+  ttft_ms: 120.2,
+  tokens: 2,
+  fallback_reason: "cloud_503",
+  failover_ms: 41.5,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -63,7 +74,15 @@ describe("Playground", () => {
 
   it("shows the gateway error when no path can answer", async () => {
     const error = { code: "overloaded", message: "the local queue is full; retry later", status: 429 };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sse([["path", { path: "local", reason: "cloud_503" }], ["error", error]])));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sse([
+          ["path", { path: "local", reason: "cloud_503" }],
+          ["error", error],
+        ]),
+      ),
+    );
     render(<Playground />);
     await userEvent.click(await screen.findByRole("button", { name: "Generate" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("the local queue is full; retry later");

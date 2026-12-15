@@ -56,8 +56,7 @@ export const api = {
   metrics: (window: string) => request<Metrics>(`/v1/metrics?window=${encodeURIComponent(window)}`),
   requests: (limit: number) => request<RequestRow[]>(`/v1/requests?limit=${limit}`),
   chaos: () => request<Chaos>("/v1/chaos"),
-  setChaos: (chaos: Chaos) =>
-    request<Chaos>("/v1/chaos", { method: "PUT", body: JSON.stringify(chaos) }),
+  setChaos: (chaos: Chaos) => request<Chaos>("/v1/chaos", { method: "PUT", body: JSON.stringify(chaos) }),
   cache: () => request<CacheGroup[]>("/v1/cache"),
   deleteEntry: (id: number) => request<void>(`/v1/cache/${id}`, { method: "DELETE" }),
   clearCache: () => request<{ deleted: number }>("/v1/cache", { method: "DELETE" }),
@@ -73,7 +72,10 @@ export interface SSEMessage {
 export function parseSSE(buffer: string): { events: SSEMessage[]; rest: string } {
   // Hold back a final CR: its LF may arrive in the next chunk.
   const held = buffer.endsWith("\r") ? "\r" : "";
-  const blocks = buffer.slice(0, buffer.length - held.length).replace(/\r\n?/g, "\n").split("\n\n");
+  const blocks = buffer
+    .slice(0, buffer.length - held.length)
+    .replace(/\r\n?/g, "\n")
+    .split("\n\n");
   const rest = (blocks.pop() ?? "") + held;
   const events: SSEMessage[] = [];
   for (const block of blocks) {
@@ -95,10 +97,7 @@ export function parseSSE(buffer: string): { events: SSEMessage[]; rest: string }
 const STREAM_EVENTS = new Set(["path", "token", "done", "error"]);
 
 /** POST /v1/generate/stream. EventSource cannot POST, so this reads the body stream. */
-export async function* streamGenerate(
-  req: GenerateRequest,
-  signal?: AbortSignal,
-): AsyncGenerator<StreamEvent> {
+export async function* streamGenerate(req: GenerateRequest, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
   const r = await fetch("/v1/generate/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -40,7 +40,9 @@ export function Shell() {
                     className={({ isActive }) =>
                       cn(
                         "block rounded-sm px-2 py-1.5 text-sm whitespace-nowrap",
-                        isActive ? "font-bold underline decoration-2 underline-offset-8" : "text-muted-foreground hover:text-foreground",
+                        isActive
+                          ? "font-bold underline decoration-2 underline-offset-8"
+                          : "text-muted-foreground hover:text-foreground",
                       )
                     }
                   >

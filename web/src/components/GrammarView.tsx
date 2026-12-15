@@ -67,8 +67,8 @@ export function GrammarView({ tokens, path, running }: Props) {
         </h2>
         {tokens.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {tokens.length} tokens. Median {fmt.format(median(tokens.map((t) => t.allowed)))} of{" "}
-            {fmt.format(vocab)} allowed. Mask p50 {maskMs(median(tokens.map((t) => t.mask_ms)))} ms.
+            {tokens.length} tokens. Median {fmt.format(median(tokens.map((t) => t.allowed)))} of {fmt.format(vocab)}{" "}
+            allowed. Mask p50 {maskMs(median(tokens.map((t) => t.mask_ms)))} ms.
           </p>
         )}
       </div>
@@ -80,8 +80,8 @@ export function GrammarView({ tokens, path, running }: Props) {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Bar height is the share of the vocabulary the grammar allowed at that token, on a log scale. A
-            flat mark means only one token fit.{overflows && " Scroll the strip sideways to see every token."}
+            Bar height is the share of the vocabulary the grammar allowed at that token, on a log scale. A flat mark
+            means only one token fit.{overflows && " Scroll the strip sideways to see every token."}
           </p>
           <div className="flex rounded-md border bg-card p-3">
             <div aria-hidden className="relative h-32 w-14 shrink-0 text-right text-xs text-muted-foreground">
@@ -95,7 +95,11 @@ export function GrammarView({ tokens, path, running }: Props) {
             <div className="relative min-w-0 flex-1">
               <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-32">
                 {[1, ...ticks.map((t) => t.at)].map((at) => (
-                  <div key={at} className="absolute inset-x-0 border-t border-border" style={{ bottom: `${at * 100}%` }} />
+                  <div
+                    key={at}
+                    className="absolute inset-x-0 border-t border-border"
+                    style={{ bottom: `${at * 100}%` }}
+                  />
                 ))}
               </div>
               <ol ref={strip} aria-label="Decode steps" className="relative flex overflow-x-auto pb-1">
@@ -118,7 +122,9 @@ export function GrammarView({ tokens, path, running }: Props) {
                             )}
                             style={{ height: `${aperture(t.allowed, t.vocab) * 100}%` }}
                           />
-                          {forced && <span className="absolute inset-x-px bottom-0 h-1 rounded-t-[3px] bg-path-local" />}
+                          {forced && (
+                            <span className="absolute inset-x-px bottom-0 h-1 rounded-t-[3px] bg-path-local" />
+                          )}
                         </span>
                         <span
                           className={cn(

@@ -21,14 +21,30 @@ export default function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-bold">Dashboard</h1>
         <div className="flex items-center gap-3">
-          <span id="span-label" className="text-sm text-muted-foreground">Time window</span>
-          <ToggleGroup type="single" variant="outline" size="sm" aria-labelledby="span-label" value={span}
-            onValueChange={(v) => v && setSpan(v as typeof span)}>
-            {SPANS.map((s) => <ToggleGroupItem key={s} value={s}>{s}</ToggleGroupItem>)}
+          <span id="span-label" className="text-sm text-muted-foreground">
+            Time window
+          </span>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-labelledby="span-label"
+            value={span}
+            onValueChange={(v) => v && setSpan(v as typeof span)}
+          >
+            {SPANS.map((s) => (
+              <ToggleGroupItem key={s} value={s}>
+                {s}
+              </ToggleGroupItem>
+            ))}
           </ToggleGroup>
         </div>
       </div>
-      {metrics.isError && <p role="alert" className="text-sm text-destructive">The gateway is not reachable.</p>}
+      {metrics.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          The gateway is not reachable.
+        </p>
+      )}
       {m && (
         <>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
@@ -49,7 +65,9 @@ export default function Dashboard() {
             ))}
           </dl>
           <section aria-labelledby="paths-heading" className="space-y-3">
-            <h2 id="paths-heading" className="text-lg font-bold">By path</h2>
+            <h2 id="paths-heading" className="text-lg font-bold">
+              By path
+            </h2>
             <div className="rounded-md border bg-card">
               <Table>
                 <TableHeader>
@@ -67,7 +85,9 @@ export default function Dashboard() {
                     const s = m.paths[p];
                     return (
                       <TableRow key={p}>
-                        <TableCell><PathBadge path={p} /></TableCell>
+                        <TableCell>
+                          <PathBadge path={p} />
+                        </TableCell>
                         <TableCell className="text-right">{s?.count ?? 0}</TableCell>
                         <TableCell className="text-right">{pct(s?.valid_rate)}</TableCell>
                         <TableCell className="text-right">{msText(s?.p50_ms)}</TableCell>
@@ -80,16 +100,23 @@ export default function Dashboard() {
               </Table>
             </div>
             <p className="max-w-prose text-sm text-muted-foreground">
-              False hits cannot be counted live, because that needs a label for each answer. They are measured
-              offline on a labelled set: see <Link to="/benchmarks" className="underline">Benchmarks</Link>. In
-              exact mode, the default, a cache hit needs the same prompt text.
+              False hits cannot be counted live, because that needs a label for each answer. They are measured offline
+              on a labelled set: see{" "}
+              <Link to="/benchmarks" className="underline">
+                Benchmarks
+              </Link>
+              . In exact mode, the default, a cache hit needs the same prompt text.
             </p>
           </section>
         </>
       )}
       <section aria-labelledby="recent-heading" className="space-y-3">
-        <h2 id="recent-heading" className="text-lg font-bold">Recent requests</h2>
-        {requests.data?.length === 0 && <p className="text-sm text-muted-foreground">No requests yet. Generate one in the Playground.</p>}
+        <h2 id="recent-heading" className="text-lg font-bold">
+          Recent requests
+        </h2>
+        {requests.data?.length === 0 && (
+          <p className="text-sm text-muted-foreground">No requests yet. Generate one in the Playground.</p>
+        )}
         {!!requests.data?.length && (
           <div className="rounded-md border bg-card">
             <Table>
@@ -106,10 +133,19 @@ export default function Dashboard() {
                 {requests.data.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell>{new Date(r.ts).toLocaleTimeString()}</TableCell>
-                    <TableCell><PathBadge path={r.path} /></TableCell>
+                    <TableCell>
+                      <PathBadge path={r.path} />
+                    </TableCell>
                     <TableCell className="whitespace-normal">
-                      {r.error ? <span className="text-destructive">Failed: <span className="font-mono">{r.error}</span></span>
-                        : r.fallback_reason ? `Valid. ${reasonSentence(r.fallback_reason)}` : "Valid"}
+                      {r.error ? (
+                        <span className="text-destructive">
+                          Failed: <span className="font-mono">{r.error}</span>
+                        </span>
+                      ) : r.fallback_reason ? (
+                        `Valid. ${reasonSentence(r.fallback_reason)}`
+                      ) : (
+                        "Valid"
+                      )}
                     </TableCell>
                     <TableCell className="text-right">{msText(r.latency_ms)}</TableCell>
                     <TableCell className="text-right">{r.tokens ?? "n/a"}</TableCell>

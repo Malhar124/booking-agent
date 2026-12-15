@@ -128,7 +128,13 @@ export function Playground() {
         </h1>
         <div className="space-y-2">
           <Label htmlFor="prompt">Prompt</Label>
-          <Textarea id="prompt" rows={4} maxLength={20_000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <Textarea
+            id="prompt"
+            rows={4}
+            maxLength={20_000}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+          />
         </div>
         <div className="space-y-2">
           <span className="text-sm font-medium">Schema</span>
@@ -140,13 +146,26 @@ export function Playground() {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="max-tokens">Max tokens</Label>
-            <Input id="max-tokens" type="number" min={1} max={4096} value={Number.isNaN(maxTokens) ? "" : maxTokens}
-              onChange={(e) => setMaxTokens(e.target.valueAsNumber)} />
+            <Input
+              id="max-tokens"
+              type="number"
+              min={1}
+              max={4096}
+              value={Number.isNaN(maxTokens) ? "" : maxTokens}
+              onChange={(e) => setMaxTokens(e.target.valueAsNumber)}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="temperature">Temperature</Label>
-            <Input id="temperature" type="number" min={0} max={2} step={0.1} value={Number.isNaN(temperature) ? "" : temperature}
-              onChange={(e) => setTemperature(e.target.valueAsNumber)} />
+            <Input
+              id="temperature"
+              type="number"
+              min={0}
+              max={2}
+              step={0.1}
+              value={Number.isNaN(temperature) ? "" : temperature}
+              onChange={(e) => setTemperature(e.target.valueAsNumber)}
+            />
           </div>
         </div>
         {optionsError && <p className="text-sm text-destructive">{optionsError}</p>}
@@ -154,8 +173,13 @@ export function Playground() {
           <span id="route-label" className="text-sm font-medium">
             Route
           </span>
-          <ToggleGroup type="single" variant="outline" aria-labelledby="route-label" value={route}
-            onValueChange={(v) => v && setRoute(v as Route)}>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-labelledby="route-label"
+            value={route}
+            onValueChange={(v) => v && setRoute(v as Route)}
+          >
             {ROUTES.map((r) => (
               <ToggleGroupItem key={r} value={r} className="capitalize">
                 {r}
@@ -186,14 +210,18 @@ export function Playground() {
             Answer
           </h2>
           {!run ? (
-            <p className="text-sm text-muted-foreground">No request yet. Edit the prompt or schema, then select Generate.</p>
+            <p className="text-sm text-muted-foreground">
+              No request yet. Edit the prompt or schema, then select Generate.
+            </p>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                {run.path ? <PathBadge path={run.path.path} /> : <span className="text-sm text-muted-foreground">Routing</span>}
-                {run.path?.reason && (
-                  <span className="text-sm">{reasonSentence(run.path.reason)}</span>
+                {run.path ? (
+                  <PathBadge path={run.path.path} />
+                ) : (
+                  <span className="text-sm text-muted-foreground">Routing</span>
                 )}
+                {run.path?.reason && <span className="text-sm">{reasonSentence(run.path.reason)}</span>}
               </div>
               {result && (
                 <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
@@ -228,7 +256,11 @@ export function Playground() {
           {result && (
             <>
               <p className="flex items-center gap-1.5 text-sm font-semibold">
-                {result.valid ? <CircleCheck aria-hidden className="size-4" /> : <CircleX aria-hidden className="size-4" />}
+                {result.valid ? (
+                  <CircleCheck aria-hidden className="size-4" />
+                ) : (
+                  <CircleX aria-hidden className="size-4" />
+                )}
                 {result.valid ? "Valid against the schema" : "Not valid against the schema"}
               </p>
               <pre className="overflow-x-auto rounded-md border bg-card p-4 font-mono text-sm">
