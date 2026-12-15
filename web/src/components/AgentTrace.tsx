@@ -16,7 +16,8 @@ function describe(s: StepEvent): [string, string] {
     case "extract": {
       const kept = fields(s.values as Fields) || "nothing new";
       const dropped = fields(s.dropped as Fields);
-      return ["Fields", dropped ? `${kept}. Dropped, not in the message: ${dropped}` : kept];
+      const option = s.option ? `. Other values from the shown option: ${String(s.option)}` : "";
+      return ["Fields", (dropped ? `${kept}. Dropped, not in the message: ${dropped}` : kept) + option];
     }
     case "plan": {
       const who = s.by === "gemma" ? "Gemma" : `Rules (Gemma: ${String(s.error)})`;

@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from agent.core import Agent, Gate, GateError, State, ground, next_intent, search
+from agent.core import Agent, Gate, GateError, State, ground, named_option, next_intent, search
 from agent.llm import LLMError, Reply
 from agent.tests.fixtures import DATASET, SERVICE, FakeGate, FakeGemma, slot
 
@@ -228,3 +228,21 @@ def test_round_trip_or_one_way_picks_the_flight_search():
         next_intent(flights, "ReserveRoundtripFlights", "", "one-way instead")
         == "SearchOnewayFlight"
     )
+
+
+async def test_a_typed_booking_takes_the_values_of_the_shown_option_it_names():
+    gate = FakeGate({"Italian in San Jose": FIND, "book Il Forno at 7 pm": {"time": "7 pm"}})
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Italian in San Jose")
+    events = await say(agent, state, "book Il Forno at 7 pm")  # the model missed the name
+    assert state.pending and state.pending["args"]["restaurant_name"] == "Il Forno"
+    assert steps(events, "extract")[0]["option"] == "Il Forno"
+
+
+def test_a_named_option_is_the_one_with_the_longest_name_in_the_message():
+    shown = [{"restaurant_name": n} for n in ("Il Forno", "Il Forno Bistro", "Roma")]
+    find = "FindRestaurants"
+    assert named_option(shown, find, "book Il Forno Bistro") == shown[1]
+    assert named_option(shown, find, "book il forno, please") == shown[0]
+    assert named_option([*shown, {"restaurant_name": "Roma"}], find, "book Roma") is None
+    assert named_option(shown, find, "book a table") is None

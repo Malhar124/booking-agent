@@ -201,6 +201,23 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     return kept, dropped
 
 
+def named_option(
+    results: list[dict[str, str]], searched: str | None, message: str
+) -> dict[str, str] | None:
+    """The shown option whose name (its first shown field) the message names, else None.
+
+    The longest name wins, so "Il Forno Bistro" beats "Il Forno". Two options with the same
+    name (two Delta flights) name neither: the agent asks instead of guessing.
+    """
+    if not searched or not results:
+        return None
+    key, said = SEARCHES[searched][1][0], message.lower()
+    hits = [r for r in results if r.get(key) and r[key].lower() in said]
+    longest = max((len(r[key]) for r in hits), default=0)
+    best = [r for r in hits if len(r[key]) == longest]
+    return best[0] if len(best) == 1 else None
+
+
 def search(pool: list[dict[str, str]], args: dict[str, str]) -> list[dict[str, str]]:
     # shortcut: values are not normalized ("March 5th" vs "2019-03-05"), so dates, times and
     # counts do not filter; every option shows the user's own values. Upgrade: a date parser.
@@ -242,11 +259,13 @@ class Agent:
                 self._merge(state, kept)
                 current = state.intents.get(state.domain)
                 state.intents[state.domain] = next_intent(service, current, context, message)
+                option = self._take_named_option(state, message, kept)
                 yield {
                     "type": "step",
                     "step": "extract",
                     "values": kept,
                     "dropped": dropped,
+                    **({"option": option} if option else {}),
                     **meta,
                 }
         except GateError as e:
@@ -261,6 +280,21 @@ class Agent:
             text, trace = self._act(state, tool)
             yield {"type": "step", "step": "tool", "intent": tool, **trace}
         yield self._say(state, text)
+
+    def _take_named_option(self, state: State, message: str, said: Json) -> str | None:
+        """A typed booking that names a shown option takes its values, as the Choose button
+        does; values the user just gave win. Returns the option's name."""
+        assert state.domain
+        if not state.searched or state.intents[state.domain] != SEARCHES[state.searched][0]:
+            return None
+        option = named_option(state.results, state.searched, message)
+        if option is None:
+            return None
+        names = {s["name"] for s in self.services[state.domain]["slots"]}
+        state.slots.setdefault(state.domain, {}).update(
+            {k: v for k, v in option.items() if k in names and k not in said}
+        )
+        return option[SEARCHES[state.searched][1][0]]
 
     def _merge(self, state: State, values: Json) -> None:
         assert state.domain
