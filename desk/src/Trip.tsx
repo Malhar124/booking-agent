@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { Domain, Fields } from "./api";
-import { PRIMARY, SECONDARY, inOrder, label, shown } from "./ui";
+import { Dot, OUTLINE, inOrder, label, shown } from "./ui";
 
 // What each step cannot run without, in the order the agent asks (SGD's required slots, and NEEDS
 // in agent/travel.py). The panel shows the gaps and the quick answers fill them.
@@ -23,54 +23,52 @@ function title(domain: Domain | null, f: Fields): string {
   if (domain === "restaurant") return f.restaurant_name ?? (f.city ? `A table in ${f.city}` : "Your table");
   return "Your request";
 }
+/** The request in one line, for a phone: "New York to Chicago, March 5th". */
+export const oneLine = (domain: Domain | null, f: Fields) =>
+  [title(domain, f), f.departure_date ?? f.check_in_date ?? f.time].filter(Boolean).join(", ");
 
-// Choosing a restaurant also copies its own facts into the state: those are on its ticket.
+// Choosing a restaurant also copies its own facts into the state: those are on its row.
 const OWN_FACTS = ["phone_number", "street_address", "has_live_music", "serves_alcohol", "price_range"];
 
-/** What the agent has understood so far. It fills in as the words are read, before the reply. */
+/** What the agent has understood so far. Each dot fills as a detail is read, before the reply. */
 export function Trip({ domain, known, intent }: { domain: Domain | null; known: Fields; intent?: string }) {
+  const [open, setOpen] = useState(false); // on a phone: the details under the one line
   const given = Object.keys(known).filter((k) => !(known.restaurant_name && OWN_FACTS.includes(k)));
   const rows = inOrder([...(NEEDED[intent ?? ""] ?? []), ...given]);
   return (
-    <section aria-labelledby="trip-heading" className="overflow-hidden bg-white lg:rounded-sheet lg:shadow-sheet">
-      <div className="relative flex items-start px-4 py-3 lg:h-52 lg:p-5">
-        <div className="sky absolute inset-0 bg-[position:30%_0%] [view-transition-name:sky] lg:bg-[position:50%_100%]" />
-        <h2
-          id="trip-heading"
-          className="relative text-lg leading-tight font-bold tracking-tight text-balance text-white lg:text-[1.75rem]"
-        >
-          {title(domain, known)}
-        </h2>
-      </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted lg:p-5 lg:text-base">
-          The details you give show here. You can change any of them in a message.
-        </p>
-      ) : (
-        <dl className="flex gap-5 overflow-x-auto px-4 py-2.5 lg:block lg:px-5 lg:py-2">
-          {rows.map((k) => {
-            const v = known[k];
-            return (
-              <div
-                key={k}
-                className="shrink-0 lg:flex lg:items-baseline lg:justify-between lg:gap-4 lg:border-b lg:border-rule lg:py-2.5 lg:last:border-0"
-              >
-                <dt className="text-xs text-muted lg:text-base">{label(k)}</dt>
-                {v === undefined ? (
-                  <dd className="text-sm text-muted italic lg:text-base">Not given yet</dd>
-                ) : (
-                  <dd
-                    key={v}
-                    className="animate-fill rounded-sm text-sm font-semibold break-words lg:px-1.5 lg:text-right lg:text-base"
-                  >
-                    {shown(k, v)}
-                  </dd>
-                )}
+    <section aria-labelledby="trip-heading" className="p-4 lg:overflow-y-auto lg:p-6">
+      <h2 id="trip-heading" className="font-semibold max-lg:sr-only">
+        Request
+      </h2>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="trip-details"
+        onClick={() => setOpen(!open)}
+        className="flex min-h-12 w-full items-center justify-between gap-4 text-left lg:hidden"
+      >
+        <span className="min-w-0 truncate font-semibold">{oneLine(domain, known)}</span>
+        <span className="shrink-0 text-small underline underline-offset-4">
+          {open ? "Hide details" : "All details"}
+        </span>
+      </button>
+      <div id="trip-details" className={open ? "" : "max-lg:hidden"}>
+        {rows.length === 0 ? (
+          <p className="mt-2">The details you give show here. You can change any of them in a message.</p>
+        ) : (
+          <dl className="mt-2 space-y-2">
+            {rows.map((k) => (
+              <div key={k}>
+                <dt className="flex items-center gap-2 text-small">
+                  <Dot filled={k in known} />
+                  {label(k)}
+                </dt>
+                <dd className="pl-4 break-words">{k in known ? shown(k, known[k]!) : "Not given yet"}</dd>
               </div>
-            );
-          })}
-        </dl>
-      )}
+            ))}
+          </dl>
+        )}
+      </div>
     </section>
   );
 }
@@ -130,9 +128,9 @@ export function QuickAnswers({ slot, onSay }: { slot: string; onSay: (shown: str
           min={isoDay(0)}
           max={isoDay(364)}
           onChange={(e) => setDay(e.target.value)}
-          className="min-h-11 rounded-control border border-rule bg-white px-3 font-semibold"
+          className="min-h-12 rounded-lg border border-dark bg-light px-4"
         />
-        <button type="submit" className={PRIMARY} disabled={!day}>
+        <button type="submit" className={OUTLINE} disabled={!day}>
           Use this date
         </button>
       </form>
@@ -142,7 +140,7 @@ export function QuickAnswers({ slot, onSay }: { slot: string; onSay: (shown: str
   return choices ? (
     <div role="group" aria-label="Quick answers" className="flex flex-wrap gap-2">
       {choices.map(([text, sent]) => (
-        <button key={text} type="button" className={SECONDARY} onClick={() => onSay(text, sent)}>
+        <button key={text} type="button" className={OUTLINE} onClick={() => onSay(text, sent)}>
           {text}
         </button>
       ))}

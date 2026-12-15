@@ -1,8 +1,20 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { Trace, doing } from "./Trace";
 
 describe("Trace", () => {
+  it("opens and closes", async () => {
+    render(<Trace steps={[{ type: "step", step: "book", confirmation: "BD-1EB625" }]} />);
+    const summary = screen.getByText("How this answer was made");
+    const details = summary.closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    await userEvent.click(summary);
+    expect(details).toHaveAttribute("open");
+    await userEvent.click(summary);
+    expect(details).not.toHaveAttribute("open");
+  });
+
   it("names the shown option that a typed booking took its values from", () => {
     const extract = {
       type: "step",

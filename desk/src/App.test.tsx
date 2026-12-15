@@ -27,6 +27,15 @@ const FLIGHT = {
   link: "https://www.aviasales.com/search/NYC0503CHI1?t=UA1",
   site: "Aviasales",
 };
+const CHEAPER = {
+  airlines: "Delta",
+  outbound_departure_time: "09:40",
+  number_stops: "1",
+  price: "96 USD",
+  link: "https://www.aviasales.com/search/NYC0503CHI1?t=DL1",
+  site: "Aviasales",
+};
+const SEARCH = { site: "Aviasales", url: "https://www.aviasales.com/search/NYC0503CHI1" };
 
 function sse(events: [string, unknown][]): Response {
   const text = events.map(([e, d]) => `event: ${e}\r\ndata: ${JSON.stringify(d)}\r\n\r\n`).join("");
@@ -67,6 +76,7 @@ describe("App", () => {
       ]),
       json([reply("Please confirm.", { results: [OPTION], pending: PENDING })]),
       json([
+        { type: "step", step: "book", ...PENDING, confirmation: "BD-ABC123" },
         reply("Booked. Your confirmation number is BD-ABC123.", {
           bookings: [{ ...PENDING, confirmation: "BD-ABC123" }],
         }),
@@ -86,40 +96,102 @@ describe("App", () => {
     const card = await screen.findByRole("region", { name: "Confirm this booking" });
     expect(within(card).getByText("7 pm")).toBeInTheDocument();
     expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ index: 0 });
+    const conversation = screen.getByRole("list", { name: "Conversation" });
+    expect(within(conversation).getByText("Il Forno")).toHaveClass("text-small"); // the closed list: its names
 
-    await userEvent.click(within(card).getByRole("button", { name: "Confirm booking" }));
+    const confirm = within(card).getByRole("button", { name: "Confirm booking" });
+    expect(confirm).toHaveClass("bg-dark"); // the next action
+    await userEvent.click(confirm);
     expect(await screen.findByText(/BD-ABC123\./)).toBeInTheDocument();
+    expect(screen.getByText("BD-ABC123", { ignore: "details *" })).toHaveClass("text-data");
     const [url, init] = calls()[2]!;
     expect(url).toBe(`/v1/agent/sessions/${SID}/confirm`);
     expect(JSON.parse(String(init.body))).toEqual({ accept: true });
     expect(screen.queryByRole("region", { name: "Confirm this booking" })).not.toBeInTheDocument();
   });
 
-  it("opens a flight on the site that sells it, in a new tab, with no in-app booking", async () => {
-    const flights = { results: [FLIGHT], searched: "SearchOnewayFlight", intents: { flight: "SearchOnewayFlight" } };
-    const search = { site: "Aviasales", url: "https://www.aviasales.com/search/NYC0503CHI1" };
+  it("selects the cheapest flight, and opens the selected one on the site that sells it", async () => {
+    const flights = {
+      results: [FLIGHT, CHEAPER],
+      searched: "SearchOnewayFlight",
+      intents: { flight: "SearchOnewayFlight" },
+    };
     stubFetch(
       sse([
-        ["step", { type: "step", step: "tool", intent: "SearchOnewayFlight", args: {}, found: 1 }],
-        ["reply", reply("I found these options:", { ...flights, domain: "flight" }, { link: search })],
+        ["step", { type: "step", step: "tool", intent: "SearchOnewayFlight", args: {}, found: 2 }],
+        ["reply", reply("I found these options:", { ...flights, domain: "flight" }, { link: SEARCH })],
       ]),
     );
     render(<App />);
     await say("Flights from New York to Chicago on March 5th");
 
-    const ticket = await screen.findByRole("article", { name: "United Airlines" });
-    expect(within(ticket).getByText("Nonstop")).toBeInTheDocument();
-    const open = within(ticket).getByRole("link", { name: /^Open on Aviasales: United Airlines/ });
-    expect(open).toHaveAttribute("href", FLIGHT.link);
-    expect(open).toHaveAttribute("target", "_blank");
-    expect(open).toHaveAttribute("rel", "noopener noreferrer");
+    const delta = await screen.findByRole("radio", { name: /Delta/ });
+    expect(delta).toBeChecked();
+    const open = () => screen.getByRole("link", { name: /^Open on Aviasales/ });
+    expect(open()).toHaveAttribute("href", CHEAPER.link);
+    expect(open()).toHaveAttribute("target", "_blank");
+    expect(open()).toHaveAttribute("rel", "noopener noreferrer");
+    expect(open()).toHaveClass("bg-dark");
+
+    delta.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(screen.getByRole("radio", { name: /United Airlines/ })).toBeChecked();
+    expect(open()).toHaveAttribute("href", FLIGHT.link);
+    expect(open()).toHaveAccessibleName("Open on Aviasales: United Airlines, opens in a new tab");
+
+    expect(screen.getByText("Nonstop")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Choose/ })).not.toBeInTheDocument();
     const conversation = screen.getByRole("list", { name: "Conversation" });
     expect(within(conversation).getByRole("link", { name: /^See more on Aviasales/ })).toHaveAttribute(
       "href",
-      search.url,
+      SEARCH.url,
     );
     expect(screen.getByText(/found in the last 48 hours/)).toBeInTheDocument();
+  });
+
+  it("chooses the selected restaurant", async () => {
+    const two = [OPTION, { restaurant_name: "Zola", city: "San Jose", cuisine: "Italian" }];
+    const zola = { ...PENDING, args: { ...ARGS, restaurant_name: "Zola" } };
+    const calls = stubFetch(
+      sse([
+        ["step", { type: "step", step: "tool", intent: "FindRestaurants", args: {}, found: 2 }],
+        ["reply", reply("I found these options:\nChoose one to book it.", { ...SEARCHED, results: two })],
+      ]),
+      json([reply("Please confirm.", { results: two, pending: zola })]),
+    );
+    render(<App />);
+    await say("Italian in San Jose");
+    await userEvent.click(await screen.findByRole("radio", { name: /Zola/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Choose Zola" }));
+    await screen.findByRole("region", { name: "Confirm this booking" });
+    expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ index: 1 });
+  });
+
+  it("gives one solid key to the booking site when nothing was found", async () => {
+    const none = {
+      domain: "flight",
+      searched: "SearchOnewayFlight",
+      intents: { flight: "SearchOnewayFlight" },
+    } as const;
+    const calls = stubFetch(
+      sse([
+        ["step", { type: "step", step: "tool", intent: "SearchOnewayFlight", args: {}, found: 0 }],
+        ["reply", reply("Live flight prices are off. Search it on Aviasales.", none, { link: SEARCH })],
+      ]),
+    );
+    render(<App />);
+    await say("Flights from New York to Chicago on March 5th");
+    const site = await screen.findByRole("link", { name: /^Open on Aviasales/ });
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(site).toHaveClass("bg-dark");
+    expect(send).not.toHaveClass("bg-dark");
+
+    await userEvent.click(send); // Send is never disabled: an empty box gets the cursor
+    expect(screen.getByLabelText("Message")).toHaveFocus();
+    expect(calls()).toHaveLength(1);
+    await userEvent.type(screen.getByLabelText("Message"), "and back on the 9th");
+    expect(send).toHaveClass("bg-dark");
+    expect(site).not.toHaveClass("bg-dark");
   });
 
   it("hides the options once the user has moved on from the search", async () => {
@@ -128,7 +200,7 @@ describe("App", () => {
     render(<App />);
     await say("book Il Forno");
     expect(await screen.findByText("What time?")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Options" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Options" })).not.toBeInTheDocument();
   });
 
   it("explains a failed turn", async () => {
@@ -162,6 +234,7 @@ describe("App", () => {
     render(<App />);
     await say("book Il Forno in San Jose");
     expect(await screen.findByText("What time should the table be for?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).not.toHaveClass("bg-dark"); // the answers are equal
     await userEvent.click(screen.getByRole("button", { name: "7 pm" }));
     expect(await screen.findByRole("region", { name: "Confirm this booking" })).toBeInTheDocument();
     expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ message: "7 pm", session_id: SID });
@@ -176,22 +249,5 @@ describe("App", () => {
     await say("hi");
     await screen.findByText("Hello.");
     expect(JSON.parse(String(calls()[1]![1].body)).session_id).toBeNull();
-  });
-
-  it("shows an error that arrives while the opening transition still waits", async () => {
-    stubFetch(new Response("{}", { status: 502, statusText: "Bad Gateway" }));
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    const later = (update: () => void) => ({
-      updateCallbackDone: new Promise((r) => setTimeout(r, 50)).then(update), // the browser calls it on a later frame
-    });
-    Object.assign(document, { startViewTransition: later });
-    try {
-      render(<App />);
-      await say("hi");
-      expect(await screen.findByRole("alert")).toBeInTheDocument();
-      expect(screen.queryByText("Reading your message")).not.toBeInTheDocument();
-    } finally {
-      Reflect.deleteProperty(document, "startViewTransition");
-    }
   });
 });

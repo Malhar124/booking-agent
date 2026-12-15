@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Details, OpenLink, cheapest } from "./Ticket";
+import { Details, OpenLink, cheapest } from "./Results";
 
 describe("OpenLink", () => {
   it("shows no link that is not https", () => {
@@ -24,9 +24,13 @@ describe("Details", () => {
 });
 
 describe("cheapest", () => {
-  it("marks the one lowest price, and nothing on a tie or a single price", () => {
+  it("selects the lowest price first", () => {
     expect(cheapest([{ price: "1,120 USD" }, { price: "96 USD" }, {}])).toBe(1);
-    expect(cheapest([{ price_per_night: "$90" }, { price_per_night: "$90" }])).toBe(-1);
-    expect(cheapest([{ price: "96 USD" }, {}])).toBe(-1);
+  });
+
+  it("selects the first row of a tie, and the first row when no row has a price", () => {
+    expect(cheapest([{ price: "120 USD" }, { price: "96 USD" }, { price: "96 USD" }])).toBe(1);
+    expect(cheapest([{ price_per_night: "$90" }, { price_per_night: "$90" }])).toBe(0);
+    expect(cheapest([{ restaurant_name: "Il Forno" }, { restaurant_name: "Zola" }])).toBe(0);
   });
 });

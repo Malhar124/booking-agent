@@ -42,25 +42,22 @@ const took = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000
 export function Trace({ steps }: { steps: StepEvent[] }) {
   if (steps.length === 0) return null;
   return (
-    <details className="group text-sm">
-      <summary className="inline-flex min-h-11 items-center text-muted underline decoration-rule decoration-2 underline-offset-4 hover:text-ink">
+    <details className="text-small">
+      <summary className="inline-flex min-h-12 items-center underline underline-offset-4">
         How this answer was made
       </summary>
-      <ol className="mt-1 ml-1.5 border-l-2 border-rule">
+      <ol className="space-y-2 border-l border-dark pl-4">
         {steps.map((s, i) => {
           const [label, detail] = describe(s);
           const path = typeof s.path === "string" ? PATHS[s.path] : undefined;
           return (
-            <li
-              key={i}
-              className="relative pb-4 pl-5 before:absolute before:top-1 before:-left-[0.4375rem] before:size-3 before:rounded-full before:border-2 before:border-sky before:bg-ground last:pb-1"
-            >
-              <p className="flex flex-wrap gap-x-1.5">
-                <span className="font-semibold">{label}</span>
-                {path && <span className="text-muted">by {path}</span>}
-                {typeof s.latency_ms === "number" && <span className="text-muted">in {took(s.latency_ms)}</span>}
+            <li key={i}>
+              <p className="flex flex-wrap gap-x-1">
+                <span>{label}</span>
+                {path && <span>by {path}</span>}
+                {typeof s.latency_ms === "number" && <span>in {took(s.latency_ms)}</span>}
               </p>
-              <p className="mt-0.5 break-words text-muted">{detail}</p>
+              <p className="break-words">{detail}</p>
             </li>
           );
         })}

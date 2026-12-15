@@ -1,5 +1,4 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import {
   type AgentEvent,
   type AgentState,
@@ -12,10 +11,10 @@ import {
   agentApi,
   streamChat,
 } from "./api";
-import { Details, OpenLink, Ticket, cheapest } from "./Ticket";
+import { Details, OpenLink, Results, cheapest } from "./Results";
 import { Trace, doing } from "./Trace";
 import { QuickAnswers, Trip, ask, gaps } from "./Trip";
-import { Icon, PRIMARY, SECONDARY, Window, nameOf } from "./ui";
+import { Dot, OUTLINE, key, nameOf, solidKey } from "./ui";
 
 interface Line {
   role: "user" | "agent";
@@ -25,10 +24,10 @@ interface Line {
   options?: Fields[]; // what this answer found
 }
 
-const EXAMPLES: [Domain, string][] = [
-  ["flight", "Flights from New York to Chicago on March 5th"],
-  ["hotel", "A hotel in San Diego from March 10th for 3 nights"],
-  ["restaurant", "Italian food in San Jose"],
+const EXAMPLES = [
+  "Flights from New York to Chicago on March 5th",
+  "A hotel in San Diego from March 10th for 3 nights",
+  "Italian food in San Jose",
 ];
 const OFFLINE = "The agent is not reachable. Start it with make dev.";
 const FLIGHT_PRICES = "Prices that Aviasales users found in the last 48 hours. The site shows the price now.";
@@ -41,18 +40,18 @@ const SOURCES: Record<string, string> = {
 const DOMAINS: unknown[] = ["flight", "hotel", "restaurant"] satisfies Domain[];
 
 function Status({ health }: { health: Health | null | undefined }) {
-  if (!health) return <p className="text-sm">{health === null ? OFFLINE : "Connecting to the agent"}</p>;
+  if (!health) return <p className="text-small">{health === null ? OFFLINE : "Connecting to the agent"}</p>;
   return (
     <section aria-label="Live prices">
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small">
         {[
           ["Flights", health.flights === "travelpayouts" ? "recent prices" : "a search on Aviasales"],
           ["Hotels", health.hotels === "hasdata" ? "live prices" : "a search on Booking.com"],
           ["Restaurants", "sample data"],
         ].map(([name, what]) => (
-          <div key={name} className="flex gap-1.5">
-            <dt className="font-semibold">{name}</dt>
-            <dd className="text-muted">{what}</dd>
+          <div key={name} className="contents">
+            <dt>{name}</dt>
+            <dd>{what}</dd>
           </div>
         ))}
       </dl>
@@ -60,14 +59,11 @@ function Status({ health }: { health: Health | null | undefined }) {
   );
 }
 
-/** The listing that the agent writes out repeats the tickets: keep how many, and what to do while they are open. */
+/** The listing that the agent writes out repeats the rows: keep how many, and what to do while they are open. */
 function found(options: Fields[], text: string, open: boolean): string {
   const what = options[0]?.restaurant_name ? "restaurant" : options[0]?.hotel_name ? "hotel" : "flight";
   return `I found ${options.length} ${what}${options.length === 1 ? "" : "s"}. ${open ? text.split("\n").at(-1) : ""}`;
 }
-
-const summary = (b: Fields) =>
-  [b.restaurant_name, b.city, b.date, b.time, b.party_size && `${b.party_size} guests`].filter(Boolean).join(", ");
 
 /** The text of an answer: a question for a missing detail is asked in plain words. */
 function wording(l: Line, open: boolean): string {
@@ -83,14 +79,16 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [picked, setPicked] = useState<number | null>(null); // null: the cheapest row
   const [health, setHealth] = useState<Health | null | undefined>(undefined); // undefined: asking
   const sid = useRef<string | null>(null);
   const turn = useRef<HTMLLIElement>(null); // the user's last message
+  const box = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     agentApi.health().then(setHealth, () => setHealth(null));
   }, []);
-  // Each turn starts at the top of the screen, so a long answer is read from its start.
+  // Each turn starts at the top of the conversation, so a long answer is read from its start.
   useEffect(() => {
     turn.current?.scrollIntoView?.({ block: "start" }); // jsdom has none
   }, [lines]);
@@ -105,25 +103,21 @@ export default function App() {
       if (e.session_id) sid.current = e.session_id;
       const listed = done.some((s) => typeof s.found === "number" && s.found > 0);
       setState(e.state);
-      const text = e.state.pending ? "Check the details, then confirm the booking." : e.text; // the card has them
+      const text = e.state.pending ? "Check the details, then confirm the booking." : e.text; // the details are below
       setLines((l) => [
         ...l,
         { role: "agent", text, link: e.link, steps: done, options: listed ? e.state.results : undefined },
       ]);
     };
-    const begin = () => {
-      setLines((l) => [...l, { role: "user", text: said }]);
-      setSteps([]);
-      setError(null);
-      setBusy(true);
-    };
-    const still = !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (lines.length > 0 || still) begin();
-    else await document.startViewTransition(() => flushSync(begin)).updateCallbackDone; // else a fast error comes first
+    setLines((l) => [...l, { role: "user", text: said }]);
+    setSteps([]);
+    setError(null);
+    setPicked(null);
+    setBusy(true);
     try {
       await work(apply);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : OFFLINE);
+      setError(e instanceof ApiError ? `${e.message} Try again.` : OFFLINE);
       return false;
     } finally {
       setBusy(false);
@@ -131,7 +125,7 @@ export default function App() {
     return true;
   }
 
-  /** `sent` is what the agent reads, when a button says it differently. */
+  /** `sent` is what the agent reads, when a key says it differently. */
   async function say(said: string, sent = said) {
     if (busy) return;
     const ok = await run(said, async (apply) => {
@@ -143,14 +137,15 @@ export default function App() {
   function send(ev: FormEvent) {
     ev.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text) return box.current?.focus(); // Send is never disabled: an empty box gets the cursor
+    if (busy) return;
     setDraft("");
     void say(text);
   }
 
   const act = (said: string, call: (id: string) => Promise<AgentEvent[]>) =>
     sid.current && void run(said, async (apply) => (await call(sid.current!)).forEach(apply));
-  const choose = (o: Fields, i: number) => act(`Choose ${nameOf(o)}`, (id) => agentApi.select(id, i));
+  const choose = (o: Fields, n: number) => act(`Choose ${nameOf(o)}`, (id) => agentApi.select(id, n));
 
   function startOver() {
     sid.current = null;
@@ -159,6 +154,7 @@ export default function App() {
     setSteps([]);
     setError(null);
     setDraft("");
+    setPicked(null);
   }
 
   const started = lines.length > 0;
@@ -168,106 +164,117 @@ export default function App() {
   const read = busy ? (steps.find((s) => s.step === "extract")?.values as Fields | undefined) : undefined;
   const known: Fields = { ...(domain && state?.slots[domain]), ...read };
   const intent = domain ? state?.intents[domain] : undefined;
-  // Options belong to the search that found them: hide them once the user has moved on.
+  // Options belong to the search that found them: they close once the user has moved on.
   const searching = state?.domain && !state.pending && state.intents[state.domain] === state.searched;
-  const listing = state?.results.length ? lines.findLastIndex((l) => l.options) : -1;
+  const listing = searching && state.results.length ? lines.findLastIndex((l) => l.options) : -1;
+  const options = lines[listing]?.options ?? [];
+  const pick = picked ?? cheapest(options);
+  const chosen = options[pick];
   const answered = started && !busy && !error && !state?.pending && lines.at(-1)?.role === "agent";
   const asked = answered ? gaps(intent, known)[0] : undefined;
+  const last = lines.at(-1);
+  const handoff = last?.role === "agent" && !last.options && Boolean(last.link); // no results: the site's search
+  const solid = solidKey({
+    busy,
+    typed: draft.trim() !== "",
+    pending: Boolean(state?.pending),
+    open: listing >= 0 || handoff,
+    asked: Boolean(asked),
+  });
   const lastUser = lines.findLastIndex((l) => l.role === "user");
 
   return (
-    <div className={`relative flex min-h-dvh flex-col ${started ? "" : "isolate"}`}>
-      {!started && (
-        <div className="sky absolute inset-0 -z-10 bg-[position:70%_100%] [view-transition-name:sky] before:absolute before:inset-0 before:bg-linear-to-b before:from-[#12357f]/70 before:via-[#12357f]/45 before:to-transparent before:to-70%" />
-      )}
-
-      <header
-        className={`mx-auto flex w-full max-w-6xl items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-6 ${started ? "" : "text-white"}`}
-      >
-        <h1 className="flex min-h-11 items-center gap-2.5 text-xl font-bold tracking-tight">
-          <Window className={started ? "ring-ink!" : ""} />
-          BookingDesk
-        </h1>
+    <div className="mx-auto flex h-dvh max-w-260 flex-col px-4 pt-[env(safe-area-inset-top)] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <header className="flex min-h-16 items-center justify-between gap-4 py-2">
+        <h1 className="font-semibold">BookingDesk</h1>
         {started && (
-          <button type="button" className={SECONDARY} disabled={busy} onClick={startOver}>
+          <button type="button" className={OUTLINE} disabled={busy} onClick={startOver}>
             New request
           </button>
         )}
       </header>
 
-      <div
-        className={`mx-auto flex w-full max-w-6xl grow flex-col ${started ? "lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-12 lg:px-6" : "justify-center px-4 pb-10 sm:px-6"}`}
-      >
-        <main className={`flex min-w-0 flex-col ${started ? "grow px-4 sm:px-6 lg:px-0" : "gap-8"}`}>
-          {started ? (
-            <div className="grow py-5">
+      <div className="flex min-h-0 grow flex-col rounded-lg border border-dark lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-1">
+        <div
+          className={`min-h-0 overflow-y-auto border-dark max-lg:max-h-[50dvh] max-lg:border-b lg:border-r ${started ? "" : "max-lg:hidden"}`}
+        >
+          <Trip domain={domain} known={known} intent={intent} />
+        </div>
+
+        <main className="flex min-h-0 grow flex-col">
+          <div className="min-h-0 grow overflow-y-auto overscroll-contain px-4 pt-4 lg:px-6 lg:pt-6">
+            <div className="pb-4 lg:pb-6">
+              {!started && (
+                <div className="space-y-6">
+                  <h2 className="text-title font-semibold text-balance">What do you want to book?</h2>
+                  <ul aria-label="Examples">
+                    {EXAMPLES.map((text) => (
+                      <li key={text}>
+                        <button
+                          type="button"
+                          className="min-h-12 text-left underline underline-offset-4"
+                          onClick={() => void say(text)}
+                        >
+                          {text}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <Status health={health} />
+                </div>
+              )}
+
               <ol className="space-y-6" aria-live="polite" aria-label="Conversation">
                 {lines.map((l, i) => {
                   if (l.role === "user")
                     return (
-                      <li
-                        key={i}
-                        ref={i === lastUser ? turn : undefined}
-                        className="ml-auto w-fit max-w-[85%] scroll-mt-36 rounded-sheet rounded-br-sm bg-mist px-4 py-2.5 lg:scroll-mt-6"
-                      >
+                      <li key={i} ref={i === lastUser ? turn : undefined} className="font-semibold">
                         <span className="sr-only">You: </span>
                         {l.text}
                       </li>
                     );
-                  const open = i === listing && searching;
+                  const open = i === listing;
+                  const booked = l.steps?.find((s) => s.step === "book")?.confirmation;
                   return (
                     <li key={i} className="space-y-4">
-                      <p className="max-w-prose text-lg leading-relaxed whitespace-pre-line">
+                      <p className="whitespace-pre-line">
                         <span className="sr-only">BookingDesk: </span>
-                        {wording(l, Boolean(open))}
+                        {wording(l, open)}
                       </p>
-                      {open && (
-                        <ul className="space-y-4" aria-label="Options">
-                          {l.options!.map((o, n) => (
-                            <li key={n}>
-                              <Ticket option={o} trip={known} lowest={n === cheapest(l.options!)}>
-                                {o.link && o.site ? (
-                                  <OpenLink link={{ site: o.site, url: o.link }} name={nameOf(o)} />
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className={PRIMARY}
-                                    disabled={busy}
-                                    aria-label={`Choose ${nameOf(o)}`}
-                                    onClick={() => choose(o, n)}
-                                  >
-                                    Choose
-                                  </button>
-                                )}
-                              </Ticket>
-                            </li>
-                          ))}
-                        </ul>
+                      {typeof booked === "string" && <p className="text-data font-semibold">{booked}</p>}
+                      {open && chosen && (
+                        <>
+                          <Results options={options} picked={pick} onPick={setPicked} />
+                          <p className="text-small">{SOURCES[state!.searched!]}</p>
+                          {/* On a phone the key stays above the message box while the rows scroll. */}
+                          <div className="sticky bottom-0 flex justify-end bg-light py-4">
+                            {chosen.link && chosen.site ? (
+                              <OpenLink
+                                link={{ site: chosen.site, url: chosen.link }}
+                                name={nameOf(chosen)}
+                                solid={solid === "result" && !handoff}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                className={key(solid === "result" && !handoff)}
+                                disabled={busy}
+                                aria-label={`Choose ${nameOf(chosen)}`}
+                                onClick={() => choose(chosen, pick)}
+                              >
+                                Choose
+                              </button>
+                            )}
+                          </div>
+                        </>
                       )}
-                      {open && <p className="max-w-prose text-sm text-muted">{SOURCES[state.searched!]}</p>}
-                      {l.options && !open && (
-                        <ul className="flex flex-wrap gap-2" aria-label="Earlier options">
-                          {l.options.map((o, n) => (
-                            <li key={n}>
-                              {/* Only the last search can still be chosen from: the agent keeps no older one. */}
-                              {i === listing && !o.link ? (
-                                <button
-                                  type="button"
-                                  className={SECONDARY}
-                                  disabled={busy}
-                                  aria-label={`Choose ${nameOf(o)}`}
-                                  onClick={() => choose(o, n)}
-                                >
-                                  {nameOf(o)}
-                                </button>
-                              ) : (
-                                <span className="inline-block py-1 pr-3 text-muted">{nameOf(o)}</span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {l.link && <OpenLink link={l.link} quiet={Boolean(l.options)} />}
+                      {l.options && !open && <p className="text-small">{l.options.map(nameOf).join(", ")}</p>}
+                      {l.link &&
+                        (l.options ? (
+                          <OpenLink link={l.link} quiet />
+                        ) : (
+                          <OpenLink link={l.link} solid={i === lines.length - 1 && solid === "result"} />
+                        ))}
                       {i === lines.length - 1 && asked && (
                         <QuickAnswers key={asked} slot={asked} onSay={(text, sent) => void say(text, sent)} />
                       )}
@@ -275,30 +282,20 @@ export default function App() {
                     </li>
                   );
                 })}
-                {busy && (
-                  <li className="flex items-center gap-3 text-lg text-muted">
-                    <Window moving />
-                    {doing(steps)}
-                  </li>
-                )}
+                {busy && <li>{doing(steps)}</li>}
               </ol>
 
               {state?.pending && (
-                <section
-                  aria-labelledby="confirm-heading"
-                  className="mt-6 space-y-5 rounded-sheet bg-white p-5 shadow-sheet"
-                >
-                  <div>
-                    <h2 id="confirm-heading" className="text-xl font-bold tracking-tight">
-                      Confirm this booking
-                    </h2>
-                    <p className="text-muted">Sample data: nothing real is booked.</p>
-                  </div>
+                <section aria-labelledby="confirm-heading" className="mt-6 space-y-4 border-t border-dark pt-4">
+                  <h2 id="confirm-heading" className="font-semibold">
+                    Confirm this booking
+                  </h2>
                   <Details values={state.pending.args} />
+                  <p className="text-small">Sample data: nothing real is booked.</p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      className={PRIMARY}
+                      className={key(solid === "confirm")}
                       disabled={busy}
                       onClick={() => act("Confirm booking", (id) => agentApi.confirm(id, true))}
                     >
@@ -306,7 +303,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      className={SECONDARY}
+                      className={OUTLINE}
                       disabled={busy}
                       onClick={() => act("Cancel", (id) => agentApi.confirm(id, false))}
                     >
@@ -317,100 +314,39 @@ export default function App() {
               )}
 
               {error && (
-                <div role="alert" className="mt-6 rounded-sheet bg-white p-5 shadow-sheet">
-                  <p className="font-bold text-alert">No answer</p>
+                <div role="alert" className="mt-6 space-y-1">
+                  <p className="flex items-center gap-2 font-semibold text-error">
+                    <Dot error />
+                    No answer
+                  </p>
                   <p>{error}</p>
                 </div>
               )}
             </div>
-          ) : (
-            <div className="text-white">
-              <p className="text-[clamp(3.5rem,15vw,10rem)] leading-[0.95] font-bold tracking-[-0.045em] [font-stretch:112%]">
-                Where to?
-              </p>
-              <p className="mt-4 max-w-[34rem] text-lg leading-snug font-medium text-pretty sm:text-xl">
-                Ask for a flight, a hotel or a table in your own words. You book flights and hotels on the site that
-                sells them.
-              </p>
-            </div>
-          )}
-
-          <div
-            className={
-              started
-                ? "sticky bottom-0 z-10 -mx-4 bg-ground px-4 pt-1 sm:-mx-6 sm:px-6 pb-[max(1rem,env(safe-area-inset-bottom))]"
-                : "max-w-3xl rounded-sheet bg-white p-2 shadow-[0_24px_60px_-20px_rgb(14_29_69/0.55)]"
-            }
-          >
-            <form
-              onSubmit={send}
-              className={`flex items-center gap-2 bg-white [view-transition-name:composer] focus-within:ring-2 focus-within:ring-sky ${started ? "rounded-sheet p-2 shadow-sheet" : "rounded-control"}`}
-            >
-              <input
-                id="message"
-                aria-label="Message"
-                placeholder={started ? "Answer, or change a detail" : "Fly from Delhi to Goa on January 9th"}
-                value={draft}
-                maxLength={2000}
-                onChange={(e) => setDraft(e.target.value)}
-                autoComplete="off"
-                enterKeyHint="send"
-                className={`min-w-0 grow bg-transparent px-3 text-base outline-none placeholder:text-muted sm:text-lg ${started ? "min-h-11" : "min-h-14"}`}
-              />
-              <button
-                type="submit"
-                className={`${PRIMARY} ${started ? "" : "min-h-12"}`}
-                disabled={busy || !draft.trim()}
-              >
-                Send
-              </button>
-            </form>
-            {!started && (
-              <>
-                <ul aria-label="Examples" className="mt-2 border-t border-rule pt-2">
-                  {EXAMPLES.map(([of, text]) => (
-                    <li key={text}>
-                      <button
-                        type="button"
-                        className="flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2 text-left font-medium hover:bg-mist"
-                        onClick={() => void say(text)}
-                      >
-                        <Icon of={of} className="text-sky" />
-                        {text}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-2 border-t border-rule px-3 pt-3 pb-1.5">
-                  <Status health={health} />
-                </div>
-              </>
-            )}
           </div>
-        </main>
 
-        {started && (
-          <aside className="order-first max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:shadow-sheet lg:order-none lg:py-5">
-            <div className="lg:sticky lg:top-5 lg:space-y-5">
-              <Trip domain={domain} known={known} intent={intent} />
-              {state && state.bookings.length > 0 && (
-                <section aria-labelledby="bookings-heading" className="px-5 max-lg:hidden">
-                  <h2 id="bookings-heading" className="font-bold">
-                    Sample bookings
-                  </h2>
-                  <ul className="mt-2 space-y-3 text-sm">
-                    {state.bookings.map((b) => (
-                      <li key={b.confirmation}>
-                        <p className="text-base font-semibold">{b.confirmation}</p>
-                        <p className="text-muted">{summary(b.args)}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </div>
-          </aside>
-        )}
+          <form
+            onSubmit={send}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-t border-dark p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] lg:px-6"
+          >
+            <label htmlFor="message" className="col-span-2 max-sm:text-small sm:col-span-1 sm:font-semibold">
+              Message
+            </label>
+            <input
+              id="message"
+              ref={box}
+              value={draft}
+              maxLength={2000}
+              onChange={(e) => setDraft(e.target.value)}
+              autoComplete="off"
+              enterKeyHint="send"
+              className="min-h-12 min-w-0 rounded-lg border border-dark bg-light px-4"
+            />
+            <button type="submit" className={key(solid === "send")}>
+              Send
+            </button>
+          </form>
+        </main>
       </div>
     </div>
   );
