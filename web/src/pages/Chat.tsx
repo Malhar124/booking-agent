@@ -80,7 +80,7 @@ export default function Chat() {
   const options = searching ? state.results : [];
 
   return (
-    <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-labelledby="page-heading" className="space-y-5">
         <div className="space-y-1">
           <h1 id="page-heading" className="text-2xl font-bold">
@@ -96,7 +96,12 @@ export default function Chat() {
           <ul className="flex flex-wrap gap-2" aria-label="Examples">
             {EXAMPLES.map((x) => (
               <li key={x}>
-                <Button variant="outline" size="sm" onClick={() => setDraft(x)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-auto min-h-7 py-1 text-left whitespace-normal"
+                  onClick={() => setDraft(x)}
+                >
                   {x}
                 </Button>
               </li>
