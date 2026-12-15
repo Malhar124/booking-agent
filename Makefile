@@ -29,7 +29,7 @@ types:
 	pnpm --dir web types
 
 bench:
-	uv run python bench/scripts/run_grammar.py
+	uv run --group baseline python bench/scripts/run_grammar.py
 	uv run python bench/scripts/run_cache.py
 	uv run python bench/scripts/run_failover.py
 	uv run python bench/scripts/plots.py
