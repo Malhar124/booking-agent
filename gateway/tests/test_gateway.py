@@ -24,7 +24,7 @@ ORDER = {
 PROMPT = "Extract the order details: 2 blue shirts, size M, deliver to Pune"
 
 
-def make_client(tmp_path, **overrides) -> TestClient:
+def make_client(tmp_path, cloud=None, **overrides) -> TestClient:
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "t.db",
@@ -36,7 +36,7 @@ def make_client(tmp_path, **overrides) -> TestClient:
     )
     app = create_app(
         settings,
-        cloud_transport=httpx.ASGITransport(app=create_cloud(settings)),
+        cloud_transport=cloud or httpx.ASGITransport(app=create_cloud(settings)),
         worker_transport=httpx.ASGITransport(app=create_worker(FakeBackend())),
     )
     return TestClient(app)
@@ -53,6 +53,16 @@ def generate(client, prompt=PROMPT, schema=ORDER, **options) -> httpx.Response:
     return client.post(
         "/v1/generate", json={"prompt": prompt, "schema": schema, "options": options}
     )
+
+
+def test_cloud_json_that_breaks_the_schema_goes_to_local(tmp_path):
+    # Well-formed JSON with a wrong type: only the router's schema check can catch it.
+    text = json.dumps({"item": "shirt", "quantity": "two", "size": "M", "city": "Pune"})
+    cloud = httpx.MockTransport(lambda _: httpx.Response(200, json={"text": text, "tokens": 9}))
+    with make_client(tmp_path, cloud=cloud) as client:
+        body = generate(client).json()
+    assert body["path"] == "local" and body["fallback_reason"] == "cloud_invalid_output"
+    jsonschema.validate(body["output"], ORDER)
 
 
 def chaos(client, rate, kind="503"):
