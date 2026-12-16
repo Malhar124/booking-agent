@@ -2,9 +2,10 @@
 import type { Fields } from "./api";
 
 // A key is solid for the next action, outlined for any other, dashed when it is not available.
-// Hover adds a second pixel of line; a press swaps the two tones.
+// Hover adds a second pixel of line; a press swaps the two tones. Only the press fades: a fade when a
+// key changes from solid to outline would flash a third tone.
 const KEY =
-  "inline-flex min-h-12 items-center justify-center rounded-full border border-dark px-6 text-center font-semibold transition-colors duration-120 select-none disabled:cursor-not-allowed disabled:border-dashed disabled:bg-light disabled:text-dark disabled:shadow-none";
+  "inline-flex min-h-12 items-center justify-center rounded-full border border-dark px-6 text-center font-semibold select-none active:transition-colors active:duration-120 disabled:cursor-not-allowed disabled:border-dashed disabled:bg-light disabled:text-dark disabled:shadow-none";
 export const SOLID = `${KEY} bg-dark text-light hover:shadow-[inset_0_0_0_2px_var(--color-light)] active:bg-light active:text-dark`;
 export const OUTLINE = `${KEY} bg-light text-dark hover:shadow-[inset_0_0_0_1px_var(--color-dark)] active:bg-dark active:text-light`;
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);

@@ -36,7 +36,7 @@ export function Trip({ domain, known, intent }: { domain: Domain | null; known: 
   const given = Object.keys(known).filter((k) => !(known.restaurant_name && OWN_FACTS.includes(k)));
   const rows = inOrder([...(NEEDED[intent ?? ""] ?? []), ...given]);
   return (
-    <section aria-labelledby="trip-heading" className="p-4 lg:overflow-y-auto lg:p-6">
+    <section aria-labelledby="trip-heading" className="px-4 py-2 lg:p-6">
       <h2 id="trip-heading" className="font-semibold max-lg:sr-only">
         Request
       </h2>

@@ -196,14 +196,14 @@ export default function App() {
 
       <div className="flex min-h-0 grow flex-col rounded-lg border border-dark lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-1">
         <div
-          className={`min-h-0 overflow-y-auto border-dark max-lg:max-h-[50dvh] max-lg:border-b lg:border-r ${started ? "" : "max-lg:hidden"}`}
+          className={`min-h-0 overflow-y-auto border-dark max-lg:max-h-[50dvh] max-lg:shrink-0 max-lg:border-b lg:border-r ${started ? "" : "max-lg:hidden"}`}
         >
           <Trip domain={domain} known={known} intent={intent} />
         </div>
 
         <main className="flex min-h-0 grow flex-col">
           <div className="min-h-0 grow overflow-y-auto overscroll-contain px-4 pt-4 lg:px-6 lg:pt-6">
-            <div className="pb-4 lg:pb-6">
+            <div className="pb-4 max-lg:flex max-lg:min-h-full max-lg:flex-col lg:pb-6">
               {!started && (
                 <div className="space-y-6">
                   <h2 className="text-title font-semibold text-balance">What do you want to book?</h2>
@@ -212,7 +212,7 @@ export default function App() {
                       <li key={text}>
                         <button
                           type="button"
-                          className="min-h-12 text-left underline underline-offset-4"
+                          className="min-h-12 py-2 text-left underline underline-offset-4"
                           onClick={() => void say(text)}
                         >
                           {text}
@@ -224,11 +224,19 @@ export default function App() {
                 </div>
               )}
 
-              <ol className="space-y-6" aria-live="polite" aria-label="Conversation">
+              <ol
+                className="space-y-6 max-lg:flex max-lg:grow max-lg:flex-col"
+                aria-live="polite"
+                aria-label="Conversation"
+              >
                 {lines.map((l, i) => {
                   if (l.role === "user")
                     return (
-                      <li key={i} ref={i === lastUser ? turn : undefined} className="font-semibold">
+                      <li
+                        key={i}
+                        ref={i === lastUser ? turn : undefined}
+                        className="scroll-mt-4 font-semibold lg:scroll-mt-6"
+                      >
                         <span className="sr-only">You: </span>
                         {l.text}
                       </li>
@@ -236,8 +244,8 @@ export default function App() {
                   const open = i === listing;
                   const booked = l.steps?.find((s) => s.step === "book")?.confirmation;
                   return (
-                    <li key={i} className="space-y-4">
-                      <p className="whitespace-pre-line">
+                    <li key={i} className={`space-y-4 ${open ? "max-lg:flex max-lg:flex-col max-lg:last:grow" : ""}`}>
+                      <p className="text-pretty whitespace-pre-line">
                         <span className="sr-only">BookingDesk: </span>
                         {wording(l, open)}
                       </p>
@@ -246,8 +254,8 @@ export default function App() {
                         <>
                           <Results options={options} picked={pick} onPick={setPicked} />
                           <p className="text-small">{SOURCES[state!.searched!]}</p>
-                          {/* On a phone the key stays above the message box while the rows scroll. */}
-                          <div className="sticky bottom-0 flex justify-end bg-light py-4">
+                          {/* On a phone the key stays directly above the message box, also when the list is short. */}
+                          <div className="flex justify-end py-4 max-lg:sticky max-lg:bottom-0 max-lg:order-last max-lg:mt-auto max-lg:-mb-4 max-lg:bg-light">
                             {chosen.link && chosen.site ? (
                               <OpenLink
                                 link={{ site: chosen.site, url: chosen.link }}

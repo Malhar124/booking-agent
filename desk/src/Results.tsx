@@ -26,7 +26,7 @@ export function OpenLink(props: { link: Link; name?: string; solid?: boolean; qu
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${text}${name ? `: ${name}` : ""}, opens in a new tab`}
-      className={quiet ? "inline-flex min-h-12 items-center underline underline-offset-4" : key(solid)}
+      className={quiet ? "inline-flex min-h-12 items-center self-start underline underline-offset-4" : key(solid)}
     >
       {text}
     </a>
@@ -67,7 +67,10 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
         const price = o.price ?? o.price_per_night;
         const small = about(o);
         return (
-          <label key={n} className="flex min-h-14 items-center gap-4 border-b border-dark py-2 last:border-b-0">
+          <label
+            key={n}
+            className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 border-b border-dark py-2 last:border-b-0"
+          >
             <input
               type="radio"
               name="options"
@@ -82,12 +85,13 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
                 ))}
               </span>
             )}
-            <span className="min-w-0 grow break-words">
+            {/* Under 6rem of room, the price moves to its own line and the name keeps the width. */}
+            <span className="min-w-0 grow basis-24 break-words">
               {nameOf(o)}
               {small && <span className="block text-small">{small}</span>}
             </span>
             {(price ?? o.price_range) && (
-              <span className="shrink-0 text-right peer-checked:font-semibold">
+              <span className="ml-auto shrink-0 text-right peer-checked:font-semibold">
                 {price ? (
                   <span className="block text-data tabular-nums">{price}</span>
                 ) : (
