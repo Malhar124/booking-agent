@@ -46,16 +46,18 @@ export function cheapest(options: Fields[]): number {
 
 const stops = (n: string) => (n === "0" ? "Nonstop" : `${n} ${n === "1" ? "stop" : "stops"}`);
 
-/** The small line under a name. The API gives no stops for the way back. */
-function about(o: Fields): string {
+const list = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
+
+/** The small lines under a name. The airports are those of the way out: the way back can use others. */
+function about(o: Fields): string[] {
   if (o.outbound_departure_time) {
-    const out = o.number_stops && stops(o.number_stops);
-    return (o.inbound_departure_time ? [out && `Out: ${out}`, "Return stops: see site"] : [out])
-      .filter(Boolean)
-      .join(", ");
+    const airports = o.origin_airport && `${o.origin_airport} to ${o.destination_airport}`;
+    const out = list(airports, o.number_stops && stops(o.number_stops));
+    if (!o.inbound_departure_time) return [out];
+    return [out && `Out: ${out}`, o.return_stops ? `Return: ${stops(o.return_stops)}` : "Return stops: see site"];
   }
   const rated = [o.rating && `Rated ${o.rating}`, o.star_rating && `${o.star_rating} stars`];
-  return [...rated, o.cuisine, o.street_address].filter(Boolean).join(", ");
+  return [list(...rated, o.cuisine, o.street_address)];
 }
 
 /** The options of one search, one radio row each: the arrow keys move the choice. */
@@ -67,7 +69,6 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
       {options.map((o, n) => {
         const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean);
         const price = o.price ?? o.price_per_night;
-        const small = about(o);
         return (
           <label
             key={n}
@@ -91,7 +92,13 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
             {/* Under 6rem of room, the price moves to its own line and the name keeps the width. */}
             <span className="min-w-0 grow basis-24 break-words">
               <span className="font-semibold">{nameOf(o)}</span>
-              {small && <span className="block text-small">{small}</span>}
+              {about(o)
+                .filter(Boolean)
+                .map((line) => (
+                  <span key={line} className="block text-small">
+                    {line}
+                  </span>
+                ))}
             </span>
             {(price ?? o.price_range) && (
               <span className="ml-auto shrink-0 text-right font-semibold">

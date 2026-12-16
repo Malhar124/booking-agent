@@ -16,6 +16,9 @@ TICKETS = [
         "airline": "UA",
         "price": 120,
         "transfers": 0,
+        "return_transfers": 0,
+        "origin_airport": "LGA",
+        "destination_airport": "MDW",
         "departure_at": "2027-03-05T07:05:00-05:00",
         "link": "/search/NYC0503CHI1?t=UA1",
     },
@@ -84,6 +87,8 @@ async def test_flights_come_from_travelpayouts_with_airline_names_and_aviasales_
     assert found.options == [
         {
             "airlines": "United Airlines",
+            "origin_airport": "LGA",
+            "destination_airport": "MDW",
             "outbound_departure_time": "07:05",
             "number_stops": "0",
             "price": "120 USD",
@@ -121,6 +126,18 @@ async def test_a_round_trip_sends_the_return_date_and_the_link_has_both_dates():
     assert found.link == "https://www.aviasales.com/search/NYC0503CHI10032"
     assert found.options == [] and found.note == "Live flight prices are off."
     assert not [r for r in seen if r.url.host == "api.travelpayouts.com"]  # no token: no price call
+
+
+async def test_a_round_trip_option_has_the_stops_of_both_ways():
+    ticket = TICKETS[0] | {"return_at": "2027-03-10T18:59:00-06:00", "return_transfers": 1}
+    body = {"success": True, "currency": "usd", "data": [ticket]}
+    trip = ONE_WAY | {"return_date": "March 10th"}
+    found = await travel([], prices=httpx.Response(200, json=body)).search(
+        "SearchRoundtripFlights", trip
+    )
+    option = found.options[0]
+    assert (option["number_stops"], option["return_stops"]) == ("0", "1")
+    assert (option["origin_airport"], option["destination_airport"]) == ("LGA", "MDW")
 
 
 async def test_an_airline_the_user_names_keeps_only_its_flights():

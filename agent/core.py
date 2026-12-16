@@ -41,11 +41,27 @@ SEARCHES = {
     ),
     "SearchOnewayFlight": (
         "ReserveOnewayFlight",
-        ["airlines", "outbound_departure_time", "number_stops", "price"],
+        [
+            "airlines",
+            "origin_airport",
+            "destination_airport",
+            "outbound_departure_time",
+            "number_stops",
+            "price",
+        ],
     ),
     "SearchRoundtripFlights": (
         "ReserveRoundtripFlights",
-        ["airlines", "outbound_departure_time", "inbound_departure_time", "price"],
+        [
+            "airlines",
+            "origin_airport",
+            "destination_airport",
+            "outbound_departure_time",
+            "number_stops",
+            "inbound_departure_time",
+            "return_stops",
+            "price",
+        ],
     ),
 }
 HANDOFF = {SEARCHES[s][0] for s in LIVE}  # bookings that the site of the option makes

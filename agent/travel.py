@@ -62,6 +62,9 @@ class Ticket(BaseModel):
     departure_at: datetime
     return_at: datetime | None = None
     transfers: int = 0
+    return_transfers: int | None = None
+    origin_airport: str | None = None  # of the way out; the way back can use others
+    destination_airport: str | None = None
     link: str
 
 
@@ -170,8 +173,13 @@ class Travel:
             if want not in name.lower() or not link:
                 continue
             option = {"airlines": name, "outbound_departure_time": f"{t.departure_at:%H:%M}"}
+            if t.origin_airport and t.destination_airport:
+                option["origin_airport"] = t.origin_airport
+                option["destination_airport"] = t.destination_airport
             if t.return_at:
                 option["inbound_departure_time"] = f"{t.return_at:%H:%M}"
+                if t.return_transfers is not None:
+                    option["return_stops"] = str(t.return_transfers)
             option |= {"number_stops": str(t.transfers), "price": f"{round(t.price):,} {currency}"}
             options.append(
                 {k: v.strip() for k, v in option.items()} | {"link": link, "site": "Aviasales"}
