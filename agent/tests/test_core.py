@@ -4,7 +4,7 @@ from copy import deepcopy
 import httpx
 import pytest
 
-from agent.core import Agent, Gate, GateError, State, search
+from agent.core import Agent, Gate, GateError, State, _options, search
 from agent.llm import LLMError, Reply
 from agent.sgd import Dataset
 from agent.tests.fixtures import (
@@ -493,32 +493,29 @@ async def test_the_answer_names_the_wishes_that_nobody_checked():
 
 async def test_the_sample_data_names_the_wishes_that_it_cannot_check():
     message = "Italian in San Jose with a terrace under $30"
-    gate = FakeGate({message: FIND | {"wish": "with a terrace"}})
+    gate = FakeGate({message: FIND})
     agent, state = Agent(DATASET, gate, None), State()
     events = await say(agent, state, message)
     assert "I could not check: a price of at most $30, with a terrace." in events[-1]["text"]
 
 
 @pytest.mark.parametrize(
-    ("message", "read", "wish"),
+    ("message", "wish"),
     [
-        ("Italian in San Jose, quiet", {"wish": "quiet"}, "quiet"),
-        ("Italian in San Jose, cheap", {"wish": "cheap"}, None),  # the price has its own field
-        ("Italian in San Jose", {"wish": "Italian"}, None),
-        ("Italian in San Jose", {"wish": "with a view"}, None),  # nobody said it
+        ("Italian in San Jose, quiet", "quiet"),
+        ("Italian in San Jose, with a low price", None),  # the price has its own field
+        ("Italian in San Jose", None),
     ],
 )
-async def test_a_wish_is_what_no_other_field_holds(message, read, wish):
-    agent, state = Agent(DATASET, FakeGate({message: FIND | read}), None), State()
+async def test_a_wish_is_what_no_other_field_holds(message, wish):
+    agent, state = Agent(DATASET, FakeGate({message: FIND}), None), State()
     await say(agent, state, message)
     assert state.slots["restaurant"].get("wish") == wish
 
 
 async def test_wishes_add_up_and_one_of_them_can_go():
     first, second, third = "Italian in San Jose with a terrace", "and a quiet one", "Forget quiet"
-    gate = FakeGate(
-        {first: FIND | {"wish": "with a terrace"}, second: {"wish": "quiet"}, third: {}}
-    )
+    gate = FakeGate({first: FIND, second: {}, third: {}})
     agent, state = Agent(DATASET, gate, None), State()
     await say(agent, state, first)
     await say(agent, state, second)
@@ -604,6 +601,22 @@ async def test_the_local_model_picks_the_wish_that_goes_first():
     events = await say(agent, state, message)
     again = steps(events, "plan")[1]
     assert (again["by"], again["change"]) == ("rules", "without the price limit")
+
+
+async def test_flights_on_other_days_say_their_day():
+    flight = {"airlines": "Delta", "price": "90 USD", "departure_date": "May 3rd"}
+    flight |= {"return_date": "May 9th", "link": "https://a.example/", "site": "a.example"}
+    assert "departure date May 3rd, return date May 9th" in _options("SearchOnewayFlight", [flight])
+
+
+async def test_another_topic_takes_no_value_from_the_list_of_the_last_one():
+    message = "Now a hotel there"
+    shown = "From your trip: May 1st.\nI found these options:\n1. Delta: destination airport SAN"
+    gate = FakeGate({message: {"destination": "SAN"}})
+    agent = Agent(TRAVEL_DATASET, gate, None, Shelf({}))
+    state = State(domain="flight", searched="SearchOnewayFlight", history=[("model", shown)])
+    events = await say(agent, state, message)
+    assert steps(events, "extract")[0]["dropped"] == {"destination": "SAN"}
 
 
 async def test_a_message_that_names_the_topic_needs_no_model_for_it():

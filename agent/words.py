@@ -145,7 +145,16 @@ def topic_said(message: str) -> sgd.Domain | None:
     return topics[0] if len(topics) == 1 else None
 
 
+# "a cheaper one", "which one": no number, unless it counts something ("that one room").
+ONE_OF_THEM = (
+    r"\b(?:the|that|this|which|another|any|other|first|second|third|last|different|\w+er) one\b"
+    r"(?! (?:room|person|passenger|adult|guest|traveller|ticket|seat|night|day|star|stop)\b)"
+)
+
+
 def _number_said(value: str, said: str) -> bool:
+    if value == "1":
+        said = re.sub(ONE_OF_THEM, " ", said)
     return re.search(rf"\b({value}|{NUMBERS[int(value)]})\b", said) is not None
 
 
@@ -170,6 +179,9 @@ NO_NEED = (
     r"\b(?:forget|remove|drop|ignore|skip|never ?mind|no longer|no need|(?:is|are) not important)\b"
     r"|(?:n't|\bnot?) (?:\w+ )?(?:need|matter|care|mind|have to)\b"
 )
+# "any airline is fine", but not "are there any airlines with wifi?"
+FITS = r"(?: (?:is|are|works?|will|would|goes)\b|\s*$)"
+ANY_OF = ("airlines", "seating_class", "star_rating", "price_range", "max_price")
 EXCEPT = (
     r"\b(?:except(?: for)?|other than|apart from|avoid|anything but|without|never|not?)\b"
     r"|n't (?:want|like|fly|use|take|have|serve|sell|play)\b"
@@ -205,6 +217,11 @@ def denied(service: Json, values: Json, message: str, known: Json | None = None)
     slots = {s["name"]: s for s in service["slots"]}
     wishes = {k: w for k, w in WISH_WORDS.items() if k in slots}
     for clause in re.split(CLAUSES, _lower(message)):
+        out.cleared |= {
+            k
+            for k in ANY_OF
+            if k in wishes and re.search(rf"\bany (?:other )?(?:{wishes[k]})s?{FITS}", clause)
+        }
         if re.search(NO_NEED, clause):
             out.cleared |= {k for k, words in wishes.items() if re.search(words, clause)}
             out.cleared |= {k for k in wishes if k in known and _says(known[k], clause)}
@@ -232,10 +249,12 @@ def denied(service: Json, values: Json, message: str, known: Json | None = None)
 
 # Words that say nothing about a wish: "a hotel that is near the beach" is about a beach.
 PLAIN = set(
-    "a also an and any are at be but by can close do fewer find fine for from get give has have "
-    "hotel hotels flight flights i in is it less like me more must my near nearby need needs of "
-    "ok okay on or place please restaurant restaurants room should so some somewhere that the "
-    "there this to too want we with would really very".split()
+    "a adult adults also an and any are at be best but by can close day days do family fewer find "
+    "fine flight flights for free friend friends from get give good great guest guests has have "
+    "hotel hotels husband i in is it less like low lower me more must my near nearby need needs "
+    "nice night nights of ok okay on or our passenger passengers people person place please really "
+    "restaurant restaurants room rooms should so some somewhere that the there this ticket tickets "
+    "to too very want we wife with would".split()
 )
 
 
@@ -247,26 +266,52 @@ def split_wish(wish: str) -> list[str]:
     return [w for w in wish.split("; ") if w]
 
 
+# What no field holds: "quiet", "with a terrace", "arriving before noon". A phrase stops before the
+# next detail ("in San Diego"). The local models lost these words, or put a city in their place.
+# shortcut: the words below only. A wish in other words is lost: it is not in "I could not check".
+STYLE = (
+    "quiet|silent|cosy|cozy|romantic|modern|charming|luxury|luxurious|historic|trendy|fancy|stylish"
+    "|family[- ]run|central|downtown|beachfront|seaside|accessible|vegan|vegetarian|halal|kosher"
+    "|gluten[- ]free|organic"
+)
+WISH_SAID = re.compile(
+    r"\b(?:not )?(?:(?:with(?! (?:the |a )?(?:book|buy|purchas|find|mak|arrang|reserv|return)\w*)"
+    r"|near(?! future)|close to|next to|beside|overlooking|walking distance"
+    r"|that (?:has|have|allows?|accepts?|offers?)|where (?:we|i|you) can"
+    r"|(?:arriv|land|leav|depart)(?:e|es|s|ing) (?:before|after|by|around|early|late|in the))\b"
+    r"(?: [^\s,.;!?]+)*?(?= (?:in|from|on|for|to|and|but|or|so|with|please|at|of|under|below)\b|[,.;!?\n]|$)"
+    rf"|(?:\w+[- ])?friendly\b|(?:{STYLE})\b)",
+    re.I,
+)
+
+
+def _wishes(values: Json, message: str) -> list[str]:
+    """The wishes of a message that none of `values` holds, in the user's words."""
+    held, fields = " ".join(map(str, values.values())).lower(), "|".join(WISH_WORDS.values())
+    return [
+        m[0]
+        for clause in re.split(CLAUSES, message)
+        if not re.search(NO_NEED, _lower(clause))
+        for m in WISH_SAID.finditer(clause)
+        if any(
+            not re.search(rf"\b{w}\b", held) and not re.search(fields, w) for w in wish_words(m[0])
+        )
+    ]
+
+
+KIND_OF_FOOD = r"(?<!\bfast)(?<!\bsoul)(?<!\bstreet) (?:food|cuisine|restaurants?|places?)$"
+
+
 def own_fields(service: Json, values: Json, message: str) -> Json:
     """`values` with the limits that code reads, and a wish only for what no other field holds."""
     names, values = {s["name"] for s in service["slots"]}, dict(values)
     limit = None if trip_budget(message) else price_limit(message)
     limits = {"max_price": limit, "number_stops": stops_said(message)}
     values |= {k: str(v) for k, v in limits.items() if k in names and v is not None}
-    if isinstance(wish := values.pop("wish", None), str):
-        held = " ".join(str(v) for v in values.values()).lower()
-        words = "|".join(WISH_WORDS.values())
-        rest = [
-            part.strip()
-            for part in re.split(r"[,;.!?\n]+(?!\d)", wish)
-            if price_limit(part) is None
-            and any(
-                not re.search(rf"\b{w}\b", held) and not re.search(words, w)
-                for w in wish_words(part)
-            )
-        ]
-        if rest:
-            values["wish"] = ", ".join(rest)
+    if isinstance(food := values.get("cuisine"), str):
+        values["cuisine"] = re.sub(KIND_OF_FOOD, "", food, flags=re.I)  # "Italian food"
+    if "wish" in names and (wishes := _wishes(values, message)):
+        values["wish"] = "; ".join(dict.fromkeys(wishes))
     return values
 
 

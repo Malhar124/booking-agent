@@ -56,6 +56,7 @@ FACTS = WISHES | {
     "passengers": "{} travellers",
     "party_size": "{} guests",
 }
+DAYS = ("departure_date", "return_date")  # an option has them when its day is another one
 HANDOFF = {SEARCHES[s][0] for s in LIVE}  # bookings that the site of the option makes
 # Fields the user asks for, not properties of an option: the mock search does not filter on them.
 ASKED = ("date", "time", "passengers", "party_size", "number_of")
@@ -201,7 +202,7 @@ class Agent:
 
     def _names(self, domain: sgd.Domain) -> set[str]:
         """The slots that an option can fill. Its stops are no limit for the next search."""
-        return {s["name"] for s in self.services[domain]["slots"]} - set(sgd.LIMITS)
+        return {s["name"] for s in self.services[domain]["slots"]} - set(sgd.BY_CODE)
 
     def _intent(self, domain: sgd.Domain, name: str) -> Json:
         return next(i for i in self.services[domain]["intents"] if i["name"] == name)
@@ -225,7 +226,7 @@ class Agent:
             booked = "Nothing was booked. " if waited else ""
             yield self._say(state, f"{booked}Is there anything else I can help you with?")
             return
-        before = state.model_dump(include=WISHED)
+        before, searched = state.model_dump(include=WISHED), state.searched
         try:
             out, meta = {"domain": topic_said(message)}, {"path": "rules"}
             if out["domain"] not in self.services:
@@ -244,14 +245,12 @@ class Agent:
                 service = self.services[state.domain]
                 intent = next_intent(service, state.intents.get(state.domain), context, message)
                 heard = context  # the agent's words that can give a value
-                if self.travel and state.searched in LIVE:
-                    # Code takes the values of the option that is named, so only a question counts:
-                    # the extractor also read the city "EWR" in the list of flights.
+                if (self.travel and searched in LIVE) or (
+                    LISTING in context and intent in SEARCHES
+                ):
+                    # The extractor also copies names from a list ("EWR" as a city), so only a
+                    # question counts. A typed booking takes them from the option that it names.
                     heard = " ".join(re.findall(r"[^.?!\n]*\?", context))
-                elif context.startswith(LISTING) and intent in SEARCHES:
-                    # The extractor also copies names from the list. A booking may take them
-                    # ("book the first one"), a search may not.
-                    heard = ""
                 no = denied(service, values, message, state.slots.get(state.domain))
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")
@@ -398,7 +397,7 @@ class Agent:
         for k in no.cleared:
             slots.pop(k, None)
         if wish := values.pop("wish", ""):
-            new = [w for w in [*split_wish(no.wish), wish] if w]
+            new = [*split_wish(no.wish), *split_wish(wish)]
             slots["wish"] = "; ".join(dict.fromkeys(new[-WISHES_KEPT:]))
         elif no.wish:
             slots["wish"] = no.wish
@@ -657,7 +656,7 @@ def _options(name: str, results: list[dict[str, str]]) -> str:
     show = SEARCHES[name][1]
     lines = [
         f"{n}. {e[show[0]]}: "
-        + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in show[1:] if k in e)
+        + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in [*DAYS, *show[1:]] if k in e)
         for n, e in enumerate(results, 1)
     ]
     return "\n".join(lines)

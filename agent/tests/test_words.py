@@ -405,23 +405,67 @@ def test_words_with_no_date_are_no_date():
 
 
 @pytest.mark.parametrize(
-    ("wish", "values", "kept"),
+    ("message", "values", "wish"),
     [
-        (
-            "I can't pay more than $250 a night, so fewer stars are okay.",
-            {"max_price": "250"},
-            None,
-        ),
-        ("Find me a Japanese restaurant there", {"cuisine": "Japanese"}, None),
-        ("near the beach, under $90", {"max_price": "90"}, "near the beach"),
-        ("a quiet place with wifi", {"has_wifi": "True"}, "a quiet place with wifi"),
-        (
-            "from March 10th near the beach",
-            {"check_in_date": "March 10th"},
-            "from March 10th near the beach",
-        ),
+        ("A quiet Italian place with a terrace in Napa", {}, "quiet; with a terrace"),
+        ("A hotel near the beach in San Diego, under $90", {}, "near the beach"),
+        ("pet friendly, close to the lake and not near the airport", {}, None),
+        ("Food where we can bring a baby", {}, "where we can bring a baby"),
+        ("arriving before noon with a window seat", {}, "arriving before noon; with a window seat"),
+        ("leaving in the morning", {}, "leaving in the morning"),
+        # held by another field
+        ("A hotel with wifi", {"has_wifi": "True"}, None),
+        ("a flight with Delta, leaving March 10th", {"airlines": "Delta"}, None),
+        ("I can't pay more than $250 a night, so fewer stars are okay.", {}, None),
+        # no wish
+        ("That is perfect, thanks", {}, None),
+        ("a table with 4 people", {}, None),
+        ("Can you help me with booking a room?", {}, None),
+        ("I don't need a hotel with parking", {}, None),
+        ("Is there a cheaper one?", {}, None),
     ],
 )
-def test_a_wish_is_only_what_no_other_field_holds(wish, values, kept):
+def test_code_reads_the_wishes_that_no_other_field_holds(message, values, wish):
+    if message.startswith("pet friendly"):
+        wish = "pet friendly; close to the lake; not near the airport"
     service = with_wishes(TRAVEL_DATASET.services["Hotels_1"])
-    assert own_fields(service, values | {"wish": wish}, wish).get("wish") == kept
+    assert own_fields(service, values, message).get("wish") == wish
+
+
+@pytest.mark.parametrize(
+    ("message", "gone"),
+    [
+        ("Any airline is fine", {"airlines"}),
+        ("any other airline works too", {"airlines"}),
+        ("Do they have any direct flights?", set()),
+        ("Are there any airlines with wifi?", set()),
+    ],
+)
+def test_any_airline_takes_the_wish_for_one_airline_back(message, gone):
+    service = with_wishes(
+        SERVICE | {"slots": [*SERVICE["slots"], slot("airlines", ["Delta Airlines"])]}
+    )
+    assert denied(service, {}, message, {"airlines": "Delta Airlines"}).cleared == gone
+
+
+@pytest.mark.parametrize(
+    ("message", "kept"),
+    [
+        ("Is there a cheaper one?", {}),
+        ("I will take the first one", {}),
+        ("Which one is near the park?", {}),
+        ("One room please", {"number_of_rooms": "1"}),
+        ("just one", {"number_of_rooms": "1"}),
+        ("a room for one", {"number_of_rooms": "1"}),
+        ("1", {"number_of_rooms": "1"}),
+    ],
+)
+def test_one_is_a_number_only_when_it_counts_something(message, kept):
+    service = TRAVEL_DATASET.services["Hotels_1"]
+    assert ground(service, {"number_of_rooms": "1"}, message)[0] == kept
+
+
+def test_a_kind_of_food_has_no_word_for_food():
+    said = {"cuisine": "Italian food"}
+    assert own_fields(SERVICE, said, "Italian food in San Jose") == {"cuisine": "Italian"}
+    assert own_fields(SERVICE, {"cuisine": "Fast food"}, "Fast food") == {"cuisine": "Fast food"}

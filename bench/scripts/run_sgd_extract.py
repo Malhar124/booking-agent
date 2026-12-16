@@ -10,6 +10,7 @@ Values match SGD's accepted variants (spoken or canonical, case ignored; agent/s
   recall     share of the values the user gives in this turn (SGD's user INFORM/SELECT acts).
 "valid" is strict; values are read from the outermost {...} so prompt-only is not scored as
 empty for a code fence alone.
+The schema also has the agent's field for other wishes. SGD has no such value, so it is not scored.
 "raw" scores the model's values; "grounded" scores them after the agent's span check.
 Writes bench/results/sgd_extract.csv and bench/results/sgd_extract_summary.json.
 """
@@ -42,7 +43,9 @@ def values_of(text: str, schema: dict[str, Any], service: dict[str, Any]) -> dic
         jsonschema.validate(out, schema)
     except (ValueError, jsonschema.ValidationError):
         return {}
-    return sgd.read_extraction(out, service)  # what the agent keeps from the same output
+    values = sgd.read_extraction(out, service)  # what the agent keeps from the same output
+    values.pop("wish", None)
+    return values
 
 
 def prf(ok: int, predicted: int, hit: int, gold: int) -> dict[str, float]:
@@ -94,7 +97,9 @@ def main() -> None:
         for service in sgd.SERVICES.values()
         for c in rng.sample([c for c in all_cases if c.service == service], args.per_service)
     ]
-    schemas = {s: sgd.extraction_schema(ds.services[s]) for s in sgd.SERVICES.values()}
+    schemas = {
+        s: sgd.extraction_schema(sgd.with_wishes(ds.services[s])) for s in sgd.SERVICES.values()
+    }
 
     backend = MLXBackend(args.model)
     run = local_runners(backend, MAX_TOKENS, [])
