@@ -1,7 +1,12 @@
+import asyncio
+import gc
 import json
+import re
+import sqlite3
 
 import httpx
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 
 from agent.api import AgentSettings, create_app
@@ -19,6 +24,7 @@ def client(tmp_path):
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
     app = create_app(settings, DATASET, gate, gemma)
     with TestClient(app, base_url="http://localhost") as c:
+        c.db_path = settings.agent_db_path
         yield c
 
 
@@ -100,3 +106,93 @@ def test_the_gateway_gets_the_id_of_the_chat_request(tmp_path):
     with TestClient(app, base_url="http://localhost") as c:
         r = c.post("/v1/agent/chat", json={"message": "hello"})
     assert seen == [r.headers["x-request-id"]]
+
+
+def broken_for(client, message):
+    """The second write of a save fails for this message, as on a full disk."""
+    with sqlite3.connect(client.db_path) as db:
+        db.execute(
+            f"CREATE TRIGGER full BEFORE INSERT ON turns WHEN NEW.input = '{message}'"
+            " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+        )
+
+
+def count(client, table):
+    with sqlite3.connect(client.db_path) as db:
+        return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def test_a_turn_that_cannot_be_saved_gives_an_error_and_no_reply(client):
+    broken_for(client, "hello")
+    events = chat(client, "hello")
+    assert events[-1]["code"] == "agent_error"
+    assert "reply" not in [e.get("type") for e in events]
+
+
+def test_a_failed_save_leaves_nothing_for_the_next_one_to_commit(client):
+    broken_for(client, "hello")
+    chat(client, "hello")
+    chat(client, "Italian in San Jose")
+    assert (count(client, "sessions"), count(client, "turns")) == (1, 1)
+
+
+def test_the_reply_comes_after_the_save(client):
+    with client.stream("POST", "/v1/agent/chat", json={"message": "hello"}) as r:
+        for line in r.iter_lines():
+            if line.startswith("data:") and '"reply"' in line:
+                assert count(client, "sessions") == 1
+
+
+def test_a_program_that_reads_the_database_does_not_stop_a_save(client):
+    sid = chat(client, "Italian in San Jose")[-1]["session_id"]
+    with sqlite3.connect(client.db_path) as reader:
+        reader.execute("BEGIN")
+        reader.execute("SELECT * FROM sessions").fetchone()
+        r = client.post(f"/v1/agent/sessions/{sid}/select", json={"index": 0})
+    assert r.status_code == 200
+
+
+def test_requests_for_unknown_sessions_leave_no_lock_in_memory(client):
+    def locks():
+        gc.collect()
+        return sum(isinstance(o, asyncio.Lock) for o in gc.get_objects())
+
+    before = locks()
+    for n in range(50):
+        client.post(f"/v1/agent/sessions/{n:032x}/confirm", json={"accept": True})
+    assert locks() <= before + 1
+
+
+async def test_two_messages_of_one_session_run_one_after_the_other(tmp_path):
+    running = most = 0
+
+    class SlowGate(FakeGate):
+        async def json(self, prompt, schema, max_tokens):
+            nonlocal running, most
+            running += 1
+            most = max(most, running)
+            await asyncio.sleep(0.02)
+            running -= 1
+            return await super().json(prompt, schema, max_tokens)
+
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    gemma = FakeGemma(*[Reply("Hi!", None, 1)] * 4)
+    app = create_app(settings, DATASET, SlowGate({}), gemma)
+    async with app.router.lifespan_context(app):
+        web = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=web, base_url="http://localhost") as http:
+            r = await http.post("/v1/agent/chat", json={"message": "one"})
+            sid = re.search(r'"session_id": "(\w+)"', r.text)[1]
+            body = {"message": "again", "session_id": sid}
+            await asyncio.gather(*[http.post("/v1/agent/chat", json=body) for _ in range(3)])
+            state = (await http.get(f"/v1/agent/sessions/{sid}")).json()["state"]
+    assert most == 1 and len(state["history"]) == 8
+
+
+def test_each_turn_leaves_one_log_line_with_the_time_of_each_step(client):
+    with structlog.testing.capture_logs() as logs:
+        chat(client, "Italian in San Jose")
+    (turn,) = [entry for entry in logs if entry["event"] == "turn"]
+    assert list(turn["ms"]) == ["route", "extract", "plan", "tool"]
+    assert turn["planner"] == "gemma" and turn["outcome"] == "FindRestaurants"
+    assert "San Jose" not in str(logs)  # the log holds no words of the user

@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
-from collections import defaultdict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
+from weakref import WeakValueDictionary
 
 import aiosqlite
 import structlog
@@ -91,8 +92,10 @@ def create_app(
     travel: Search | None = None,
 ) -> FastAPI:
     cfg = settings or AgentSettings()
-    # shortcut: in-process locks, one per session seen; fine for one process, else use the DB.
-    locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+    # shortcut: in-process locks; fine for one process, else use the DB. A lock that nobody
+    # holds or waits for is deleted by itself.
+    locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+    writing = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -109,12 +112,17 @@ def create_app(
         )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(cfg.agent_db_path) as db:
+            await db.execute("PRAGMA journal_mode=WAL")  # a reader does not stop a save
             await db.executescript(SCHEMA)
             app.state.db = db
             yield
 
     app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan)
     install(app, cfg.allowed_hosts)
+
+    def turns_of(sid: str) -> asyncio.Lock:
+        """One turn at a time for each session."""
+        return locks.setdefault(sid, asyncio.Lock())
 
     async def get(sid: str) -> State | None:
         async with app.state.db.execute("SELECT state FROM sessions WHERE id = ?", (sid,)) as cur:
@@ -131,16 +139,22 @@ def create_app(
         state.history = state.history[-MAX_HISTORY:]
         now = datetime.now(UTC).isoformat()
         db = app.state.db
-        await db.execute(
-            "INSERT INTO sessions VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
-            "SET state = excluded.state, updated = excluded.updated",
-            (sid, state.model_dump_json(), now),
-        )
-        await db.execute(
-            "INSERT INTO turns (session_id, ts, kind, input, events) VALUES (?, ?, ?, ?, ?)",
-            (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
-        )
-        await db.commit()
+        async with writing:  # all sessions share one connection, so also one transaction
+            try:
+                await db.execute(
+                    "INSERT INTO sessions VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
+                    "SET state = excluded.state, updated = excluded.updated",
+                    (sid, state.model_dump_json(), now),
+                )
+                await db.execute(
+                    "INSERT INTO turns (session_id, ts, kind, input, events)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
+                )
+                await db.commit()
+            except BaseException:  # also when the client leaves: no half of a turn
+                await db.rollback()
+                raise
 
     @app.post(
         "/v1/agent/chat",
@@ -153,13 +167,22 @@ def create_app(
         sid = req.session_id or uuid.uuid4().hex
 
         async def stream() -> AsyncIterator[dict[str, str]]:
-            async with locks[sid]:
+            async with turns_of(sid):
                 state = await get(sid) or State()
                 events: list[Event] = []
+                steps: dict[str, Event] = {}
+                ms: dict[str, int] = {}
+                before = time.perf_counter()
                 try:
                     async for e in app.state.agent.turn(state, req.message):
-                        if e["type"] == "reply":
+                        if e["type"] == "reply":  # the last event
                             e = e | {"session_id": sid}
+                            # First the save: a reply must not name a session that is not there.
+                            await save(sid, state, "chat", req.message, [*events, e])
+                        else:
+                            now = time.perf_counter()
+                            steps[e["step"]], ms[e["step"]] = e, round((now - before) * 1000)
+                            before = now
                         events.append(e)
                         yield {"event": e["type"], "data": json.dumps(e, ensure_ascii=False)}
                 except Exception:
@@ -167,7 +190,16 @@ def create_app(
                     error = {"code": "agent_error", "message": "The agent failed on this message."}
                     yield {"event": "error", "data": json.dumps(error)}
                     return
-                await save(sid, state, "chat", req.message, events)
+                plan = steps.get("plan", {})
+                log.info(
+                    "turn",
+                    session_id=sid,
+                    ms=ms,
+                    planner=plan.get("by"),
+                    planner_error=plan.get("error"),
+                    outcome=plan.get("tool") or "reply",
+                    error=steps.get("error", {}).get("error"),
+                )
 
         return SSEResponse(stream())
 
@@ -177,7 +209,7 @@ def create_app(
 
     @app.post("/v1/agent/sessions/{sid}/select")
     async def select(sid: SessionId, req: SelectRequest) -> list[dict[str, Any]]:
-        async with locks[sid]:
+        async with turns_of(sid):
             state = await need(sid)
             try:
                 events: list[Event] = await app.state.agent.select(state, req.index)
@@ -188,7 +220,7 @@ def create_app(
 
     @app.post("/v1/agent/sessions/{sid}/confirm")
     async def confirm(sid: SessionId, req: ConfirmRequest) -> list[dict[str, Any]]:
-        async with locks[sid]:
+        async with turns_of(sid):
             state = await need(sid)
             events: list[Event] = app.state.agent.confirm(state, req.accept)
             await save(sid, state, "confirm", str(req.accept), events)
