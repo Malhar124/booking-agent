@@ -1,0 +1,15 @@
+{
+  "model": "mlx-community/granite-4.1-3b-4bit",
+  "conversations": 70,
+  "dev": {
+    "right": 34,
+    "of": 35
+  },
+  "held": {
+    "right": 32,
+    "of": 35
+  },
+  "credits": 435,
+  "model_calls": 146,
+  "seconds_a_conversation": 8.6
+}

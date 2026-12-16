@@ -1,0 +1,72 @@
+# macOS-26.5.1-arm64-arm-64bit arm64 python=3.11.14 mlx=0.32.5 mlx-lm=0.32.2 sentence-transformers=6.3.0 torch=2.15.0 model=mlx-community/granite-4.1-3b-4bit
+skill,set,ok,failures,credits,talk
+plain flight,dev,True,,0,Flights from New York to Chicago on March 5th
+plain flight,held,True,,0,I need to get from Boston to Miami on the 18th of March
+"plain flight, step by step",dev,True,,0,I want to fly to Denver
+"plain flight, step by step",held,True,,0,Can you find me a flight to Seattle?
+plain round trip,dev,True,,0,"A round trip from New York to Los Angeles, leaving March 10th and back on March 15th"
+plain round trip,held,True,,0,"Find me a return flight from Chicago to Denver, out on April 6th and home on April 9th"
+plain hotel,dev,True,,10,A hotel in San Diego from March 10th for 3 nights
+plain hotel,held,True,,10,"I'm looking for a place to stay in Boston, checking in April 2nd, 2 nights"
+"plain restaurant, booked",dev,True,,0,[confirm]
+"plain restaurant, booked",held,False,booked city=San Francisco; booked time=20:30,0,[confirm]
+a change of one detail,dev,True,,0,Make it March 11th
+a change of one detail,held,True,,0,"Sorry, I meant the 5th of April"
+a booking by the place in the list,dev,True,,10,Book the second one
+a booking by the place in the list,held,True,,10,"I'll take the first one, book it"
+all wishes of a flight,dev,True,,15,I need a refundable nonstop business class flight for 2 people from New York to Los Angeles on March 10th
+all wishes of a flight,held,False,no options; does not admit: refundable,0,"Find a direct flight in first class from San Francisco to Boston on April 14th, it has to be refundable"
+nonstop,dev,True,,0,A nonstop flight from Chicago to New York on March 17th
+nonstop,held,True,,0,"Boston to Los Angeles on March 23rd, but only direct flights"
+"nonstop, said later",dev,True,,0,Only nonstop please
+"nonstop, said later",held,True,,0,I don't want any layovers
+a price limit for a flight,dev,True,,0,Flights from New York to Miami on March 12th for less than $200
+a price limit for a flight,held,True,,0,I have at most 180 dollars for a flight from Austin to Denver on April 21st
+a price limit for a hotel,dev,True,,10,"A hotel in Seattle from March 10th for 2 nights, under $150 a night"
+a price limit for a hotel,held,True,,10,"Hotel in Denver, 3 nights from April 5th, my budget is 200 dollars per night"
+a wish with no field,dev,True,,10,A hotel near the beach in San Diego from March 10th for 3 nights
+a wish with no field,held,True,,10,"I want a hotel with a swimming pool in Los Angeles, April 10th, 2 nights"
+"stars, wifi and rooms",dev,True,,10,"A 4 star hotel with wifi in Chicago from March 10th for 2 nights, 2 rooms"
+"stars, wifi and rooms",held,False,no options; does not admit: room,0,"Three rooms in a five-star hotel in Paris for 2 nights from April 3rd, with internet"
+a wish that nobody can check,dev,True,,0,A quiet Italian restaurant with a terrace in San Jose
+a wish that nobody can check,held,True,,0,"Seafood in San Francisco, somewhere with a nice view"
+a typed yes,dev,True,,0,"Yes, book it"
+a typed yes,held,True,,0,"yep, go ahead"
+a typed no,dev,True,,0,"No, don't book it"
+a typed no,held,True,,0,cancel that
+a question does not lose the booking,dev,True,,0,[confirm]
+a question does not lose the booking,held,True,,0,yes
+not yet,dev,True,,0,Don't book anything yet
+not yet,held,True,,10,"I do not want to reserve now, just looking"
+a question with a booking word,dev,True,,0,Is the booking refundable?
+a question with a booking word,held,True,,0,Do I need a reservation there?
+except,dev,True,,0,"Flights from New York to Boston on March 22nd, anything except Delta Airlines"
+except,held,True,,0,"Fly from Los Angeles to Chicago on April 1st, but not with United Airlines"
+a wish that is not needed,dev,True,,10,"A hotel in Denver from March 15th for 2 nights, I don't need wifi"
+a wish that is not needed,held,True,,0,"French food in San Francisco, no need for live music"
+remove a filter,dev,True,,0,Forget the alcohol part
+remove a filter,held,True,,20,The stars don't matter after all
+remove the airline,dev,True,,0,Any airline is fine
+remove the airline,held,True,,0,"Never mind the airline, show me all"
+no flight on that day,dev,True,,15,A flight from Boston to Denver on March 5th
+no flight on that day,held,True,,15,I need to fly from Seattle to Austin on March 12th
+no hotel under the price,dev,True,,20,"A 5 star hotel in Aspen from March 10th for 2 nights, under $900 a night"
+no hotel under the price,held,True,,20,"Hotel in Aspen with 5 stars, 3 nights from March 20th, max $1000 per night"
+a cheaper one,dev,True,,20,Is there a cheaper one?
+a cheaper one,held,True,,0,Do you have anything cheaper?
+the hotel of the trip,dev,True,,10,Now the hotel
+the hotel of the trip,held,True,,10,I also need a hotel there
+the nights of a round trip,dev,True,,10,And a hotel
+the nights of a round trip,held,True,,10,Can you find me a hotel for that trip?
+dinner on the trip,dev,True,,0,[confirm]
+dinner on the trip,held,True,,10,[confirm]
+"the price is firm, the day is not",dev,False,max_price=190,15,"New York to Miami on March 10th, nonstop, and not more than $190. Another day is fine too."
+"the price is firm, the day is not",held,True,,15,A direct flight from Los Angeles to Austin on April 20th for at most $205. I can shift the day a little.
+"nonstop is firm, the price is not",dev,True,,15,"It must be nonstop: Boston to Los Angeles on April 15th. Under $150 would be nice, but I can pay more."
+"nonstop is firm, the price is not",held,True,,15,"Chicago to New York on March 24th, below $120 if you can. I really need a direct flight, so the price can be higher."
+"the hotel price is firm, the stars are not",dev,True,,20,"A 5-star hotel in Chicago from March 24th for 2 nights. I can't pay more than $250 a night, so fewer stars are okay."
+"the hotel price is firm, the stars are not",held,True,,20,"Hotel in Denver on April 9th for 3 nights. Five stars would be great, but $200 a night is the maximum."
+a round trip on a day without flights,dev,True,,15,"A round trip from Boston to Denver, leaving March 5th and back on March 9th"
+a round trip on a day without flights,held,True,,15,"Seattle to Austin and back, March 12th to March 17th"
+a budget for the whole trip,dev,True,,10,Now a hotel for those nights
+a budget for the whole trip,held,True,,10,And where can I stay?
