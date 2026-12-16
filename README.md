@@ -55,7 +55,8 @@ every step of the last answer under "How this answer was made":
    or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
    booking, books the current search; a search word searches; anything else keeps the intent.
-4. **Plan.** Gemma 4 31B (Gemini API) picks a tool by name or answers in text. With no
+4. **Plan.** Gemma 4 31B (Gemini API; `GEMMA_MODEL` can name another model, see
+   [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) picks a tool by name or answers in text. With no
    `GEMINI_API_KEY`, or when Gemma fails, rules from the SGD schema decide.
 5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
    - Flights and hotels: a search asks for live prices (Travelpayouts for flights, HasData

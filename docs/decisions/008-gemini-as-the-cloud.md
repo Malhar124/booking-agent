@@ -37,6 +37,24 @@ Two faults that the canned answers had hidden are fixed:
 Through the gateway with a 6 s limit, 18 of 24 calls gave a valid answer (median 2.5 s, max 5.6 s).
 10 of the 18 took more than 2 s, so the default limit would have lost them. The other 6 were 429.
 
+### BookingDesk's planner
+On the same day, Gemma 4 31B planned 1 of 5 messages. The API was unavailable for the others (a
+5xx answer or a timeout), and the rules planned them. `GEMMA_MODEL` can name a Gemini model, with no code change.
+Limits are per model, so a planner model other than `CLOUD_MODEL` keeps its own 15 requests a minute.
+`gemini-3.1-flash-lite` planned 10 of 10 messages in the app (median 3.7 s, max 9.2 s).
+
+The next step on the same 40 SGD turns, with SGD's own values (the method of `run_sgd_planner.py`):
+
+| Planner | Correct | Time (median) |
+|---|---|---|
+| Rules, no network | 39 of 40 | 0 s |
+| `gemini-3.1-flash-lite` | 36 of 40 | 1.7 s |
+| `gemini-3.5-flash-lite` | 34 of 40 | 2.3 s |
+
+Each wrong step of 3.1 was a search in place of a reply, for example after "Thanks, bye". The
+repository's default stays Gemma 4 31B (ADR-003). The app's own limit is now 15 requests a minute,
+not 30.
+
 ## Alternatives considered
 
 ### `response_format: json_schema`
