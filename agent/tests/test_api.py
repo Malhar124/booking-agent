@@ -3,6 +3,7 @@ import gc
 import json
 import re
 import sqlite3
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -20,14 +21,18 @@ FIND = {"cuisine": "Italian", "city": "San Jose"}
 TABLES = ("sessions", "turns")
 
 
-@pytest.fixture
-def client(tmp_path):
+def desk(tmp_path, **settings) -> TestClient:
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
     gemma = FakeGemma(*[Reply("Hi!", 1)] * 9)
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
-    app = create_app(settings, DATASET, gate, gemma)
-    with TestClient(app, base_url="http://localhost") as c:
-        c.db_path = settings.agent_db_path
+    cfg = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **settings)
+    client = TestClient(create_app(cfg, DATASET, gate, gemma), base_url="http://localhost")
+    client.db_path = cfg.agent_db_path
+    return client
+
+
+@pytest.fixture
+def client(tmp_path):
+    with desk(tmp_path) as c:
         yield c
 
 
@@ -175,6 +180,74 @@ def test_a_program_that_reads_the_database_does_not_stop_a_save(client):
         reader.execute("SELECT * FROM sessions").fetchone()
         r = client.post(f"/v1/agent/sessions/{sid}/select", json={"index": 0})
     assert r.status_code == 200
+
+
+def test_a_deleted_conversation_leaves_nothing_in_the_files(client):
+    def in_files(text):
+        return any(text in f.read_bytes() for f in client.db_path.parent.iterdir())
+
+    sid = chat(client, "Italian in San Jose")[-1]["session_id"]
+    other = chat(client, "hello")[-1]["session_id"]
+    assert in_files(b"San Jose")
+    assert client.delete(f"/v1/agent/sessions/{sid}").status_code == 204
+    assert not in_files(b"San Jose") and in_files(b"hello")
+    assert client.delete(f"/v1/agent/sessions/{sid}").status_code == 204  # sent again
+    assert client.get(f"/v1/agent/sessions/{sid}").status_code == 404
+    assert client.get(f"/v1/agent/sessions/{other}").status_code == 200
+    assert (count(client, "sessions"), count(client, "turns")) == (1, 1)
+
+
+def test_conversations_are_deleted_after_the_time_limit(tmp_path):
+    def age(days):
+        with sqlite3.connect(tmp_path / "agent.db") as db:
+            then = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+            db.execute("UPDATE sessions SET updated = ?", (then,))
+
+    with desk(tmp_path, keep_days=30) as client:
+        chat(client, "old")
+        age(29)
+        chat(client, "new")
+        assert (count(client, "sessions"), count(client, "turns")) == (2, 2)
+        age(31)
+        chat(client, "newer")  # a save also deletes
+        assert (count(client, "sessions"), count(client, "turns")) == (1, 1)
+        age(31)
+    with desk(tmp_path, keep_days=30) as client:  # a start also deletes
+        assert (count(client, "sessions"), count(client, "turns")) == (0, 0)
+
+
+async def test_a_message_that_waits_while_its_session_is_deleted_gives_an_error(tmp_path):
+    started, go = asyncio.Event(), asyncio.Event()
+
+    class SlowGate(FakeGate):
+        async def json(self, prompt, schema, max_tokens):
+            if "slow" in prompt:
+                started.set()
+                await go.wait()
+            return await super().json(prompt, schema, max_tokens)
+
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    app = create_app(settings, DATASET, SlowGate({}), FakeGemma(*[Reply("Hi!", 1)] * 4))
+    async with app.router.lifespan_context(app):
+        web = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=web, base_url="http://localhost") as http:
+            r = await http.post("/v1/agent/chat", json={"message": "one"})
+            sid = re.search(r'"session_id": "(\w+)"', r.text)[1]
+
+            def say(text):
+                body = {"message": text, "session_id": sid}
+                return asyncio.create_task(http.post("/v1/agent/chat", json=body))
+
+            slow = say("slow")
+            await started.wait()
+            delete = asyncio.create_task(http.delete(f"/v1/agent/sessions/{sid}"))
+            await asyncio.sleep(0.02)
+            late = say("late")
+            await asyncio.sleep(0.02)
+            go.set()
+            assert '"reply"' in (await slow).text and (await delete).status_code == 204
+            assert "session_not_found" in (await late).text
+            assert (await http.get(f"/v1/agent/sessions/{sid}")).status_code == 404
 
 
 def hotel_app(tmp_path, calls, **settings):

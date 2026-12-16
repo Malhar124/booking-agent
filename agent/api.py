@@ -11,7 +11,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 from weakref import WeakValueDictionary
@@ -41,11 +41,14 @@ CREATE TABLE IF NOT EXISTS turns (
   id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, ts TEXT NOT NULL,
   kind TEXT NOT NULL, input TEXT NOT NULL, events TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sessions_updated ON sessions(updated);
+CREATE INDEX IF NOT EXISTS turns_session ON turns(session_id);
 CREATE TABLE IF NOT EXISTS used (
   day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what)
 );
 """
 SessionId = Annotated[str, PathParam(pattern=SESSION_ID)]
+NO_SESSION = {"code": "session_not_found", "message": "no such session: start a new chat"}
 
 
 class AgentSettings(BaseSettings):
@@ -58,6 +61,7 @@ class AgentSettings(BaseSettings):
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
+    keep_days: int = Field(30, ge=1)  # a conversation is deleted this long after its last turn
     allowed_hosts: list[str] = [*LOCAL_HOSTS]  # names that clients may use for the agent
     sgd_path: Path = sgd.DATA_PATH
 
@@ -119,8 +123,11 @@ def create_app(
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(cfg.agent_db_path) as db:
             await db.execute("PRAGMA journal_mode=WAL")  # a reader does not stop a save
+            await db.execute("PRAGMA secure_delete=ON")  # deleted text does not stay in the file
             await db.executescript(SCHEMA)
             app.state.db = db
+            async with transaction():
+                await forget_old()
             yield
 
     app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan)
@@ -138,7 +145,7 @@ def create_app(
     async def need(sid: str) -> State:
         state = await get(sid)
         if state is None:
-            raise _error(404, "session_not_found", "no such session: start a new chat")
+            raise HTTPException(404, detail=NO_SESSION)
         return state
 
     @asynccontextmanager
@@ -151,6 +158,17 @@ def create_app(
             except BaseException:  # also when the client leaves: no half of a turn
                 await app.state.db.rollback()
                 raise
+
+    async def forget(where: str, value: str) -> None:
+        """Delete conversations, in a transaction. `where` is text of this file, never input."""
+        db = app.state.db
+        ids = f"SELECT id FROM sessions WHERE {where}"
+        await db.execute(f"DELETE FROM turns WHERE session_id IN ({ids})", (value,))
+        await db.execute(f"DELETE FROM sessions WHERE {where}", (value,))
+
+    async def forget_old() -> None:
+        oldest = datetime.now(UTC) - timedelta(days=cfg.keep_days)
+        await forget("updated < ?", oldest.isoformat())
 
     async def claim(what: str, n: int, limit: int) -> bool:
         """Count n uses of `what` today. False, and nothing is counted, when they pass the limit."""
@@ -176,6 +194,7 @@ def create_app(
                 "INSERT INTO turns (session_id, ts, kind, input, events) VALUES (?, ?, ?, ?, ?)",
                 (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
             )
+            await forget_old()
 
     @app.post(
         "/v1/agent/chat",
@@ -189,7 +208,11 @@ def create_app(
 
         async def stream() -> AsyncIterator[dict[str, str]]:
             async with turns_of(sid):
-                state = await get(sid) or State()
+                state = await get(sid)
+                if state is None and req.session_id:  # deleted while this message waited
+                    yield {"event": "error", "data": json.dumps(NO_SESSION)}
+                    return
+                state = state or State()
                 events: list[Event] = []
                 steps: dict[str, Event] = {}
                 ms: dict[str, int] = {}
@@ -227,6 +250,15 @@ def create_app(
     @app.get("/v1/agent/sessions/{sid}", response_model=Session)
     async def session(sid: SessionId) -> Session:
         return Session(session_id=sid, state=await need(sid))
+
+    @app.delete("/v1/agent/sessions/{sid}", status_code=204)
+    async def delete(sid: SessionId) -> None:
+        """Also 204 for a session that is already gone, so a request can be sent again."""
+        async with turns_of(sid):
+            async with transaction():
+                await forget("id = ?", sid)
+            async with writing:  # the text is also in the write-ahead log: empty it now
+                await app.state.db.execute_fetchall("PRAGMA wal_checkpoint(TRUNCATE)")
 
     @app.post("/v1/agent/sessions/{sid}/select")
     async def select(sid: SessionId, req: SelectRequest) -> list[dict[str, Any]]:
