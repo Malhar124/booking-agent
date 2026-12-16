@@ -26,6 +26,7 @@ Event = dict[str, Any]
 
 HISTORY = 6  # earlier messages Gemma sees (even, so they start with a user message)
 SHOWN = 3  # search results per answer
+LISTING = "I found these options:"  # the first line of an answer that lists results
 # search intent -> (booking intent, fields shown for each result; the first one names it)
 SEARCHES = {
     "FindRestaurants": (
@@ -278,10 +279,15 @@ class Agent:
                 )
                 values = sgd.read_extraction(out, self.services[state.domain])
                 service = self.services[state.domain]
-                kept, dropped = ground(service, values, f"{context}\n{message}")
+                intent = next_intent(service, state.intents.get(state.domain), context, message)
+                # A search after a list uses only the user's words: the extractor also copies
+                # names from the list. A booking may take them ("book the first one").
+                listed = context.startswith(LISTING) and intent in SEARCHES
+                kept, dropped = ground(
+                    service, values, message if listed else f"{context}\n{message}"
+                )
                 self._merge(state, kept)
-                current = state.intents.get(state.domain)
-                state.intents[state.domain] = next_intent(service, current, context, message)
+                state.intents[state.domain] = intent
                 option = self._take_named_option(state, message, kept)
                 yield {
                     "type": "step",
@@ -505,4 +511,4 @@ def _listing(name: str, results: list[dict[str, str]], then: str) -> str:
         + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in show[1:] if k in e)
         for n, e in enumerate(results, 1)
     ]
-    return "I found these options:\n" + "\n".join(lines) + f"\n{then}"
+    return f"{LISTING}\n" + "\n".join(lines) + f"\n{then}"

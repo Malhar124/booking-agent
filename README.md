@@ -50,7 +50,8 @@ every step of the last answer under "How this answer was made":
    `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
    lists it.
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
-   agent's last message; a number may appear as its word ("two" for 2). An enum value needs a sign there: its digit or number word, its name,
+   agent's last message; a number may appear as its word ("two" for 2). After a list of results, a
+   search uses only the user's message, so "In Oakland" takes no restaurant from the list. An enum value needs a sign there: its digit or number word, its name,
    or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
    booking, books the current search; a search word searches; anything else keeps the intent.

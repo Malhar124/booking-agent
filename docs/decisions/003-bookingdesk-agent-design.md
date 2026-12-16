@@ -25,7 +25,9 @@ Each user message runs one turn (`agent/core.py`):
    list of `{slot, value}` pairs, so the model can name the slots in any order. Code keeps an enum slot's value only if SGD lists it. 160 tokens.
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
    agent's last message (SGD's own rule for non-categorical slots); a number may appear as its
-   word ("two" for 2). An enum value needs a sign
+   word ("two" for 2). After a list of results, a search uses only the user's message: the model
+   also copied a restaurant from the list. A booking may still take it ("book the first one").
+   An enum value needs a sign
    there: its digit or number word, its name, or a topic word. `dontcare` needs a phrase such
    as "any" or "doesn't matter". Code then picks the intent from the user's words
    (`next_intent`): a booking word, or yes to an agent question that offers a booking, books

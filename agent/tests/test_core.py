@@ -284,6 +284,27 @@ async def test_a_value_the_user_gives_wins_over_the_named_option():
     assert state.slots[state.domain]["price_range"] == "cheap"
 
 
+async def test_a_new_search_takes_no_value_from_the_list_before_it():
+    # The extractor copies from the agent's list: "In Fremont" also gave a name and a price range.
+    copied = {"restaurant_name": "Il Forno", "price_range": "moderate"}
+    gate = FakeGate({"Italian in San Jose": FIND, "In Fremont": {"city": "Fremont"} | copied})
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Italian in San Jose")
+    events = await say(agent, state, "In Fremont")
+    assert state.slots[state.domain] == {"cuisine": "Italian", "city": "Fremont"}
+    assert steps(events, "extract")[0]["dropped"] == copied
+
+
+async def test_a_booking_may_take_the_name_from_the_list():
+    gate = FakeGate(
+        {"Italian in San Jose": FIND, "book the first one": {"restaurant_name": "Il Forno"}}
+    )
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Italian in San Jose")
+    await say(agent, state, "book the first one")
+    assert state.slots[state.domain]["restaurant_name"] == "Il Forno"
+
+
 BAHIA = {
     "hotel_name": "Bahia Resort Hotel",
     "price_per_night": "$270",
