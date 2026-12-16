@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from gateway.config import Settings
 from gateway.core.schema_canon import canonical_json, grammar_for
 from gateway.grammar.schema_to_cfg import SchemaError
+from gateway.middleware import install
 from gateway.mock_cloud.chaos import Chaos
 from gateway.worker.prompt import build_messages
 
@@ -37,6 +38,7 @@ def create_app(
     settings = settings or Settings()
     rng = rng or random.Random()
     app = FastAPI(title="SchemaGate mock cloud")
+    install(app)
     app.state.chaos = Chaos()
 
     @app.get("/healthz")

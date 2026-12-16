@@ -63,7 +63,7 @@ def gateway(tmp: Path) -> TestClient:
         cloud_transport=httpx.ASGITransport(app=create_cloud(settings)),
         worker_transport=httpx.ASGITransport(app=create_worker(FakeBackend())),
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost")
 
 
 def ask(c: TestClient, text: str, use_cache: bool) -> dict[str, Any]:

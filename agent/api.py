@@ -27,6 +27,7 @@ from agent import sgd
 from agent.core import Agent, Event, Gate, JsonSource, Planner, Search, State
 from agent.llm import Gemma
 from agent.travel import Travel
+from gateway.middleware import LOCAL_HOSTS, install
 
 log = structlog.get_logger()
 SESSION_ID = r"^[0-9a-f]{32}$"
@@ -52,6 +53,7 @@ class AgentSettings(BaseSettings):
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
+    allowed_hosts: list[str] = [*LOCAL_HOSTS]  # names that clients may use for the agent
     sgd_path: Path = sgd.DATA_PATH
 
 
@@ -112,6 +114,7 @@ def create_app(
             yield
 
     app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan)
+    install(app, cfg.allowed_hosts)
 
     async def get(sid: str) -> State | None:
         async with app.state.db.execute("SELECT state FROM sessions WHERE id = ?", (sid,)) as cur:

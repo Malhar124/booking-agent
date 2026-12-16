@@ -14,7 +14,7 @@ CASES = json.loads((Path(__file__).parents[2] / "bench/datasets/schemas.json").r
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(create_app(FakeBackend())) as c:
+    with TestClient(create_app(FakeBackend()), base_url="http://localhost") as c:
         yield c
 
 

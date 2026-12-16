@@ -39,7 +39,7 @@ def make_client(tmp_path, cloud=None, **overrides) -> TestClient:
         cloud_transport=cloud or httpx.ASGITransport(app=create_cloud(settings)),
         worker_transport=httpx.ASGITransport(app=create_worker(FakeBackend())),
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture
@@ -203,7 +203,7 @@ def test_mock_cloud_real_mode_forwards_to_an_openai_compatible_api(tmp_path):
         cloud_model="m",
     )
     cloud = create_cloud(settings, http=httpx.AsyncClient(transport=httpx.MockTransport(provider)))
-    with TestClient(cloud) as c:
+    with TestClient(cloud, base_url="http://localhost") as c:
         r = c.post("/v1/generate", json={"prompt": PROMPT, "schema": ORDER})
     assert r.json() == {
         "text": '{"item":"shirt","quantity":2,"size":"M","city":"Pune"}',
@@ -237,7 +237,8 @@ def test_only_the_cloud_timeout_setting_limits_a_cloud_call(tmp_path):
 def test_a_provider_answer_without_text_is_a_502(answer):
     settings = Settings(_env_file=None, cloud_mode="real", cloud_api_base="https://llm.test/v1")
     provider = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
-    with TestClient(create_cloud(settings, http=httpx.AsyncClient(transport=provider))) as c:
+    cloud = create_cloud(settings, http=httpx.AsyncClient(transport=provider))
+    with TestClient(cloud, base_url="http://localhost") as c:
         r = c.post("/v1/generate", json={"prompt": PROMPT, "schema": ORDER})
     assert r.status_code == 502 and r.json() == {"error": "provider sent no answer"}
 

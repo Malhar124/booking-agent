@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from gateway.middleware import LOCAL_HOSTS
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -13,6 +15,7 @@ class Settings(BaseSettings):
     gateway_port: int = 8000
     mock_cloud_port: int = 8001
     worker_port: int = 8002
+    allowed_hosts: list[str] = [*LOCAL_HOSTS]  # names that clients may use for the gateway
 
     local_model: str = "mlx-community/Qwen2.5-3B-Instruct-4bit"
     embed_model: str = "BAAI/bge-small-en-v1.5"  # "fake": hashing embedder for tests and CI

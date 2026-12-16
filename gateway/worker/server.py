@@ -26,6 +26,7 @@ from gateway.config import Settings
 from gateway.grammar.masker import Masker
 from gateway.grammar.sampler import LogitsFn, generate
 from gateway.grammar.schema_to_cfg import Node, SchemaError, compile_schema
+from gateway.middleware import install
 from gateway.worker.prompt import build_messages
 
 log = structlog.get_logger()
@@ -86,6 +87,7 @@ def create_app(backend: Backend | None = None) -> FastAPI:
         executor.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(title="SchemaGate worker", lifespan=lifespan)
+    install(app)
     app.state.backend = backend
 
     @app.get("/healthz")

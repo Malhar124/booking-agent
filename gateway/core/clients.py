@@ -9,6 +9,8 @@ from typing import Any
 
 import httpx
 
+from gateway.middleware import forward
+
 
 class CloudError(Exception):
     def __init__(self, reason: str) -> None:
@@ -70,7 +72,7 @@ class LocalClient:
             "temperature": temperature,
         }
         try:
-            async with self.http.stream("POST", "/generate", json=body) as r:
+            async with self.http.stream("POST", "/generate", json=body, headers=forward()) as r:
                 if r.status_code != 200:
                     raise LocalError(f"worker_{r.status_code}")
                 async for line in r.aiter_lines():

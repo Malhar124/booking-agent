@@ -1,9 +1,11 @@
 import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from agent.api import AgentSettings, create_app
+from agent.core import Gate
 from agent.llm import Reply
 from agent.tests.fixtures import DATASET, FakeGate, FakeGemma
 
@@ -15,7 +17,8 @@ def client(tmp_path):
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
     gemma = FakeGemma(Reply("", "FindRestaurants", 1), Reply("", "ReserveRestaurant", 1))
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
-    with TestClient(create_app(settings, DATASET, gate, gemma)) as c:
+    app = create_app(settings, DATASET, gate, gemma)
+    with TestClient(app, base_url="http://localhost") as c:
         yield c
 
 
@@ -79,5 +82,21 @@ def test_healthz_names_the_planner_and_the_travel_searches(client):
 )
 def test_healthz_names_the_first_source_of_flights(tmp_path, keys, flights):
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **keys)
-    with TestClient(create_app(settings, DATASET, FakeGate({}), FakeGemma())) as c:
+    app = create_app(settings, DATASET, FakeGate({}), FakeGemma())
+    with TestClient(app, base_url="http://localhost") as c:
         assert c.get("/healthz").json()["flights"] == flights
+
+
+def test_the_gateway_gets_the_id_of_the_chat_request(tmp_path):
+    seen = []
+
+    def gateway(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["x-request-id"])
+        return httpx.Response(200, json={"valid": True, "output": {"domain": "other"}})
+
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    gate = Gate("http://gateway", httpx.MockTransport(gateway))
+    app = create_app(settings, DATASET, gate, FakeGemma(Reply("Hi!", None, 1)))
+    with TestClient(app, base_url="http://localhost") as c:
+        r = c.post("/v1/agent/chat", json={"message": "hello"})
+    assert seen == [r.headers["x-request-id"]]

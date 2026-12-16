@@ -21,6 +21,7 @@ from agent import sgd
 from agent.dates import CLOCK, clock_times, month_days
 from agent.llm import LLMError, Reply, Tool
 from agent.travel import LIVE, NEEDS, Found
+from gateway.middleware import forward
 
 Json = dict[str, Any]
 Event = dict[str, Any]
@@ -119,7 +120,7 @@ class Gate:
         body = {"prompt": prompt, "schema": schema, "options": options}
         try:
             async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
-                r = await http.post(f"{self.base}/v1/generate", json=body)
+                r = await http.post(f"{self.base}/v1/generate", json=body, headers=forward())
             data = r.json()
         except (httpx.TransportError, ValueError) as e:
             raise GateError(f"SchemaGate failed: {type(e).__name__}") from e

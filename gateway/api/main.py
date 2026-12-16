@@ -33,6 +33,7 @@ from gateway.core.router import Prepared, RouteError, Router
 from gateway.db import queries
 from gateway.db.connection import connect
 from gateway.embedding import make_embedder
+from gateway.middleware import install
 from gateway.mock_cloud.chaos import Chaos
 
 
@@ -96,6 +97,7 @@ def create_app(
         await db.close()
 
     app = FastAPI(title="SchemaGate", version="0.1.0", lifespan=lifespan)
+    install(app, settings.allowed_hosts)
 
     def prepare(req: GenerateRequest) -> tuple[Router, Prepared]:
         router: Router = app.state.router
