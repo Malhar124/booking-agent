@@ -5,6 +5,7 @@ import socket
 import sqlite3
 import time
 
+import anyio
 import httpx
 import jsonschema
 import pytest
@@ -14,7 +15,6 @@ from fastapi.testclient import TestClient
 from gateway.api.main import create_app
 from gateway.config import Settings
 from gateway.core.models import GenerateRequest
-from gateway.db.queries import recent_requests
 from gateway.mock_cloud.server import create_app as create_cloud
 from gateway.worker.fake_backend import FakeBackend
 from gateway.worker.server import create_app as create_worker
@@ -311,14 +311,18 @@ async def test_a_request_whose_client_left_is_not_counted_as_an_answer(tmp_path)
         async def answer():
             return [event async for event in job]
 
-        task = asyncio.create_task(answer())
-        while not router.local_depth:
-            await asyncio.sleep(0.01)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        row = (await recent_requests(app.state.db, 1))[0]
-    assert (row["path"], row["valid"], row["error"]) == ("local", 0, "unfinished")
+        async with anyio.create_task_group() as group:  # as in the SSE library: it cancels each
+            group.start_soon(answer)  # later `await` of the task too
+            while not router.local_depth:
+                await asyncio.sleep(0.01)
+            group.cancel_scope.cancel()
+        with sqlite3.connect(tmp_path / "t.db") as db:  # another connection: is it committed?
+            for _ in range(100):
+                rows = db.execute("SELECT path, valid, error FROM requests").fetchall()
+                if rows:
+                    break
+                await asyncio.sleep(0.01)
+    assert rows == [("local", 0, "unfinished")]
 
 
 @pytest.fixture

@@ -17,6 +17,9 @@ from agent.tests.fixtures import DATASET, FakeGate, FakeGemma
 FIND = {"cuisine": "Italian", "city": "San Jose"}
 
 
+TABLES = ("sessions", "turns")
+
+
 @pytest.fixture
 def client(tmp_path):
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
@@ -209,6 +212,25 @@ async def test_two_messages_of_one_session_run_one_after_the_other(tmp_path):
             await asyncio.gather(*[http.post("/v1/agent/chat", json=body) for _ in range(3)])
             state = (await http.get(f"/v1/agent/sessions/{sid}")).json()["state"]
     assert most == 1 and len(state["history"]) == 8
+
+
+async def test_a_failed_save_takes_nothing_from_another_session(tmp_path):
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    app = create_app(settings, DATASET, FakeGate({}), FakeGemma(*[Reply("Hi!", None, 1)] * 20))
+    async with app.router.lifespan_context(app):
+        with sqlite3.connect(settings.agent_db_path) as db:
+            db.execute(
+                "CREATE TRIGGER full BEFORE INSERT ON turns WHEN NEW.input = 'bad'"
+                " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+            )
+        web = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=web, base_url="http://localhost") as http:
+            chats = [{"message": m} for m in ["good", "bad"] * 10]
+            answers = await asyncio.gather(*[http.post("/v1/agent/chat", json=c) for c in chats])
+    replied = sum('"reply"' in r.text for r in answers)
+    with sqlite3.connect(settings.agent_db_path) as db:
+        saved = [db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES]
+    assert replied == 10 and saved == [10, 10]
 
 
 def test_each_turn_leaves_one_log_line_with_the_time_of_each_step(client):

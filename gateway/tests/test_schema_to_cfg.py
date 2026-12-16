@@ -20,6 +20,15 @@ def test_spec_example_compiles_to_object_with_shortest_output_in_schema_order():
     assert node.shortest == b'{"item":"","quantity":0,"size":"S","city":""}'
 
 
+def test_the_shortest_output_has_a_limit():
+    def nulls(count):
+        return {"type": "array", "items": {"type": "null"}, "minItems": count}
+
+    assert len(compile_schema(nulls(819)).shortest) == 4096  # "null," 819 times, and "["
+    with pytest.raises(SchemaError, match="over 4096 bytes"):
+        compile_schema(nulls(820))
+
+
 def test_shortest_object_output_omits_optional_properties():
     schema = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "null"}}}
     assert compile_schema(schema).shortest == b"{}"
