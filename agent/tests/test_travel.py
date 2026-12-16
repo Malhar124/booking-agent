@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import json
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
@@ -392,6 +394,84 @@ async def test_used_up_hasdata_credits_are_named():
     found = await travel([], hotels=httpx.Response(403)).search("SearchHotel", STAY)
     assert found.note == "The hotel price service has no credits left this month."
     assert found.link.startswith("https://www.booking.com/")
+
+
+class PaidService:
+    """HasData, with the time an answer takes and the time of day under control."""
+
+    def __init__(self, *answers):
+        self.answers, self.calls, self.now = list(answers), 0, 1000.0
+        self.open = asyncio.Event()
+        self.open.set()
+        transport = httpx.MockTransport(self.answer)
+        self.travel = Travel("", "hd-key", transport, lambda: TODAY, clock=lambda: self.now)
+
+    async def answer(self, _):
+        self.calls += 1
+        await self.open.wait()
+        a = self.answers.pop(0) if self.answers else {"properties": HOTELS}
+        if isinstance(a, Exception):
+            raise a
+        return httpx.Response(a) if isinstance(a, int) else httpx.Response(200, json=a)
+
+    async def search(self, **changed):
+        return (await self.travel.search("SearchHotel", STAY | changed)).options
+
+
+async def test_the_same_paid_search_is_paid_once_in_30_minutes():
+    paid = PaidService()
+    first = await paid.search()
+    assert first and await paid.search() == first
+    assert await paid.search(destination="san diego") and paid.calls == 1
+    await paid.search(number_of_days="4")  # another search
+    assert paid.calls == 2
+    paid.now += 30 * 60
+    assert await paid.search() == first and paid.calls == 3  # prices change
+
+
+async def test_the_same_paid_search_at_the_same_time_is_paid_once():
+    paid = PaidService()
+    answers = await asyncio.gather(*[paid.search() for _ in range(3)])
+    assert paid.calls == 1 and answers[0] and answers[0] == answers[1] == answers[2]
+
+
+async def test_a_paid_search_goes_on_when_its_user_leaves():
+    paid = PaidService()
+    paid.open.clear()
+    user = asyncio.create_task(paid.search())
+    while not paid.calls:
+        await asyncio.sleep(0)
+    user.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await user
+    paid.open.set()
+    assert await paid.search() and paid.calls == 1
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        403,
+        500,
+        httpx.ConnectError("down"),
+        RuntimeError("a bug"),
+        {"requestMetadata": {"status": "error"}},
+    ],
+)
+async def test_a_failed_paid_search_is_tried_again(failure):
+    paid = PaidService(failure)
+    with contextlib.suppress(RuntimeError):
+        assert await paid.search() == []
+    assert await paid.search() and paid.calls == 2
+
+
+async def test_the_kept_paid_answers_have_a_limit():
+    paid = PaidService()
+    for n in range(60):
+        await paid.search(destination=f"City {n}")
+    assert len(paid.travel.paid) == 50
+    await paid.search(destination="City 59")
+    assert paid.calls == 60
 
 
 async def test_a_stay_needs_a_check_in_date_and_nights():

@@ -9,7 +9,9 @@ is the same search on Aviasales or Booking.com, with no options.
 
 from __future__ import annotations
 
+import asyncio
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -24,6 +26,7 @@ from agent.dates import to_count, to_date
 
 log = structlog.get_logger()
 M = TypeVar("M", bound=BaseModel)
+Answer = tuple[dict[str, Any], str]  # the body, or {} and why there is none
 
 # Search path /search/{from}{DDMM}{to}[{DDMM}]{adults}: from the docs' `link` example, and
 # checked in a browser on 2026-12-15 (NYC0503CHI1 = New York to Chicago, 5 March, 1 adult).
@@ -43,6 +46,7 @@ CABINS = {"Premium Economy": "premiumEconomy", "Business": "business", "First Cl
 # the place, both dates and the rooms. Upgrade: Booking.com's affiliate links, once approved.
 BOOKING = "https://www.booking.com/searchresults.html"
 SHOWN = 3
+KEEP_S, KEPT = 30 * 60, 50  # how long, and how many, paid answers are used again
 LIVE = ("SearchHotel", "SearchOnewayFlight", "SearchRoundtripFlights")
 # Slots a live search needs that SGD does not require: HasData needs both dates of a stay.
 NEEDS = {"SearchHotel": ["check_in_date", "number_of_days"]}
@@ -145,9 +149,11 @@ class Travel:
         transport: httpx.AsyncBaseTransport | None = None,
         today: Callable[[], date] = date.today,
         timeout_s: float = 60,  # shortcut: HasData advises 300 s; a chat cannot wait that long
+        clock: Callable[[], float] = time.time,  # not monotonic: that stops while a Mac sleeps
     ) -> None:
         self.token, self.key, self.transport = travelpayouts_token, hasdata_key, transport
-        self.today, self.timeout_s = today, timeout_s
+        self.today, self.timeout_s, self.clock = today, timeout_s, clock
+        self.paid: dict[str, tuple[float, asyncio.Task[Answer]]] = {}  # search -> start, answer
         self.codes: dict[str, str] = {}  # city -> IATA code
         self.airlines: dict[str, str] | None = None  # IATA code -> name
 
@@ -155,7 +161,7 @@ class Travel:
         async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
             try:
                 if intent == "SearchHotel":
-                    return await self._hotels(http, args)
+                    return await self._hotels(args)
                 return await self._flights(http, args, intent == "SearchRoundtripFlights")
             except (httpx.HTTPError, ValueError) as e:  # the airport lookup
                 log.warning("travel_failed", intent=intent, error=type(e).__name__)
@@ -194,7 +200,7 @@ class Travel:
             "travelClass": CABINS.get(args.get("seating_class", ""), "economy"),
             "adults": str(people),
         } | ({"returnDate": back} if back else {})
-        options, link, why = await self._google(http, params, airline)
+        options, link, why = await self._google(params, airline)
         if not options:
             first = f"{found.note} " if self.token else ""
             return replace(found, note=f"{first}The live price service {why}.")
@@ -250,11 +256,11 @@ class Travel:
         return replace(base, options=options[:SHOWN])
 
     async def _google(
-        self, http: httpx.AsyncClient, trip: dict[str, str], airline: str
+        self, trip: dict[str, str], airline: str
     ) -> tuple[list[dict[str, str]], str, str]:
         """The options, the same search on Google Flights, and why there are no options."""
         params = trip | {"currency": "USD", "gl": "us", "hl": "en", "sortBy": "price"}
-        body, why = await self._hasdata(http, GOOGLE_FLIGHTS, params)
+        body, why = await self._hasdata(GOOGLE_FLIGHTS, params)
         meta = body.get("requestMetadata")
         url = str(meta.get("url", "")) if isinstance(meta, dict) else ""
         link = safe_link(url, "www.google.com")
@@ -282,20 +288,39 @@ class Travel:
             options.append(option | {"link": link, "site": "Google Flights"})
         return options[:SHOWN], link, "found no flight"
 
-    async def _hasdata(
-        self, http: httpx.AsyncClient, url: str, params: dict[str, str]
-    ) -> tuple[dict[str, Any], str]:
-        """The answer, or {} and why there is none."""
+    async def _hasdata(self, url: str, params: dict[str, str]) -> Answer:
+        """The answer, or {} and why there is none. A search costs credits. So an answer is used
+        again for 30 minutes, the same search at the same time waits for the first one, and a
+        search goes on when its user leaves."""
+        search, now = f"{url}?{urlencode(sorted(params.items()))}".lower(), self.clock()
+        self.paid = {k: v for k, v in self.paid.items() if now - v[0] < KEEP_S}
+        if search not in self.paid:
+            if len(self.paid) >= KEPT:
+                del self.paid[next(iter(self.paid))]  # the oldest
+            self.paid[search] = now, asyncio.create_task(self._pay(search, url, params))
+        return await asyncio.shield(self.paid[search][1])
+
+    async def _pay(self, search: str, url: str, params: dict[str, str]) -> Answer:
+        why = "did not answer"
+        log.info("paid_search", url=url)
         try:
-            r = await http.get(url, params=params, headers={"x-api-key": self.key})
+            async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
+                r = await http.get(url, params=params, headers={"x-api-key": self.key})
             if r.status_code in HASDATA_ERRORS:
-                return {}, HASDATA_ERRORS[r.status_code]
+                why = HASDATA_ERRORS[r.status_code]
             r.raise_for_status()
             body = r.json()
+            meta = body.get("requestMetadata") if isinstance(body, dict) else {"status": "no body"}
+            if isinstance(meta, dict) and meta.get("status", "ok") != "ok":
+                raise ValueError("no answer in the body")
+            why = ""
         except (httpx.HTTPError, ValueError) as e:
             log.warning("hasdata_failed", url=url, error=type(e).__name__)
-            return {}, "did not answer"
-        return (body if isinstance(body, dict) else {}), ""
+            return {}, why
+        finally:
+            if why:  # a failure is not kept: the next search tries again
+                self.paid.pop(search, None)
+        return body, why
 
     async def _airports(self, http: httpx.AsyncClient, city: str, code: str) -> str:
         """The airports of a city, "JFK,EWR,LGA": Google Flights takes no city code ("NYC")."""
@@ -341,7 +366,7 @@ class Travel:
                 return {}  # the IATA code is shown instead; the next search tries again
         return self.airlines
 
-    async def _hotels(self, http: httpx.AsyncClient, args: dict[str, str]) -> Found:
+    async def _hotels(self, args: dict[str, str]) -> Found:
         checkin = to_date(args.get("check_in_date", ""), self.today())
         nights = to_count(args.get("number_of_days", ""))
         if not checkin or not nights:
@@ -369,7 +394,7 @@ class Travel:
             params["hotelClass"] = args["star_rating"]
         if args.get("has_wifi") == "True":
             params["amenity[]"] = "hotelFreeWifi"
-        body, why = await self._hasdata(http, HOTELS, params)
+        body, why = await self._hasdata(HOTELS, params)
         if why:
             return replace(base, note=f"The hotel price service {why}.")
         properties = _valid(Property, body.get("properties"))
