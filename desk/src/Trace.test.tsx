@@ -64,11 +64,13 @@ describe("Trace", () => {
         cleared: ["max_price"],
         avoid: { airlines: ["Delta"] },
       },
+      { type: "step", step: "plan", by: "local model", tool: "SearchOnewayFlight", change: "without the airline" },
       { type: "step", step: "plan", by: "rules", tool: "SearchOnewayFlight", change: "on other days" },
       { type: "step", step: "tool", intent: "SearchOnewayFlight", found: 2, unchecked: ["refundable tickets"] },
     ] as const;
     render(<Trace steps={steps as unknown as Parameters<typeof Trace>[0]["steps"]} />);
     expect(screen.getByText("nothing new. Removed: max price. Not wanted: airlines: Delta")).toBeInTheDocument();
+    expect(screen.getByText("The local model searches again: without the airline")).toBeInTheDocument();
     expect(screen.getByText("Rules search again: on other days")).toBeInTheDocument();
     expect(screen.getByText("2 found. Not checked: refundable tickets")).toBeInTheDocument();
   });

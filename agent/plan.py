@@ -13,6 +13,7 @@ from agent.dates import say_date, to_count, to_date
 Args = dict[str, str]
 STEPS = 4  # searches in one turn, the first one included
 PAID_STEPS = 2  # a changed hotel search costs credits; a changed flight search is free
+DAY = "other_days"
 # The wishes that can leave a search empty, in the order in which the rules give them up.
 FILTERS = {
     "max_price": "the price limit",
@@ -23,40 +24,43 @@ FILTERS = {
     "price_range": "the price range",
     "has_live_music": "live music",
     "serves_alcohol": "the wish about alcohol",
+    DAY: "the day",  # of a flight: the search then takes the days near it
 }
 
 
 @dataclass
 class Try:
-    """A changed search: without some wishes, with other values, or on the days near the date."""
+    """A changed search: without some wishes, or with other values."""
 
     without: tuple[str, ...] = ()
-    other_days: bool = False
     instead: Args = field(default_factory=dict)
 
     def apply(self, args: Args) -> Args:
         return {k: v for k, v in args.items() if k not in self.without} | self.instead
 
     @property
+    def other_days(self) -> bool:
+        return DAY in self.without
+
+    @property
     def label(self) -> str:
         """What is different, for the user: "without the stars, on other days"."""
-        names = " and ".join(FILTERS[k] for k in self.without)
+        names = " and ".join(FILTERS[k] for k in self.without if k != DAY)
         days = "on other days" if self.other_days else ""
         return ", ".join(p for p in (f"without {names}" if names else "", days) if p)
 
 
-def tries(intent: str, args: Args) -> list[Try]:
-    """The changed searches that keep the most wishes come first."""
-    set_ = [k for k in FILTERS if args.get(k, sgd.DONTCARE) != sgd.DONTCARE]
-    flight = "Flight" in intent
-    out = [Try((k,)) for k in set_]
-    if flight:
-        out.append(Try(other_days=True))
-    if len(set_) > 1:
-        out.append(Try(tuple(set_)))
-    if flight and set_:
-        out.append(Try(tuple(set_), other_days=True))
-    return out
+def wishes(intent: str, args: Args) -> list[str]:
+    """What a search can give up, in the order of the rules."""
+    said = [k for k in FILTERS if args.get(k, sgd.DONTCARE) != sgd.DONTCARE]
+    return [*said, DAY] if "Flight" in intent else said
+
+
+def tries(names: list[str]) -> list[Try]:
+    """The changed searches without these wishes. Those that keep the most wishes come first."""
+    said = tuple(k for k in names if k != DAY)
+    sets = [*((k,) for k in names), said, tuple(names)]
+    return [Try(s) for s in dict.fromkeys(sets) if s]
 
 
 def amount(option: Args, people: int = 1) -> int | None:

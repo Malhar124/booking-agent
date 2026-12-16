@@ -1,32 +1,23 @@
 import pytest
 
-from agent.plan import Try, amount, borrow, tries
+from agent.plan import Try, amount, borrow, wishes
 
 
-def labels(intent, args):
-    return [t.label for t in tries(intent, args)]
-
-
-def test_each_filter_goes_alone_before_other_days_and_before_all_of_them():
+def test_the_wishes_that_a_search_can_give_up():
     args = {"origin_city": "Rome", "max_price": "200", "number_stops": "0", "airlines": "dontcare"}
-    assert labels("SearchOnewayFlight", args) == [
-        "without the price limit",
-        "without the limit on stops",
-        "on other days",
-        "without the price limit and the limit on stops",
-        "without the price limit and the limit on stops, on other days",
-    ]
-    assert labels("SearchOnewayFlight", {"origin_city": "Rome"}) == ["on other days"]
-    assert labels("SearchHotel", {"destination": "Rome", "star_rating": "5"}) == [
-        "without the stars"
-    ]
-    assert labels("SearchHotel", {"destination": "Rome"}) == []
+    assert wishes("SearchOnewayFlight", args) == ["max_price", "number_stops", "other_days"]
+    assert wishes("SearchHotel", {"destination": "Rome", "star_rating": "5"}) == ["star_rating"]
+    assert wishes("SearchHotel", {"destination": "Rome"}) == []
 
 
-def test_a_try_changes_only_its_own_arguments():
+def test_a_try_changes_only_its_own_arguments_and_says_what_it_changes():
     args = {"city": "Rome", "max_price": "200", "has_wifi": "True"}
     assert Try(("max_price",)).apply(args) == {"city": "Rome", "has_wifi": "True"}
     assert Try(instead={"max_price": "98"}).apply(args) == args | {"max_price": "98"}
+    assert Try(("max_price", "other_days")).other_days and not Try(("max_price",)).other_days
+    assert Try(("other_days",)).label == "on other days"
+    both = Try(("max_price", "number_stops", "other_days"))
+    assert both.label == "without the price limit and the limit on stops, on other days"
 
 
 @pytest.mark.parametrize(

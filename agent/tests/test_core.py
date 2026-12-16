@@ -1,10 +1,12 @@
 import json
+from copy import deepcopy
 
 import httpx
 import pytest
 
 from agent.core import Agent, Gate, GateError, State, search
 from agent.llm import LLMError, Reply
+from agent.sgd import Dataset
 from agent.tests.fixtures import (
     DATASET,
     TRAVEL_DATASET,
@@ -582,6 +584,37 @@ async def test_the_tries_stop_and_the_answer_names_them():
     assert events[-1]["text"].startswith("Found none.")
     assert "I also tried it without the price limit." in events[-1]["text"]
     assert state.results == []
+
+
+async def test_the_local_model_picks_the_wish_that_goes_first():
+    message = "under $90 a night with 3 stars, fewer stars are fine"
+    agent, state = trip_agent(Shelf({"star_rating": None}), message, {"star_rating": "3"})
+    hotel = deepcopy(TRAVEL_DATASET.services["Hotels_1"])
+    hotel["slots"].append(slot("star_rating", ["3"]))
+    hotel["intents"][0]["optional_slots"]["star_rating"] = "dontcare"
+    agent = Agent(Dataset({"Hotels_1": hotel}, []), agent.gate, None, agent.travel)
+    agent.gate.answers["give_up"] = "the stars"
+    events = await say(agent, state, message)
+    again = steps(events, "plan")[1]
+    assert (again["by"], again["change"]) == ("local model", "without the stars")
+    assert len(state.results) == 1
+
+    del agent.gate.answers["give_up"]  # the model fails: the order of the rules
+    state.slots["hotel"].pop("star_rating")
+    events = await say(agent, state, message)
+    again = steps(events, "plan")[1]
+    assert (again["by"], again["change"]) == ("rules", "without the price limit")
+
+
+async def test_a_message_that_names_the_topic_needs_no_model_for_it():
+    message = "And a hotel"
+    gate = FakeGate({message: {}}, domain="restaurant")  # the model would say "restaurant"
+    agent, state = Agent(TRAVEL_DATASET, gate, None, Shelf({})), State(domain="restaurant")
+    events = await say(agent, state, message)
+    assert state.domain == "hotel"
+    assert steps(events, "route") == [
+        {"type": "step", "step": "route", "domain": "hotel", "path": "rules"}
+    ]
 
 
 async def test_a_service_that_failed_is_not_asked_again():

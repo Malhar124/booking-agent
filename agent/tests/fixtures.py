@@ -196,6 +196,10 @@ class FakeGate:
         if self.fail:
             raise GateError("worker down")
         message = prompt.split("User: ")[1].split("\n")[0]
+        if "give_up" in schema["properties"]:
+            if "give_up" not in self.answers:
+                raise GateError("worker down")
+            return {"give_up": self.answers["give_up"]}, {}
         if "domain" in schema["properties"]:
             return {"domain": self.domain if message in self.answers else "other"}, {}
         flat = dict(self.answers.get(message, {}))  # tests write answers flat, the model pairs

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from agent import sgd
 from agent.dates import to_count
 from agent.llm import LLMError, Reply
-from agent.plan import PAID_STEPS, STEPS, Try, amount, borrow, tries
+from agent.plan import DAY, FILTERS, PAID_STEPS, STEPS, Try, amount, borrow, tries, wishes
 from agent.sgd import SEARCHES
 from agent.travel import LIVE, NEEDS, WISHES, Found, name_wish, read_limit
 from agent.words import (
@@ -34,6 +34,7 @@ from agent.words import (
     next_intent,
     own_fields,
     split_wish,
+    topic_said,
     trip_budget,
     yes_or_no,
 )
@@ -161,6 +162,13 @@ def extract_prompt(context: str, message: str) -> str:
     )
 
 
+def give_up_prompt(said: list[str]) -> str:
+    return (
+        "\n".join(f"User: {s}" for s in said) + "\nNo result fits all of these wishes. "
+        "Which one wish does the user give up most easily? Keep what the user must have."
+    )
+
+
 def search(
     pool: list[dict[str, str]], args: dict[str, str], avoid: dict[str, list[str]] | None = None
 ) -> list[dict[str, str]]:
@@ -219,9 +227,11 @@ class Agent:
             return
         before = state.model_dump(include=WISHED)
         try:
-            out, meta = await self.gate.json(
-                route_prompt(state.domain, context, message), sgd.domain_schema(), 32
-            )
+            out, meta = {"domain": topic_said(message)}, {"path": "rules"}
+            if out["domain"] not in self.services:
+                out, meta = await self.gate.json(
+                    route_prompt(state.domain, context, message), sgd.domain_schema(), 32
+                )
             if out["domain"] in self.services and out["domain"] != state.domain:
                 state.domain, state.results, state.searched = out["domain"], [], None
             yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
@@ -287,7 +297,8 @@ class Agent:
 
     async def _work(self, state: State, changed: bool) -> AsyncIterator[Event]:
         """Plan and act. A search that finds nothing is tried again with one thing changed, at
-        most STEPS searches in all, and the answer says what changed. Ends with the reply."""
+        most STEPS searches in all, and the answer says what changed. The local model picks the
+        wish that goes first; code limits and runs the searches. Ends with the reply."""
         tool, text, trace = await self._plan(state, changed)
         yield {"type": "step", "step": "plan", "tool": tool, **trace}
         if not tool:
@@ -297,20 +308,41 @@ class Agent:
         yield {"type": "step", "step": "tool", "intent": tool, **trace}
         first, link, args, tried = text, trace.get("link"), trace.get("args", {}), list[Try]()
         paid = self.travel and tool == "SearchHotel"
-        while trace.get("answered") and len(tried) + 1 < (PAID_STEPS if paid else STEPS):
-            change = next((t for t in tries(tool, args) if t not in tried), None)
-            if change is None:
-                break
+        names = wishes(tool, args) if trace.get("answered") else []
+        first_out = await self._easiest(state, names) if len(names) > 1 else None
+        if first_out:
+            names = [first_out, *(n for n in names if n != first_out)]
+        for change in tries(names)[: (PAID_STEPS if paid else STEPS) - 1]:
+            by = "local model" if first_out and not tried else "rules"
             tried.append(change)
-            yield _changed(tool, change.label)
+            yield _changed(tool, change.label, by)
             text, trace = await self._search(state, tool, args, change)
             yield {"type": "step", "step": "tool", "intent": tool, **trace}
+            if not trace.get("answered"):  # it found options, or the source failed
+                break
         if tried and state.results:
             text = f"Nothing fits all your wishes. I searched {tried[-1].label}.\n{text}"
             link = trace.get("link")
         elif tried:
             text = f"{first} I also tried it {', then '.join(t.label for t in tried)}."
         yield self._reply(state, text, link)
+
+    async def _easiest(self, state: State, names: list[str]) -> str | None:
+        """The wish that the user gives up most easily, as the local model reads it in their
+        words. None when the model fails: the rules have an order too."""
+        said = [text for who, text in state.history if who == "user"][-WISHES_KEPT:]
+        by_label = {FILTERS[n]: n for n in names}
+        schema = {
+            "type": "object",
+            "properties": {"give_up": {"enum": list(by_label)}},
+            "required": ["give_up"],
+            "additionalProperties": False,
+        }
+        try:
+            out, _ = await self.gate.json(give_up_prompt(said), schema, 32)
+        except GateError:
+            return None
+        return by_label[out["give_up"]]
 
     async def _cheaper(self, state: State) -> AsyncIterator[Event]:
         """Look for a lower price than the ones shown. They stay on screen when there is none."""
@@ -320,7 +352,8 @@ class Agent:
         price, best = _lowest(shown, _people(args))
         if price is not None:
             was = best.get("price") or best["price_per_night"]
-            changes = [Try(instead={"max_price": str(price - 1)}, other_days="Flight" in tool)]
+            days = (DAY,) if "Flight" in tool else ()
+            changes = [Try(days, {"max_price": str(price - 1)})]
         else:  # a restaurant has a price range, and the dataset lists them from low to high
             slots = self.services[state.domain]["slots"]
             ranges = next(s["possible_values"] for s in slots if s["name"] == RANGE)
@@ -596,9 +629,9 @@ class Agent:
         return {"type": "reply", "text": text, "state": shown} | ({"link": link} if link else {})
 
 
-def _changed(tool: str, how: str) -> Event:
+def _changed(tool: str, how: str, by: str = "rules") -> Event:
     """The step before another search in the same turn."""
-    return {"type": "step", "step": "plan", "tool": tool, "by": "rules", "change": how}
+    return {"type": "step", "step": "plan", "tool": tool, "by": by, "change": how}
 
 
 def _priced(option: dict[str, str]) -> bool:

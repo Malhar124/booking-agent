@@ -5,7 +5,12 @@ const fields = (f: Fields) =>
     .map(([k, v]) => `${k.replaceAll("_", " ")}: ${v}`)
     .join(", ");
 
-const PATHS: Record<string, string> = { cache: "the cache", cloud: "the cloud model", local: "the local model" };
+const PATHS: Record<string, string> = {
+  cache: "the cache",
+  cloud: "the cloud model",
+  local: "the local model",
+  rules: "rules",
+};
 
 function describe(s: StepEvent): [string, string] {
   switch (s.step) {
@@ -23,7 +28,10 @@ function describe(s: StepEvent): [string, string] {
       return ["Fields", [kept, ...notes].filter(Boolean).join(". ")];
     }
     case "plan": {
-      if (s.change) return ["Plan", `Rules search again: ${String(s.change)}`];
+      if (s.change) {
+        const who = s.by === "rules" ? "Rules search" : "The local model searches";
+        return ["Plan", `${who} again: ${String(s.change)}`];
+      }
       if (s.by === "gemma") return ["Plan", "The Gemini API wrote the answer"];
       const why = s.error === "not needed" ? "" : ` (Gemini API: ${String(s.error)})`;
       return ["Plan", `Rules chose ${s.tool ? String(s.tool) : "a fixed answer"}${why}`];

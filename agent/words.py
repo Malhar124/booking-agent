@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from agent import sgd
-from agent.dates import CLOCK, clock_times, month_days
+from agent.dates import CLOCK, clock_times, month_days, to_date
 from agent.sgd import SEARCHES
 
 Json = dict[str, Any]
@@ -128,6 +129,22 @@ def next_intent(service: Json, current: str | None, context: str, message: str) 
     return find
 
 
+# Over 12,485 SGD turns a word for exactly one topic was wrong in 3 of 4,205 (ADR-013).
+TOPIC_WORDS: dict[sgd.Domain, str] = {
+    "restaurant": "restaurants?|eat|eating|dinner|lunch|brunch|food|cuisine|dine|dining|table",
+    "hotel": "hotels?|motels?|inns?|accommodations?|lodging|(?:place|somewhere) to stay"
+    "|where (?:can|could|should) (?:i|we) stay",
+    "flight": "flights?|fly|flying|plane|airplanes?|airfare|round[- ]?trips?",
+}
+
+
+def topic_said(message: str) -> sgd.Domain | None:
+    """The topic that the message names, or None when it names none or more than one."""
+    said = _lower(message)
+    topics = [t for t, words in TOPIC_WORDS.items() if re.search(rf"\b(?:{words})\b", said)]
+    return topics[0] if len(topics) == 1 else None
+
+
 def _number_said(value: str, said: str) -> bool:
     return re.search(rf"\b({value}|{NUMBERS[int(value)]})\b", said) is not None
 
@@ -215,10 +232,10 @@ def denied(service: Json, values: Json, message: str, known: Json | None = None)
 
 # Words that say nothing about a wish: "a hotel that is near the beach" is about a beach.
 PLAIN = set(
-    "a an and any at be but by can close do for from get give has have hotel hotels flight "
-    "flights i in is it like me must my near nearby need needs of on or place please restaurant "
-    "restaurants room should some somewhere that the there this to want we with would really "
-    "very".split()
+    "a also an and any are at be but by can close do fewer find fine for from get give has have "
+    "hotel hotels flight flights i in is it less like me more must my near nearby need needs of "
+    "ok okay on or place please restaurant restaurants room should so some somewhere that the "
+    "there this to too want we with would really very".split()
 )
 
 
@@ -231,16 +248,25 @@ def split_wish(wish: str) -> list[str]:
 
 
 def own_fields(service: Json, values: Json, message: str) -> Json:
-    """`values` with the limits that code reads, and without a wish that another field holds."""
+    """`values` with the limits that code reads, and a wish only for what no other field holds."""
     names, values = {s["name"] for s in service["slots"]}, dict(values)
     limit = None if trip_budget(message) else price_limit(message)
     limits = {"max_price": limit, "number_stops": stops_said(message)}
     values |= {k: str(v) for k, v in limits.items() if k in names and v is not None}
-    if isinstance(wish := values.get("wish"), str):
-        held = " ".join(str(v) for k, v in values.items() if k != "wish").lower()
-        rest = {w for w in wish_words(wish) if not re.search(rf"\b{w}\b", held)}
-        if not {w for w in rest if not re.search("|".join(WISH_WORDS.values()), w)}:
-            del values["wish"]
+    if isinstance(wish := values.pop("wish", None), str):
+        held = " ".join(str(v) for v in values.values()).lower()
+        words = "|".join(WISH_WORDS.values())
+        rest = [
+            part.strip()
+            for part in re.split(r"[,;.!?\n]+(?!\d)", wish)
+            if price_limit(part) is None
+            and any(
+                not re.search(rf"\b{w}\b", held) and not re.search(words, w)
+                for w in wish_words(part)
+            )
+        ]
+        if rest:
+            values["wish"] = ", ".join(rest)
     return values
 
 
@@ -272,9 +298,12 @@ AMOUNT = (
     r"(?P<before>\$|usd)?\s*(?P<n>\d[\d,]*)(?:\.\d+)?\s*(?P<after>\$|dollars?\b|usd\b|bucks\b)?"
 )
 LIMITS = (
-    r"\b(?P<cue>under|below|less than|(?:not|no) more than|cheaper than|at most|up to|within"
-    rf"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)(?: about| around)?\s*{AMOUNT}",
-    rf"(?P<cue>){AMOUNT}\s*(?:or less|or under|max(?:imum)?\b|at most|tops)",
+    r"(?P<cue>\b(?:under|below|less than|(?:not|no) more than|cheaper than|at most|up to|within"
+    r"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)"
+    r"|(?:n't|\bnot|\bcannot)(?: \w+){1,2} (?:more than|over|above))"
+    rf"(?: about| around)?\s*{AMOUNT}",
+    rf"(?P<cue>){AMOUNT}\s*(?:(?:a|per) night\s*)?"
+    r"(?:or less|or under|max(?:imum)?\b|at most|tops|is (?:the|my|our) (?:max|limit))",
 )
 
 
@@ -329,9 +358,9 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     A free-text value must appear in what the user or the agent just said; a number may appear
     as its word ("two" for 2) and a time in another form ("19:00" for "7 pm"). A date in another
     form becomes the words that were said: for "January 12th" the local model wrote "2022-01-12",
-    with a year of its own. A listed (enum) value passes the grammar whatever was said, so it
-    needs a sign: the value, its number word, or a topic word ("wifi" for has_wifi). "dontcare"
-    needs a phrase such as "any" or "doesn't matter".
+    with a year of its own. Words that are no date do not pass as one. A listed (enum) value
+    passes the grammar whatever was said, so it needs a sign: the value, its number word, or a
+    topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't matter".
     """
     said_days, as_said = month_days(said), said
     listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
@@ -347,8 +376,11 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
             ok = _listed_value_said(k, v, said)
         else:
             v = v.strip()
-            if "date" in k and v.lower() not in said:
+            if "date" in k and not _span(v, as_said):
                 v = next((said_days[d] for d in month_days(v) if d in said_days), v)
+            if "date" in k and not to_date(v, date.today()):
+                dropped[k] = v
+                continue
             number = v.isdigit() and int(v) < len(NUMBERS) and _number_said(v, said)
             clock = "time" in k and CLOCK.fullmatch(v.lower())  # "19:00" for "7 pm"
             same_time = bool(clock and clock_times(v) & clock_times(said))

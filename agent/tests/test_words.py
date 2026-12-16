@@ -1,6 +1,7 @@
 import pytest
 
-from agent.tests.fixtures import SERVICE, slot
+from agent.sgd import with_wishes
+from agent.tests.fixtures import SERVICE, TRAVEL_DATASET, slot
 from agent.words import (
     asks_cheaper,
     closes,
@@ -8,8 +9,10 @@ from agent.words import (
     ground,
     named_option,
     next_intent,
+    own_fields,
     price_limit,
     stops_said,
+    topic_said,
     trip_budget,
     yes_or_no,
 )
@@ -325,6 +328,11 @@ def test_the_number_of_stops_is_read_from_the_words(message, value):
         ("my budget is 200 per night", 200),
         ("max $1000 per night", 1000),
         ("not more than 99.50 usd", 99),
+        ("I can't pay more than $250 a night", 250),
+        ("we cannot go over $80", 80),
+        ("$300 is the maximum", 300),
+        ("$120 a night is my limit", 120),
+        ("I can pay more than $200", None),
         ("under 3 stops", None),
         ("for less than 2 hours", None),
         ("under 5000 rupees", None),  # another currency cannot be compared
@@ -364,3 +372,56 @@ def test_a_budget_for_the_trip_is_read_apart_from_a_price_limit(message, budget)
 )
 def test_cheaper_compares_with_what_is_shown(message, cheaper):
     assert asks_cheaper(message) is cheaper
+
+
+@pytest.mark.parametrize(
+    ("message", "topic"),
+    [
+        ("And a hotel", "hotel"),
+        ("Where can we stay?", "hotel"),
+        ("Find me a Japanese restaurant there", "restaurant"),
+        ("I want to fly home on Friday", "flight"),
+        ("A hotel near good restaurants", None),  # two topics: the model decides
+        ("March 10th please", None),
+    ],
+)
+def test_the_word_for_one_topic_names_the_topic(message, topic):
+    assert topic_said(message) == topic
+
+
+def test_a_date_without_its_ending_is_the_date_that_was_said():
+    service = with_wishes(TRAVEL_DATASET.services["Hotels_1"])
+    said = "A hotel in Rome from March 10th"
+    kept, _ = ground(service, {"check_in_date": "March 10"}, said)
+    assert kept == {"check_in_date": "March 10th"}
+
+
+def test_words_with_no_date_are_no_date():
+    service = with_wishes(TRAVEL_DATASET.services["Hotels_1"])
+    said = "Is there a cheaper one?"
+    assert ground(service, {"check_in_date": said}, said) == ({}, {"check_in_date": said})
+    for date in ("next Friday", "tomorrow", "the 13th"):
+        assert ground(service, {"check_in_date": date}, f"on {date}")[0] == {"check_in_date": date}
+
+
+@pytest.mark.parametrize(
+    ("wish", "values", "kept"),
+    [
+        (
+            "I can't pay more than $250 a night, so fewer stars are okay.",
+            {"max_price": "250"},
+            None,
+        ),
+        ("Find me a Japanese restaurant there", {"cuisine": "Japanese"}, None),
+        ("near the beach, under $90", {"max_price": "90"}, "near the beach"),
+        ("a quiet place with wifi", {"has_wifi": "True"}, "a quiet place with wifi"),
+        (
+            "from March 10th near the beach",
+            {"check_in_date": "March 10th"},
+            "from March 10th near the beach",
+        ),
+    ],
+)
+def test_a_wish_is_only_what_no_other_field_holds(wish, values, kept):
+    service = with_wishes(TRAVEL_DATASET.services["Hotels_1"])
+    assert own_fields(service, values | {"wish": wish}, wish).get("wish") == kept
