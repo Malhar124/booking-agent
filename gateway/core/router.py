@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -83,7 +84,7 @@ class Router:
             "ttft_ms": None,
             "tokens": None,
             "cost_usd": None,
-            "error": None,
+            "error": "unfinished",  # until there is an answer: the client left, or a crash
         }
         try:
             async for event in self._route(p, t0, row):
@@ -94,17 +95,21 @@ class Router:
         finally:
             if row["latency_ms"] is None:
                 row["latency_ms"] = _ms(t0)
-            await queries.insert_request(self.db, row)
             log.info(
                 "request", **{k: row[k] for k in ("path", "fallback_reason", "error", "latency_ms")}
             )
+            await asyncio.shield(self._log(row))  # also when the client left
 
     async def _route(self, p: Prepared, t0: float, row: dict[str, Any]) -> AsyncIterator[Event]:
         req, opts = p.req, p.req.options
         vec: Vector | None = None
         if opts.use_cache and self.cache and opts.force_path in (None, "cache"):
             row["path"] = "cache"
-            hit, vec = await self.cache.lookup(p.schema_hash, req.prompt, p.canonical)
+            hit = None
+            try:
+                hit, vec = await self.cache.lookup(p.schema_hash, req.prompt, p.canonical)
+            except Exception:  # the models can still answer
+                log.exception("cache_lookup_failed")
             if hit:
                 yield "path", {"path": "cache", "reason": None}
                 yield "done", self._done(row, t0, "cache", hit.output, similarity=hit.similarity)
@@ -177,12 +182,21 @@ class Router:
     async def _store(self, p: Prepared, output: Any, vec: Vector | None) -> None:
         # After "done", so the store does not add to the answer's latency.
         if p.req.options.use_cache and self.cache:
-            await self.cache.store(p.schema_hash, p.canonical, p.req.prompt, output, vec)
+            try:
+                await self.cache.store(p.schema_hash, p.canonical, p.req.prompt, output, vec)
+            except Exception:  # the client has its answer
+                log.exception("cache_store_failed")
+
+    async def _log(self, row: dict[str, Any]) -> None:
+        try:
+            await queries.insert_request(self.db, row)
+        except Exception:  # a full disk must not take the answer with it
+            log.exception("request_log_failed")
 
     def _done(
         self, row: dict[str, Any], t0: float, path: str, output: Any, **extra: Any
     ) -> dict[str, Any]:
-        row.update(path=path, valid=1, latency_ms=_ms(t0))
+        row.update(path=path, valid=1, error=None, latency_ms=_ms(t0))
         for k in ("similarity", "ttft_ms", "tokens", "cost_usd"):
             row[k] = extra.get(k)
         return {

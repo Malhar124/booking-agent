@@ -124,6 +124,8 @@ def create_app(backend: Backend | None = None) -> FastAPI:
             decoder = codecs.getincrementaldecoder("utf-8")()  # no split characters in "text"
             data, n = bytearray(), 0
             try:
+                if stop.is_set():  # the client left while the job waited for the model
+                    return
                 step = b.logits_fn(build_messages(req.prompt, req.schema_))
                 events = generate(
                     step, grammar, b.masker, req.max_tokens, req.temperature, req.top_p

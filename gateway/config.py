@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     breaker_window_s: float = 30
     breaker_cooldown_s: float = 15
     queue_max_depth: int = 8
+    # The longest silence of the worker: the jobs before this one, then the prompt of this one.
+    worker_timeout_s: float = 300
 
     db_path: Path = Path("data/schemagate.db")
     index_dir: Path = Path("data/index")

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from sse_starlette import EventSourceResponse
 
 from gateway.config import Settings
@@ -29,7 +30,7 @@ from gateway.core.models import (
     RequestRow,
     StreamEvent,
 )
-from gateway.core.router import Prepared, RouteError, Router
+from gateway.core.router import Event, Prepared, RouteError, Router
 from gateway.db import queries
 from gateway.db.connection import connect
 from gateway.embedding import make_embedder
@@ -50,6 +51,27 @@ def _error(status: int, code: str, message: str, retry: bool = False) -> HTTPExc
     return HTTPException(status, detail={"code": code, "message": message}, headers=headers)
 
 
+async def _while_connected(request: Request, work: Coroutine[Any, Any, Event]) -> Event:
+    """Stops the work when the client leaves. The local model does one job at a time, so the next
+    user would wait for an answer that nobody reads."""
+    job = asyncio.create_task(work)
+
+    async def watch() -> None:
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+        job.cancel()
+
+    watcher = asyncio.create_task(watch())
+    try:
+        return await job
+    except asyncio.CancelledError:
+        if not watcher.done():
+            raise  # the server stops
+        raise _error(499, "client_left", "the client closed the connection") from None
+    finally:
+        watcher.cancel()
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -67,7 +89,7 @@ def create_app(
         worker_http = httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{settings.worker_port}",
             transport=worker_transport,
-            timeout=httpx.Timeout(None, connect=5.0),  # generations can take a minute
+            timeout=httpx.Timeout(settings.worker_timeout_s, connect=5.0),
         )
         breaker = CircuitBreaker(
             settings.breaker_failures, settings.breaker_window_s, settings.breaker_cooldown_s
@@ -107,13 +129,17 @@ def create_app(
             raise _error(e.status, e.code, e.message) from e
 
     @app.post("/v1/generate", response_model=GenerateResponse)
-    async def generate(req: GenerateRequest) -> dict[str, Any]:
+    async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
         router, p = prepare(req)
-        last: tuple[str, dict[str, Any]] = ("error", {})
-        async for kind, data in router.run(p):  # run to the end, so the request is logged
-            if kind in ("done", "error"):
-                last = (kind, data)
-        kind, data = last
+
+        async def answer() -> Event:
+            last: Event = ("error", {})
+            async for kind, data in router.run(p):  # run to the end, so the request is logged
+                if kind in ("done", "error"):
+                    last = (kind, data)
+            return last
+
+        kind, data = await _while_connected(request, answer())
         if kind == "error":
             raise _error(data["status"], data["code"], data["message"], data["status"] == 429)
         return data

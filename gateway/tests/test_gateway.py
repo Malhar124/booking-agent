@@ -1,12 +1,20 @@
+import asyncio
+import contextlib
 import json
+import socket
+import sqlite3
+import time
 
 import httpx
 import jsonschema
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from gateway.api.main import create_app
 from gateway.config import Settings
+from gateway.core.models import GenerateRequest
+from gateway.db.queries import recent_requests
 from gateway.mock_cloud.server import create_app as create_cloud
 from gateway.worker.fake_backend import FakeBackend
 from gateway.worker.server import create_app as create_worker
@@ -24,7 +32,10 @@ ORDER = {
 PROMPT = "Extract the order details: 2 blue shirts, size M, deliver to Pune"
 
 
-def make_client(tmp_path, cloud=None, **overrides) -> TestClient:
+REAL = object()  # a worker on a real port (the worker_port setting)
+
+
+def make_client(tmp_path, cloud=None, worker=None, **overrides) -> TestClient:
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "t.db",
@@ -37,9 +48,13 @@ def make_client(tmp_path, cloud=None, **overrides) -> TestClient:
     app = create_app(
         settings,
         cloud_transport=cloud or httpx.ASGITransport(app=create_cloud(settings)),
-        worker_transport=httpx.ASGITransport(app=create_worker(FakeBackend())),
+        worker_transport=None if worker is REAL else worker or local_worker(),
     )
     return TestClient(app, base_url="http://localhost")
+
+
+def local_worker():
+    return httpx.ASGITransport(app=create_worker(FakeBackend()))
 
 
 @pytest.fixture
@@ -256,3 +271,128 @@ def test_bench_is_404_until_the_benchmarks_ran_then_served(tmp_path):
         }
         (tmp_path / "summary.json").write_text(json.dumps(summary))
         assert c.get("/v1/bench").json() == summary
+
+
+@pytest.mark.parametrize("table", ["requests", "cache_entries", "schemas"])
+def test_an_answer_does_not_depend_on_the_log_or_the_cache(tmp_path, table):
+    with make_client(tmp_path) as client:
+        with sqlite3.connect(tmp_path / "t.db") as db:
+            db.execute(f"DROP TABLE {table}")
+        r = generate(client, use_cache=True)
+    assert r.status_code == 200 and r.json()["path"] == "cloud"
+
+
+async def test_a_request_whose_client_left_is_not_counted_as_an_answer(tmp_path):
+    async def hang(_):
+        await asyncio.sleep(60)
+
+    app = make_client(tmp_path, cloud_mode="off", worker=httpx.MockTransport(hang)).app
+    async with app.router.lifespan_context(app):
+        router = app.state.router
+        job = router.run(router.prepare(GenerateRequest(prompt=PROMPT, schema=ORDER)))
+
+        async def answer():
+            return [event async for event in job]
+
+        task = asyncio.create_task(answer())
+        while not router.local_depth:
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        row = (await recent_requests(app.state.db, 1))[0]
+    assert (row["path"], row["valid"], row["error"]) == ("local", 0, "unfinished")
+
+
+@pytest.fixture
+async def running():
+    """Starts programs on real ports: only a real server tells an app that its client left."""
+    servers = []
+
+    async def start(app):
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(
+            uvicorn.Config(app, log_level="critical", timeout_graceful_shutdown=1)
+        )
+        servers.append((server, asyncio.create_task(server.serve(sockets=[sock]))))
+        while not server.started:
+            await asyncio.sleep(0.01)
+        return sock.getsockname()[1]
+
+    yield start
+    for server, task in servers:
+        server.should_exit = True
+        await task
+
+
+class SlowBackend(FakeBackend):
+    """Counts the prompts and the tokens that the model works on."""
+
+    def __init__(self):
+        super().__init__()
+        self.prompts = self.tokens = 0
+
+    def logits_fn(self, messages):
+        step = super().logits_fn(messages)
+
+        def slow(token):
+            self.prompts += token is None
+            self.tokens += 1
+            time.sleep(0.01)
+            return step(token)
+
+        return slow
+
+
+NAMES = [f"field_{n}" for n in range(40)]
+LONG = {  # at least 400 tokens, 4 s
+    "schema": {
+        "type": "object",
+        "properties": {name: {"type": "string"} for name in NAMES},
+        "required": NAMES,
+    },
+    "options": {"use_cache": False, "max_tokens": 1000},
+}
+
+
+@pytest.mark.parametrize("path", ["/v1/generate", "/v1/generate/stream"])
+async def test_the_model_stops_when_the_client_leaves(tmp_path, running, path):
+    backend = SlowBackend()
+    worker_port = await running(create_worker(backend))
+    app = make_client(tmp_path, cloud_mode="off", worker_port=worker_port, worker=REAL).app
+    url = f"http://127.0.0.1:{await running(app)}"
+
+    async def leave_after(seconds, prompt):
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(seconds), httpx.AsyncClient(timeout=None) as http:
+                await http.post(url + path, json=LONG | {"prompt": prompt})
+
+    first = asyncio.create_task(leave_after(0.6, "the model works on this one"))
+    await asyncio.sleep(0.2)
+    await asyncio.gather(first, *[leave_after(0.1, f"waits {n}") for n in range(3)])
+    async with asyncio.timeout(2):
+        while app.state.router.local_depth:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.1)
+        stopped_at = backend.tokens
+        await asyncio.sleep(0.2)
+    assert backend.tokens == stopped_at < 100
+    assert backend.prompts == 1  # the three that waited for the model never started
+
+
+async def test_a_worker_that_never_answers_is_given_up(tmp_path, running):
+    async def silent(scope, receive, send):
+        if scope["type"] == "http":
+            await asyncio.sleep(60)
+
+    port = await running(silent)
+    client = make_client(
+        tmp_path, cloud_mode="off", worker_port=port, worker=REAL, worker_timeout_s=0.2
+    )
+    async with client.app.router.lifespan_context(client.app), asyncio.timeout(5):
+        http = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=client.app), base_url="http://localhost", timeout=None
+        )
+        r = await http.post("/v1/generate", json={"prompt": PROMPT, "schema": ORDER})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "worker_unavailable"
