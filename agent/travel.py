@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import math
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -222,14 +223,16 @@ class Travel:
         avoid: dict[str, list[str]] | None = None,
         other_days: bool = False,
         free: bool = False,
+        cheapest: bool = False,
     ) -> Found:
         """`avoid`: the values that the user does not want, for each slot. `other_days`: flights
-        near the date, not on it. `free`: use only paid answers that are kept."""
+        near the date, not on it. `free`: use only paid answers that are kept. `cheapest`: the
+        lowest hotel prices first, not the order of the source (flights always have this)."""
         avoid = avoid or {}
         async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
             try:
                 if intent == "SearchHotel":
-                    return await self._hotels(args, avoid.get("hotel_name", []))
+                    return await self._hotels(args, avoid.get("hotel_name", []), cheapest)
                 args = args if intent == "SearchRoundtripFlights" else args | {"return_date": ""}
                 return await self._flights(
                     http, args, avoid.get("airlines", []), other_days, free or other_days
@@ -496,7 +499,7 @@ class Travel:
                 return {}  # the IATA code is shown instead; the next search tries again
         return self.airlines
 
-    async def _hotels(self, args: dict[str, str], avoid: list[str]) -> Found:
+    async def _hotels(self, args: dict[str, str], avoid: list[str], cheapest: bool) -> Found:
         checkin = to_date(args.get("check_in_date", ""), self.today())
         nights = to_count(args.get("number_of_days", ""))
         if not checkin or not nights:
@@ -544,6 +547,8 @@ class Travel:
                 fit = some
             else:
                 base.unchecked.append(wish)
+        if cheapest:  # a hotel with no price goes last
+            fit.sort(key=lambda p: (p.rate and p.rate.amount) or math.inf)
         options = []
         for p in fit[:SHOWN]:
             link = safe_link(p.link or "")

@@ -115,6 +115,7 @@ class Search(Protocol):
         avoid: dict[str, list[str]],
         other_days: bool = False,
         free: bool = False,
+        cheapest: bool = False,
     ) -> Found: ...
 
 
@@ -551,6 +552,7 @@ class Agent:
                 avoid,
                 other_days=change is not None and change.other_days,
                 free=change is not None and name != "SearchHotel",
+                cheapest=change is not None and "max_price" in change.without,
             )
             then = "Open one on its site to book it."
         else:

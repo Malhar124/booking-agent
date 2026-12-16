@@ -557,8 +557,9 @@ class Shelf:
     def __init__(self, *stock):
         self.stock, self.seen = stock, []
 
-    async def search(self, intent, args, avoid, other_days=False, free=False):
+    async def search(self, intent, args, avoid, other_days=False, free=False, cheapest=False):
         self.seen.append((args, other_days, free))
+        self.cheapest = cheapest
         option = {"hotel_name": "Inn", "price_per_night": "$110"}
         option |= {"link": "https://a.example/", "site": "a.example"}
         fits = any(all(args.get(k) == v for k, v in s.items()) for s in self.stock)
@@ -583,6 +584,7 @@ async def test_an_empty_search_is_tried_again_without_one_wish_and_says_which():
     assert events[-1]["text"].startswith("Nothing fits all your wishes.")
     assert "without the price limit" in events[-1]["text"]
     assert state.slots["hotel"]["max_price"] == "90"  # the wish stays for the next search
+    assert agent.travel.cheapest  # a low price was the wish, so the lowest come first
 
 
 async def test_the_tries_stop_and_the_answer_names_them():

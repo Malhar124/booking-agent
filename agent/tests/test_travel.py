@@ -633,6 +633,21 @@ def tickets(*rows):
     return httpx.Response(200, json={"success": True, "currency": "usd", "data": list(rows)})
 
 
+async def test_the_cheapest_hotels_come_first_when_the_price_limit_was_given_up():
+    """Google's order showed $330 to a user who asked for less than $40."""
+    rates = {"H1": 330, "H2": None, "H3": 58, "H4": 241, "H5": 90}
+    body = [
+        {"name": n, "type": "hotel"}
+        | ({"ratePerNight": {"lowest": f"${r}", "extractedLowest": r}} if r else {})
+        for n, r in rates.items()
+    ]
+    service = travel([], hotels=httpx.Response(200, json={"properties": body}))
+    found = await service.search("SearchHotel", STAY, cheapest=True)
+    assert [o["hotel_name"] for o in found.options] == ["H3", "H5", "H4"]
+    found = await service.search("SearchHotel", STAY)
+    assert [o["hotel_name"] for o in found.options] == ["H1", "H2", "H3"]
+
+
 async def test_other_days_are_one_free_month_search_and_each_option_has_its_day():
     seen = []
     prices = tickets(
