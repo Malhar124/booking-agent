@@ -78,6 +78,7 @@ class SemanticCache:
         self.db, self.embedder, self.index_dir = db, embedder, index_dir
         self.default_threshold, self.ttl_s = default_threshold, ttl_hours * 3600
         self.indexes: dict[str, FlatIndex] = {}
+        self.writing = asyncio.Lock()
 
     async def embed(self, text: str) -> Vector:
         return await asyncio.to_thread(self.embedder.encode, text)
@@ -90,7 +91,9 @@ class SemanticCache:
     async def _index(self, schema_hash: str) -> FlatIndex:
         """The index of a semantic schema: from memory, from its file, or from the prompts when
         the file does not match the database (after a crash). Exact mode has no index."""
-        if schema_hash not in self.indexes:
+        async with self.writing:  # an entry that is stored during the build would be missing
+            if schema_hash in self.indexes:
+                return self.indexes[schema_hash]
             rows = await queries.cache_prompts(self.db, schema_hash)
             ids = np.array([entry_id for entry_id, _ in rows], dtype=np.int64)
             index = self._read(self.index_dir / f"{schema_hash}.npz")
@@ -99,7 +102,7 @@ class SemanticCache:
                 if rows:
                     index.add(ids, np.stack([await self.embed(prompt) for _, prompt in rows]))
             self.indexes[schema_hash] = index
-        return self.indexes[schema_hash]
+            return index
 
     async def _purge(self) -> None:
         """Deletes the expired entries. They can never be a hit, and they hold the user's words."""
@@ -143,16 +146,17 @@ class SemanticCache:
         self, schema_hash: str, canonical: str, prompt: str, output: Any, vec: Vector | None
     ) -> None:
         """Callers store only validated outputs (FR7)."""
-        index = self.indexes.get(schema_hash)
-        if index is not None and vec is None:
-            vec = await self.embed(prompt)
-        await self._purge()
-        await queries.upsert_schema(self.db, schema_hash, canonical, self.default_threshold)
-        entry_id = await queries.insert_cache_entry(
-            self.db, schema_hash, prompt, sha256(prompt), json.dumps(output), self.ttl_s
-        )
-        if index is not None and vec is not None:
-            index.add(np.array([entry_id], dtype=np.int64), vec[None, :])
+        async with self.writing:
+            index = self.indexes.get(schema_hash)
+            if index is not None and vec is None:
+                vec = await self.embed(prompt)
+            await self._purge()
+            await queries.upsert_schema(self.db, schema_hash, canonical, self.default_threshold)
+            entry_id = await queries.insert_cache_entry(
+                self.db, schema_hash, prompt, sha256(prompt), json.dumps(output), self.ttl_s
+            )
+            if index is not None and vec is not None:
+                index.add(np.array([entry_id], dtype=np.int64), vec[None, :])
 
     async def delete(self, entry_id: int, schema_hash: str | None = None) -> bool:
         if schema_hash is None:

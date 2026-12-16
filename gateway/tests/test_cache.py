@@ -1,9 +1,15 @@
+import asyncio
 import sqlite3
 import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 
+from gateway.core.cache import SemanticCache
+from gateway.db.connection import connect
+from gateway.embedding import HashEmbedder
 from gateway.tests.test_gateway import ORDER, PROMPT, make_client
 
 SENTIMENT = {
@@ -129,9 +135,6 @@ def test_a_lower_schema_threshold_turns_on_semantic_hits(tmp_path):
 
 async def test_exact_mode_lookup_does_not_embed_the_prompt(tmp_path):
     # Embedding costs 10-30 ms on CPU; the spec wants cache lookups under 10 ms at p99.
-    from gateway.core.cache import SemanticCache
-    from gateway.db.connection import connect
-    from gateway.embedding import HashEmbedder
 
     class CountingEmbedder(HashEmbedder):
         calls = 0
@@ -179,6 +182,28 @@ def test_semantic_hits_include_entries_stored_after_the_index_was_built(tmp_path
         assert gen(c, prompt="ship from Delhi to Pune").json()["path"] == "cache"
         gen(c, prompt="a blue shirt in size M", force_path="cloud")  # stored with no lookup before
         assert gen(c, prompt="in size M a blue shirt").json()["path"] == "cache"
+
+
+async def test_an_entry_stored_while_the_index_is_built_is_in_the_index(tmp_path):
+    building = threading.Event()
+
+    class SlowEmbedder(HashEmbedder):
+        def encode(self, text):
+            if text == "old":
+                building.set()
+                time.sleep(0.1)  # as the load of the real model
+            return super().encode(text)
+
+    db = await connect(tmp_path / "c.db")
+    cache = SemanticCache(db, SlowEmbedder(), tmp_path / "index", 0.9, 24)
+    await cache.store("h", "{}", "old", {"a": 1}, None)
+    build = asyncio.create_task(cache.lookup("h", "other words", "{}"))
+    await asyncio.to_thread(building.wait, 5)
+    await cache.store("h", "{}", "a blue shirt", {"a": 2}, None)
+    await build
+    hit, _ = await cache.lookup("h", "shirt blue a", "{}")
+    await db.close()
+    assert hit is not None and hit.output == {"a": 2}
 
 
 @pytest.mark.parametrize("threshold", [1.0, 0.9])
