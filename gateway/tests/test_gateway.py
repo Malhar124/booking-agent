@@ -149,11 +149,23 @@ def test_full_local_queue_sheds_load_with_429(tmp_path):
         assert r.json()["detail"]["code"] == "overloaded"
 
 
+def nested(depth, min_items=0):
+    schema = {"type": "integer"}
+    for _ in range(depth):
+        schema = {"type": "array", "items": schema, "minItems": min_items}
+    return schema
+
+
 @pytest.mark.parametrize(
     ("schema", "code"),
     [
         ({"type": "string", "pattern": "a"}, "unsupported_schema"),
         ({"type": "array", "items": {"type": "null"}, "minItems": 300}, "max_tokens_too_small"),
+        # 10 GB for the shortest answer of the first; it took the memory of the whole computer
+        ({"type": "array", "items": {"type": "null"}, "minItems": 2 * 10**9}, "unsupported_schema"),
+        (nested(5, min_items=100), "unsupported_schema"),
+        (nested(400), "schema_too_deep"),
+        (nested(900), "schema_too_deep"),
     ],
 )
 def test_bad_schemas_are_rejected_before_routing(client, schema, code):
@@ -189,6 +201,11 @@ def test_requests_are_logged_and_summarized(client):
     m = client.get("/v1/metrics?window=1h").json()
     assert m["answered"] == 2 and m["valid_rate"] == 1.0 and m["fallbacks"] == 1
     assert m["paths"]["local"]["count"] == 1
+
+
+@pytest.mark.parametrize(("window", "status"), [("366d", 200), ("367d", 422), ("999999d", 422)])
+def test_a_metrics_window_has_a_limit(client, window, status):
+    assert client.get(f"/v1/metrics?window={window}").status_code == status
 
 
 def test_healthz_reports_every_service(client):

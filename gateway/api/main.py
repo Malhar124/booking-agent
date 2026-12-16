@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from gateway.config import Settings
@@ -44,6 +45,7 @@ class SSEResponse(EventSourceResponse):
 
 _WINDOW = re.compile(r"^(\d{1,6})([smhd])$")
 _UNIT_S = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+_MAX_WINDOW_S = 366 * 86400
 
 
 def _error(status: int, code: str, message: str, retry: bool = False) -> HTTPException:
@@ -121,6 +123,11 @@ def create_app(
     app = FastAPI(title="SchemaGate", version="0.1.0", lifespan=lifespan)
     install(app, settings.allowed_hosts)
 
+    @app.exception_handler(RecursionError)
+    async def too_deep(_: Request, __: Exception) -> JSONResponse:
+        detail = {"code": "schema_too_deep", "message": "the schema has too many levels"}
+        return JSONResponse({"detail": detail}, 400)
+
     def prepare(req: GenerateRequest) -> tuple[Router, Prepared]:
         router: Router = app.state.router
         try:
@@ -161,9 +168,9 @@ def create_app(
     @app.get("/v1/metrics", response_model=Metrics)
     async def metrics(window: str = "1h") -> Metrics:
         m = _WINDOW.match(window)
-        if not m:
-            raise _error(422, "bad_window", "window must look like 30s, 15m, 1h or 7d")
-        seconds = int(m[1]) * _UNIT_S[m[2]]
+        seconds = int(m[1]) * _UNIT_S[m[2]] if m else 0
+        if not m or seconds > _MAX_WINDOW_S:
+            raise _error(422, "bad_window", "window must look like 30s, 15m, 1h or 7d, up to 366d")
         rows = await queries.requests_since(app.state.db, seconds)
         return summarize(rows, seconds, settings.cloud_cost_per_request_usd)
 

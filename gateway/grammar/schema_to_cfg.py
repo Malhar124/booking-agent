@@ -25,6 +25,8 @@ _KEYWORDS = _ANNOTATIONS | {
     "maxItems",
     "additionalProperties",
 }
+# The most tokens that a request may ask for; a byte is at most one token.
+MAX_SHORTEST = 4096
 _TYPES = {"object", "array", "string", "number", "integer", "boolean", "null"}
 
 
@@ -160,7 +162,10 @@ def _array(s: dict[str, Any], path: str, cls: type[Validator]) -> Arr:
     hi = None if s.get("maxItems") is None else int(s["maxItems"])
     if hi is not None and hi < lo:
         raise SchemaError(f"{path}: maxItems is below minItems")
-    return Arr(_compile(s["items"], f"{path}/items", cls), lo, hi)
+    item = _compile(s["items"], f"{path}/items", cls)
+    if lo * (len(item.shortest) + 1) > MAX_SHORTEST:  # before it is built: it can fill the memory
+        raise SchemaError(f"{path}: the shortest valid output is over {MAX_SHORTEST} bytes")
+    return Arr(item, lo, hi)
 
 
 def _object(s: dict[str, Any], path: str, cls: type[Validator]) -> Obj:
