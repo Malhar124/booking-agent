@@ -22,9 +22,12 @@ options when no single one fits. Restaurants keep the SGD sample data and the Co
 **Providers.**
 - Flights: Travelpayouts Aviasales Data API, `GET /aviasales/v3/prices_for_dates`. Free with
   a partner token. Each result has a `link` path on aviasales.com.
+- Flights, second source (added 2026-12-16): HasData Google Flights API
+  ([docs](https://docs.hasdata.com/apis/google-travel/flights)), 15 credits a search. The agent asks
+  it only when Travelpayouts has no option for the trip, so a trip with a recent price costs nothing.
 - Hotels: HasData Google Hotels API. The free plan has 1,000 credits a month; a search costs
   10. Each property has a `link` to the hotel or the site that lists it.
-- No key, or no result: one search link on Aviasales or Booking.com with the user's place and
+- No key, or no result from any source: one search link on Aviasales or Booking.com with the user's place and
   dates, and no options.
 
 **A separate app.** BookingDesk moves from `web/` to `desk/` (port 5174) with its own design. The
@@ -42,6 +45,16 @@ first two designs, airport wayfinding and a seat by the window, are gone.
 - Pros: one API for both, with Google Flights and Google Hotels data.
 - Rejected: its sign-up needs a phone check that was not available for this project.
 
+### Google Flights as the only flight source
+- Pros: live prices, all airlines, the seat class and the number of travellers.
+- Cons: 1,000 free credits a month are 66 searches, and hotels use the same credits.
+- Rejected: a Travelpayouts search costs nothing, so it stays first.
+
+### Ask for the return flights too
+- HasData gives them in a second request with the `departureToken` of one way out (15 more credits
+  and more waiting).
+- Not done: the link opens the search on Google Flights, where the user chooses the return flight.
+
 ### Keep BookingDesk as a page of the SchemaGate console
 - Rejected: the console is a developer tool for the gateway; BookingDesk is a product for
   travellers. One page cannot have both designs.
@@ -53,8 +66,20 @@ first two designs, airport wayfinding and a seat by the window, are gone.
   price. For the whole month, all 14 had prices. `market=us` gave the same counts.
 - The API groups by day, so a one-way search returns only the cheapest ticket of that day
   ([docs](https://support.travelpayouts.com/hc/en-us/articles/203956163-Aviasales-Data-API)). A
-  named airline is found only if it is the cheapest; if not, the agent says that this airline has no
-  recent price. `search_by_price_range` is no better: it takes no date and names no airline.
+  named airline is found only if it is the cheapest; if not, the agent asks Google Flights.
+  `search_by_price_range` is no better: it takes no date and names no airline.
+- Google Flights, two real searches on 2026-12-16 for trips with no Travelpayouts price:
+  - Boston to Seattle, one way, 1 adult: 19 flights in 3.9 s, from 239 USD.
+  - Chicago to Miami, round trip, 2 adults: 17 flights in 48.4 s, from 316 USD. This is the price of
+    both travellers and both ways, so the page says "in total". The agent waits 60 s at most.
+  - The answer's `requestMetadata.url` opened the same trip with the same prices in a browser. It is
+    one link for the search; a link for one flight needs a `bookingToken` (15 more credits).
+- Google Flights takes airport codes, not city codes ("NYC"). `places2` with `types[]=airport` gives
+  the airports of a city. The agent leaves out those with weight 1 (Van Nuys), and uses the city code
+  when the lookup gives none (San Francisco).
+- A Google airline can have a name that SGD does not list ("Frontier"). After the user chooses such
+  a flight, the next search does not filter on that name.
+- There is no cache: the same search made again costs 15 credits again.
 - A flight shows its airports, because a "New York to Los Angeles" price can be for Newark to Santa
   Ana (EWR to SNA). All 175 rows of our check had both airports and the stops of the way back. The
   airports are those of the way out; the API does not name those of the way back (2026-12-16).
@@ -73,8 +98,8 @@ first two designs, airport wayfinding and a seat by the window, are gone.
 - Google Hotels also returns vacation rentals (5 of 20 in the first search). The agent leaves them
   out, because the user asks for a hotel.
 - Not done: the Travelpayouts partner marker (its link format is not documented where we
-  could read it), the `market` parameter (left at its default), seat class and refundable
-  fares, and the passenger count in the live search.
+  could read it), the `market` parameter (left at its default), refundable fares, and the seat
+  class and passenger count in the Travelpayouts search (its prices are for 1 adult).
 - The SYSTEM prompt now says that a booking tool shows a confirmation or a link. Gemma's tool
   choices on the SGD planner bench were not measured again; the rules planner bench is
   unchanged.

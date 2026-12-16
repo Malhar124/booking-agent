@@ -63,12 +63,12 @@ goodbye calls no model: code answers it, and the known values stay.
    [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) picks a tool by name or answers in text. With no
    `GEMINI_API_KEY`, or when the model fails or needs more than 5 s, rules from the SGD schema decide.
 5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
-   - Flights and hotels: a search asks for live prices (Travelpayouts for flights, HasData
-     for hotels) and shows up to 3 options, each with an "Open on <site>" link. A flight shows
-     its two airports and the stops of each way. A hotel
-     search first asks for the check-in date and the number of nights. A booking books
-     nothing: it points at the shown option to open. With no key or no result, the agent says
-     why and gives one search link on Aviasales or Booking.com.
+   - Flights and hotels: a search asks for prices and shows up to 3 options, each with an
+     "Open on <site>" link. Flights come from Travelpayouts (recent prices); only when it has none,
+     from Google Flights through HasData. Hotels come from Google Hotels through HasData. A flight
+     shows its two airports and its stops. A hotel search first asks for the check-in date and the
+     number of nights. A booking books nothing: it points at the shown option to open. With no key
+     or no result, the agent says why and gives one search link on Aviasales or Booking.com.
    - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
      typed booking that names one shown option in full or by its place ("the first one"), fills
      the option's values; values the user gives win. A booking waits for the Confirm button: only
@@ -79,12 +79,13 @@ goodbye calls no model: code answers it, and the known values stay.
 - Sessions and turns are stored in SQLite (`data/agent.db`).
 - The planner sees the last six messages. The Gemini free tier lets Google use them to improve its
   products, so send test conversations only.
-- Live search sends the place and dates to Travelpayouts or HasData, never the conversation.
+- Live search sends the search values (places, dates, travellers, filters) to Travelpayouts or
+  HasData, never the conversation.
 
 | `.env` key | Where to get it | Without it |
 |---|---|---|
-| `TRAVELPAYOUTS_TOKEN` | Travelpayouts partner account, API token | An Aviasales search link, no options |
-| `HASDATA_API_KEY` | HasData account (free: 1,000 credits a month, 10 a search) | A Booking.com search link, no options |
+| `TRAVELPAYOUTS_TOKEN` | Travelpayouts partner account, API token | Each flight search uses HasData credits |
+| `HASDATA_API_KEY` | HasData account (free: 1,000 credits a month; a hotel search costs 10, a flight search 15) | A Booking.com search link; no flight options on a day with no recent price |
 | `GEMINI_API_KEY` | Google AI Studio | Rules plan the next step |
 
 `GET :8003/healthz` and the app's "Live prices" panel show which ones are on.
@@ -308,17 +309,21 @@ ends with valid output.
 - **BookingDesk restaurant search:** the sample search does not filter on date, time or party
   size. It returns SGD's recorded options with the user's values filled in.
 - **BookingDesk live search:** flight prices come from searches that Travelpayouts users made
-  in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search gives at
-  most one flight, the cheapest of the day. Airports are codes ("EWR"), and only those of the way
-  out. The live search ignores seat class,
-  refundable fares and the passenger count. The search links and two Travelpayouts
-  endpoints are not documented; ADR-005 lists what was checked by hand. Hotel and flight search were
-  tested with real keys.
+  in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search there gives
+  at most one flight, the cheapest of the day. Its price is for 1 adult, and it ignores the seat
+  class. Airports are codes ("EWR"), and only those of the way out. No source filters on refundable
+  fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
+  checked by hand. Hotel and flight search were tested with real keys.
+- **BookingDesk Google Flights:** the second source costs 15 HasData credits a search, also when the
+  same search is made again (no cache), from the credits that hotels use too. One real round trip
+  took 48 s, and the agent stops waiting after 60 s. For a round trip it gives the way out and the
+  price of both ways; the user chooses the return flight on Google Flights. All options of a search
+  have the same link.
 - **BookingDesk dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
   "next Friday"). The local model can miss a value, also in a first message ("from New York to
   London" gave no departure city); the agent then asks for it.
 - **BookingDesk speed:** the local extract step took 5.9 to 10.8 s in our last check, more than any
-  other step. An answer can take 15 s.
+  other step. An answer can take 15 s. On a busy computer (load average 32) one answer took 40 s.
 - **One agent process:** session locks live in memory (`agent/api.py`).
 
 ## Future work
