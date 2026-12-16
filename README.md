@@ -52,7 +52,8 @@ goodbye calls no model: code answers it, and the known values stay.
    lists it.
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
    agent's last message; a number may appear as its word ("two" for 2), and a time in
-   another form ("19:00" for "7 pm"). After a list of results, a search uses only the user's
+   another form ("19:00" for "7 pm"). A date in another form becomes the user's words ("January 12th"
+   for "2022-01-12"). After a list of results, a search uses only the user's
    message, so "In Oakland" takes no restaurant from the list. An enum value needs a sign there: its
    digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
@@ -304,10 +305,11 @@ ends with valid output.
 - **BookingDesk restaurant search:** the sample search does not filter on date, time or party
   size. It returns SGD's recorded options with the user's values filled in.
 - **BookingDesk live search:** flight prices come from searches that Travelpayouts users made
-  in the last 48 hours, so a rare route has none. The live search ignores seat class,
+  in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search gives at
+  most one flight, the cheapest of the day. The live search ignores seat class,
   refundable fares and the passenger count. The search links and two Travelpayouts
-  endpoints are not documented; ADR-005 lists what was checked by hand. Hotel search was tested with
-  a real key, flight search was not.
+  endpoints are not documented; ADR-005 lists what was checked by hand. Hotel and flight search were
+  tested with real keys.
 - **BookingDesk dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
   "next Friday"). The local model can miss a value in a follow-up message; the agent then
   asks for it again.

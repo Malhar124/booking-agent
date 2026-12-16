@@ -102,6 +102,10 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   morning"). The text-only check removed it, and the agent asked for the time again. Of the 602
   24-hour times in SGD's turns, the check kept 176 before and keeps all now. "At 7" still does not
   make 19:00. A time that the agent itself just said can also pass (2026-12-16).
+- A date in another form becomes the words that were said. For "January 12th" the local model wrote
+  "2022-01-12"; the check removed it, and the agent asked for the date again. The year is the
+  model's own, so its text is not kept. On SGD's 757 dates with a month name, written as a 2022 ISO
+  date, all keep the right day, and no day passes that was not said (2026-12-16).
 - Code answers a message that only says thanks or goodbye. The local model read the city "all" in
   "that is all", and the planner repeated the search. A planner with no tools was worse: it invented
   two restaurants. The word rule closes 1,374 of SGD's 12,485 turns. 7 of these accept a booking

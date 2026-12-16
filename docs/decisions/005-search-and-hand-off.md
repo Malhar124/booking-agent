@@ -49,9 +49,16 @@ first two designs, airport wayfinding and a seat by the window, are gone.
 ## Consequences
 - Flight prices are cached: Travelpayouts returns prices that its users found in the last
   48 hours. A route nobody searched has no price, and the agent then gives the search link.
+  First searches with a real token on 2026-12-16, one way, 7 routes on 2 days each: 8 of 14 had a
+  price. For the whole month, all 14 had prices. `market=us` gave the same counts.
+- The API groups by day, so a one-way search returns only the cheapest ticket of that day
+  ([docs](https://support.travelpayouts.com/hc/en-us/articles/203956163-Aviasales-Data-API)). A
+  named airline is found only if it is the cheapest; if not, the agent says that this airline has no
+  recent price. `search_by_price_range` is no better: it takes no date and names no airline.
 - These facts were not in any document and were checked only by hand or not at all:
   - The Aviasales one-way search path: opened in a browser on 2026-12-15, it read New York to
-    Chicago on 5 March for 1 adult. The round-trip form comes from the docs' `link` example.
+    Chicago on 5 March for 1 adult. The round-trip form comes from the docs' `link` example;
+    the links in real answers have the same form (2026-12-16).
   - Booking.com search parameters (`ss`, `checkin`, `checkout`, `no_rooms`): opened in a
     browser on 2026-12-15, it read the place, both dates and the rooms.
   - `autocomplete.travelpayouts.com/places2` and `api.travelpayouts.com/data/en/airlines.json`
