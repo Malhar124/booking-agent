@@ -23,10 +23,12 @@ import structlog
 from pydantic import BaseModel, Field, ValidationError
 
 from agent.dates import to_count, to_date
+from agent.words import split_wish, wish_words
 
 log = structlog.get_logger()
 M = TypeVar("M", bound=BaseModel)
 Answer = tuple[dict[str, Any], str]  # the body, or {} and why there is none
+Fits = Callable[[str, int, float], bool]  # airline, stops, price
 
 # Search path /search/{from}{DDMM}{to}[{DDMM}]{adults}: from the docs' `link` example, and
 # checked in a browser on 2026-12-15 (NYC0503CHI1 = New York to Chicago, 5 March, 1 adult).
@@ -63,6 +65,7 @@ class Found:
     note: str = ""  # why there are no options, for the user
     site: str = ""  # the site that `link` searches
     link: str = ""  # the same search on that site
+    unchecked: list[str] = field(default_factory=list)  # wishes that the options may not meet
 
 
 class Ticket(BaseModel):
@@ -102,6 +105,7 @@ class Itinerary(BaseModel):
 
 class Rate(BaseModel):
     lowest: str | None = None
+    amount: float | None = Field(None, alias="extractedLowest")
 
 
 class Property(BaseModel):
@@ -111,6 +115,33 @@ class Property(BaseModel):
     rate: Rate | None = Field(None, alias="ratePerNight")
     rating: float | None = Field(None, alias="overallRating")
     reviews: int | None = None
+    amenities: list[str] | None = None  # "Outdoor pool", "Beach access", "Pet-friendly"
+
+
+# How a wish that no source can check is named to the user.
+WISHES = {
+    "max_price": "a price of at most ${}",
+    "refundable": "refundable tickets",
+    "number_of_rooms": "a price for {} rooms",
+    "seating_class": "{} class",
+    "serves_alcohol": "alcohol",
+    "has_live_music": "live music",
+}
+# What users say, and the word that an amenity has for it.
+AMENITY = {"gym": "fitness", "swim": "pool", "dog": "pet", "cat": "pet", "child": "kid"}
+AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair": "accessible"}
+
+
+def name_wish(slot: str, value: str) -> str:
+    return WISHES.get(slot, "{}").format(value).replace("Class class", "Class")
+
+
+def _offers(hotel: Property, wish: str) -> bool:
+    """Whether an amenity of the hotel has a word of the wish: "near the beach", "Beach access"."""
+    if re.search(r"\b(?:no|not|without)\b|n't", wish.lower()):
+        return False  # an amenity cannot show that something is absent
+    has = " ".join(hotel.amenities or []).lower()
+    return any(re.search(rf"\b{AMENITY.get(w, w)}", has) for w in wish_words(wish))
 
 
 def safe_link(url: str, host: str | None = None) -> str | None:
@@ -118,6 +149,11 @@ def safe_link(url: str, host: str | None = None) -> str | None:
     parts = urlsplit(url)
     ok = parts.scheme == "https" and bool(parts.hostname) and host in (None, parts.hostname)
     return url if ok else None
+
+
+def _limit(args: dict[str, str], slot: str) -> int | None:
+    value = args.get(slot, "")
+    return int(value) if value.isdecimal() else None
 
 
 def _flown_by(airline: str, name: str) -> bool:
@@ -163,18 +199,24 @@ class Travel:
         self.codes: dict[str, str] = {}  # city -> IATA code
         self.airlines: dict[str, str] | None = None  # IATA code -> name
 
-    async def search(self, intent: str, args: dict[str, str]) -> Found:
+    async def search(
+        self, intent: str, args: dict[str, str], avoid: dict[str, list[str]] | None = None
+    ) -> Found:
+        """`avoid`: the values that the user does not want, for each slot."""
+        avoid = avoid or {}
         async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
             try:
                 if intent == "SearchHotel":
-                    return await self._hotels(args)
-                return await self._flights(http, args, intent == "SearchRoundtripFlights")
+                    return await self._hotels(args, avoid.get("hotel_name", []))
+                return await self._flights(
+                    http, args, avoid.get("airlines", []), intent == "SearchRoundtripFlights"
+                )
             except (httpx.HTTPError, ValueError) as e:  # the airport lookup
                 log.warning("travel_failed", intent=intent, error=type(e).__name__)
                 return Found(note="The airport lookup did not answer. Please try again.")
 
     async def _flights(
-        self, http: httpx.AsyncClient, args: dict[str, str], round_trip: bool
+        self, http: httpx.AsyncClient, args: dict[str, str], avoid: list[str], round_trip: bool
     ) -> Found:
         today = self.today()
         depart = to_date(args.get("departure_date", ""), today)
@@ -195,7 +237,32 @@ class Travel:
         base = Found(site="Aviasales", link=AVIASALES + path)
         airline = args.get("airlines", "dontcare").strip()
         airline = "" if airline == "dontcare" else airline
-        found = await self._aviasales(http, base, airline, origin, dest, depart, back)
+        most, limit = _limit(args, "number_stops"), _limit(args, "max_price")
+
+        def fits(name: str, stops: int, price: float) -> bool:  # the price of all travellers
+            return (
+                _flown_by(airline, name)
+                and not any(_flown_by(a, name) for a in avoid)
+                and (most is None or stops <= most)
+                and (limit is None or price <= limit)
+            )
+
+        kind = {0: "nonstop ", 1: "one-stop "}.get(-1 if most is None else most, "")
+        wanted = f"{kind}{airline} price".replace("  ", " ").strip()
+        wanted += f" under ${limit}" if limit else ""
+        base.unchecked = ["refundable tickets"] if args.get("refundable") == "True" else []
+        base.unchecked += split_wish(args.get("wish", ""))
+        cabin = CABINS.get(args.get("seating_class", ""))
+        if cabin:
+            note = (
+                f"Aviasales has no prices for {name_wish('seating_class', args['seating_class'])}."
+            )
+            found = replace(base, note=note)
+        else:
+            params = {"origin": origin, "destination": dest, "departure_at": depart}
+            params |= {"return_at": back} if back else {}
+            params |= {"direct": "true"} if most == 0 else {}
+            found = await self._aviasales(http, base, params, people, fits, wanted)
         if found.options or not self.key:
             return found
         params = {
@@ -203,30 +270,32 @@ class Travel:
             "arrivalId": await self._airports(http, args["destination_city"], dest),
             "outboundDate": depart,
             "type": "roundTrip" if back else "oneWay",
-            "travelClass": CABINS.get(args.get("seating_class", ""), "economy"),
+            "travelClass": cabin or "economy",
             "adults": str(people),
         } | ({"returnDate": back} if back else {})
-        options, link, why = await self._google(params, airline)
+        options, link, why = await self._google(params, fits)
         if not options:
             first = f"{found.note} " if self.token else ""
             return replace(found, note=f"{first}The live price service {why}.")
-        return Found(options, site="Google Flights", link=link)
+        back_stops = ["the stops on the way back"] if back and most is not None else []
+        unchecked = [*back_stops, *base.unchecked]
+        return Found(options, site="Google Flights", link=link, unchecked=unchecked)
 
     async def _aviasales(
         self,
         http: httpx.AsyncClient,
         base: Found,
-        airline: str,
-        origin: str,
-        dest: str,
-        depart: str,
-        back: str | None,
+        trip: dict[str, str],
+        people: int,
+        fits: Fits,
+        wanted: str,
     ) -> Found:
+        """The cached prices for one adult in the cheapest cabin. `wanted` names the wishes that
+        `fits` checks, for the note when no ticket meets them."""
         if not self.token:
             return replace(base, note="Live flight prices are off.")
-        params = {"origin": origin, "destination": dest, "departure_at": depart}
-        params |= {"one_way": str(not back).lower(), "currency": "usd", "sorting": "price"}
-        params |= {"limit": "30"} | ({"return_at": back} if back else {})
+        one_way = str("return_at" not in trip).lower()
+        params = trip | {"one_way": one_way, "currency": "usd", "sorting": "price", "limit": "30"}
         try:
             r = await http.get(PRICES, params=params, headers={"X-Access-Token": self.token})
             if r.status_code == 401:
@@ -242,7 +311,8 @@ class Travel:
         for t in _valid(Ticket, body.get("data")):
             name = names.get(t.airline, t.airline)
             link = safe_link(AVIASALES + t.link, "www.aviasales.com")
-            if not _flown_by(airline, name) or not link:
+            stops = max(t.transfers, t.return_transfers or 0)
+            if not fits(name, stops, t.price * people) or not link:
                 continue
             option = {"airlines": name, "outbound_departure_time": f"{t.departure_at:%H:%M}"}
             if t.origin_airport and t.destination_airport:
@@ -252,17 +322,19 @@ class Travel:
                 option["inbound_departure_time"] = f"{t.return_at:%H:%M}"
                 if t.return_transfers is not None:
                     option["return_stops"] = str(t.return_transfers)
-            option |= {"number_stops": str(t.transfers), "price": f"{round(t.price):,} {currency}"}
+            price = f"{round(t.price):,} {currency}".strip()
+            option |= {"number_stops": str(t.transfers), "price": price}
+            if people > 1:
+                option["price"] += " for 1 adult"
             options.append(
                 {k: v.strip() for k, v in option.items()} | {"link": link, "site": "Aviasales"}
             )
         if not options:
-            whose = f"{airline} " if airline else ""
-            return replace(base, note=f"Aviasales has no recent {whose}price for this trip.")
+            return replace(base, note=f"Aviasales has no recent {wanted} for this trip.")
         return replace(base, options=options[:SHOWN])
 
     async def _google(
-        self, trip: dict[str, str], airline: str
+        self, trip: dict[str, str], fits: Fits
     ) -> tuple[list[dict[str, str]], str, str]:
         """The options, the same search on Google Flights, and why there are no options."""
         params = trip | {"currency": "USD", "gl": "us", "hl": "en", "sortBy": "price"}
@@ -277,7 +349,7 @@ class Travel:
         options = []
         for t in sorted(found, key=lambda t: t.price):
             name = ", ".join(dict.fromkeys(x.airline for x in t.flights))
-            if not _flown_by(airline, name):
+            if not fits(name, len(t.flights) - 1, t.price):
                 continue
             start, end = t.flights[0].start, t.flights[-1].end
             option = {
@@ -377,7 +449,7 @@ class Travel:
                 return {}  # the IATA code is shown instead; the next search tries again
         return self.airlines
 
-    async def _hotels(self, args: dict[str, str]) -> Found:
+    async def _hotels(self, args: dict[str, str], avoid: list[str]) -> Found:
         checkin = to_date(args.get("check_in_date", ""), self.today())
         nights = to_count(args.get("number_of_days", ""))
         if not checkin or not nights:
@@ -391,7 +463,10 @@ class Travel:
             query = {"ss": ss, "checkin": checkin, "checkout": checkout, "no_rooms": rooms}
             return f"{BOOKING}?{urlencode(query)}"
 
+        stars, limit = _limit(args, "star_rating"), _limit(args, "max_price")
         base = Found(site="Booking.com", link=booking(place))
+        if rooms > 1:
+            base.unchecked.append(f"a price for {rooms} rooms")
         if not self.key:
             return replace(base, note="Live hotel prices are off.")
         params = {
@@ -401,16 +476,29 @@ class Travel:
             "gl": "us",
             "hl": "en",
         }
-        if args.get("star_rating", "").isdigit():
-            params["hotelClass"] = args["star_rating"]
+        if stars:
+            params["hotelClass"] = str(stars)
+        if limit:
+            params["maxPrice"] = str(limit)
         if args.get("has_wifi") == "True":
             params["amenity[]"] = "hotelFreeWifi"
         body, why = await self._hasdata(HOTELS, params)
         if why:
             return replace(base, note=f"The hotel price service {why}.")
-        properties = _valid(Property, body.get("properties"))
+        fit = [
+            p
+            for p in _valid(Property, body.get("properties"))
+            if p.type != "vacation rental"
+            and p.name not in avoid
+            and (limit is None or (p.rate and p.rate.amount and p.rate.amount <= limit))
+        ]
+        for wish in split_wish(args.get("wish", "")):
+            if some := [p for p in fit if _offers(p, wish)]:
+                fit = some
+            else:
+                base.unchecked.append(wish)
         options = []
-        for p in [p for p in properties if p.type != "vacation rental"][:SHOWN]:
+        for p in fit[:SHOWN]:
             link = safe_link(p.link or "")
             host = urlsplit(link).hostname if link else None
             option = {"hotel_name": p.name}
@@ -424,5 +512,9 @@ class Travel:
             option["site"] = host.removeprefix("www.") if host else "Booking.com"
             options.append(option)
         if not options:
-            return replace(base, note="The hotel price service found no hotel for this stay.")
+            kind = f"{stars} star hotel" if stars else "hotel"
+            under = f" under ${limit} a night" if limit else ""
+            return replace(
+                base, note=f"The hotel price service found no {kind}{under} for this stay."
+            )
         return replace(base, options=options)

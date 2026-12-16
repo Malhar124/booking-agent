@@ -107,6 +107,28 @@ def load(path: Path = DATA_PATH) -> Dataset:
 
 # --- JSON Schemas built from SGD -------------------------------------------------------------
 
+LIMITS = ("max_price", "number_stops")  # code reads them (agent/words.py), so no model is asked
+
+
+def with_wishes(service: Json) -> Json:
+    """The service with slots for what users wish and no intent of SGD takes: a price limit, the
+    stops of a flight, and `wish` for anything else. Only a search has them."""
+    wish = "Any other wish, in the user's words, such as: with a pool, near the beach, quiet"
+    own = [("max_price", "The highest price in dollars"), ("wish", wish)]
+    slots = [
+        {"name": n, "description": d, "is_categorical": False, "possible_values": []}
+        for n, d in own
+    ]
+    names = [s["name"] for s in [*service["slots"], *slots] if s["name"] in (*LIMITS, "wish")]
+    optional = dict.fromkeys(names, DONTCARE)
+    return service | {
+        "slots": [*service["slots"], *slots],
+        "intents": [
+            i if i["is_transactional"] else i | {"optional_slots": i["optional_slots"] | optional}
+            for i in service["intents"]
+        ],
+    }
+
 
 def slot_schema(slot: Json) -> Json:
     # Categorical slots have a closed value list: the grammar can then only pick one of them.
@@ -125,7 +147,7 @@ def extraction_schema(service: Json) -> Json:
     phone number, and in SGD's train split no user value falls outside them.
     """
     takes = {s for i in service["intents"] for s in [*i["required_slots"], *i["optional_slots"]]}
-    slots = [s for s in service["slots"] if s["name"] in takes]
+    slots = [s for s in service["slots"] if s["name"] in takes and s["name"] not in LIMITS]
     listed = "; ".join(
         f"{s['name']}: {', '.join(s['possible_values'])}" for s in slots if s["is_categorical"]
     )

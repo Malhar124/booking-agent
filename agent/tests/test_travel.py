@@ -513,3 +513,110 @@ def test_a_safe_link_is_https_and_on_the_expected_host():
     assert safe_link("http://hotel.example/") is None
     assert safe_link("javascript:alert(1)") is None
     assert safe_link("https:///no-host") is None
+
+
+# --- Each wish is checked, or the answer says that it is not ---------------------------------
+def asked(seen, path):
+    return [dict(r.url.params) for r in seen if r.url.path.endswith(path)]
+
+
+async def test_a_cabin_skips_aviasales_whose_prices_have_no_cabin():
+    seen = []
+    found = await travel(seen).search("SearchOnewayFlight", ONE_WAY | {"seating_class": "Business"})
+    assert asked(seen, "/prices_for_dates") == []
+    assert asked(seen, "/google/flights")[0]["travelClass"] == "business"
+    assert found.site == "Google Flights" and found.unchecked == []
+
+
+async def test_a_cabin_with_no_source_gives_no_price_of_another_cabin():
+    found = await travel([], key="").search(
+        "SearchOnewayFlight", ONE_WAY | {"seating_class": "Business"}
+    )
+    assert found.options == [] and "Business" in found.note and found.site == "Aviasales"
+
+
+async def test_nonstop_asks_for_direct_flights_and_drops_the_others():
+    seen = []
+    found = await travel(seen).search("SearchOnewayFlight", ONE_WAY | {"number_stops": "0"})
+    assert asked(seen, "/prices_for_dates")[0]["direct"] == "true"
+    assert [o["number_stops"] for o in found.options] == ["0"]
+    found = await travel([], prices=NO_PRICES).search(
+        "SearchOnewayFlight", ONE_WAY | {"number_stops": "0"}
+    )
+    assert [(o["airlines"], o["number_stops"]) for o in found.options] == [("Alaska", "0")]
+
+
+async def test_a_flight_over_the_price_limit_is_dropped_and_the_limit_is_for_all_travellers():
+    found = await travel([]).search("SearchOnewayFlight", ONE_WAY | {"max_price": "200"})
+    assert [o["price"] for o in found.options] == ["120 USD"]
+    two = ONE_WAY | {"max_price": "200", "passengers": "2"}
+    found = await travel([], key="").search("SearchOnewayFlight", two)
+    assert found.options == [] and "$200" in found.note
+
+
+async def test_an_aviasales_price_for_two_says_that_it_is_for_one_adult():
+    found = await travel([]).search("SearchOnewayFlight", ONE_WAY | {"passengers": "2"})
+    assert found.options[0]["price"] == "120 USD for 1 adult"
+
+
+async def test_an_airline_to_avoid_is_dropped_from_both_sources():
+    found = await travel([]).search("SearchOnewayFlight", ONE_WAY, {"airlines": ["Delta Airlines"]})
+    assert [o["airlines"] for o in found.options] == ["United Airlines"]
+    found = await travel([], prices=NO_PRICES).search(
+        "SearchOnewayFlight", ONE_WAY, {"airlines": ["Delta Airlines"]}
+    )
+    assert [o["airlines"] for o in found.options] == ["Alaska"]  # "United, Delta" is also Delta
+
+
+async def test_what_no_source_tells_is_named():
+    wishes = {"refundable": "True", "wish": "a window seat; vegan meal"}
+    found = await travel([]).search("SearchOnewayFlight", ONE_WAY | wishes)
+    assert found.unchecked == ["refundable tickets", "a window seat", "vegan meal"]
+    home = ONE_WAY | {"return_date": "March 9th", "number_stops": "0"}
+    found = await travel([], prices=NO_PRICES).search("SearchRoundtripFlights", home)
+    assert found.unchecked == ["the stops on the way back"]
+
+
+POOL = {"type": "hotel", "amenities": ["Outdoor pool", "Free Wi-Fi"]}
+GYM = {"type": "hotel", "amenities": ["Fitness center", "Breakfast ($)"]}
+
+
+def rooms(*hotels):
+    body = []
+    for n, h in enumerate(hotels, 1):
+        rate = {"lowest": f"${100 * n}", "extractedLowest": 100 * n}
+        body.append(h | {"name": f"H{n}", "ratePerNight": rate})
+    return httpx.Response(200, json={"properties": body})
+
+
+@pytest.mark.parametrize(
+    ("wish", "names", "unchecked"),
+    [
+        ("with a swimming pool", ["H1"], []),
+        ("a gym", ["H2"], []),
+        ("a pool; a gym", ["H1"], ["a gym"]),  # no hotel has both
+        ("quiet", ["H1", "H2"], ["quiet"]),
+        ("no pool", ["H1", "H2"], ["no pool"]),
+    ],
+)
+async def test_a_wish_for_a_hotel_is_compared_with_its_amenities(wish, names, unchecked):
+    found = await travel([], hotels=rooms(POOL, GYM)).search("SearchHotel", STAY | {"wish": wish})
+    assert [o["hotel_name"] for o in found.options] == names and found.unchecked == unchecked
+
+
+async def test_a_hotel_price_limit_goes_to_the_service_and_is_checked():
+    seen = []
+    service = travel(seen, hotels=rooms(POOL, GYM, GYM))
+    found = await service.search("SearchHotel", STAY | {"max_price": "200"})
+    assert asked(seen, "/google/hotels")[0]["maxPrice"] == "200"
+    assert [o["hotel_name"] for o in found.options] == ["H1", "H2"]
+    found = await service.search("SearchHotel", STAY | {"max_price": "50", "star_rating": "5"})
+    assert found.options == [] and "$50" in found.note and "5 star" in found.note
+
+
+async def test_the_price_of_more_rooms_and_a_hotel_to_avoid():
+    found = await travel([], hotels=rooms(POOL, GYM)).search(
+        "SearchHotel", STAY | {"number_of_rooms": "2"}, {"hotel_name": ["H1"]}
+    )
+    assert [o["hotel_name"] for o in found.options] == ["H2"]
+    assert found.unchecked == ["a price for 2 rooms"]

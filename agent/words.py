@@ -5,6 +5,7 @@ model (ADR-003)."""
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
 from agent import sgd
@@ -13,7 +14,7 @@ from agent.sgd import SEARCHES
 
 Json = dict[str, Any]
 
-CONFIRM = "Please confirm."  # the start of an answer that shows a booking to confirm
+CONFIRM = "Please confirm."  # in each answer while a booking waits
 NUMBERS = "zero one two three four five six seven eight nine ten".split()
 DONTCARE_SAID = r"\bany\b|don'?t care|doesn'?t matter|no preference|anything|whatever|either"
 # shortcut: topic words cover the yes/no and price slots of Restaurants_1, Hotels_1 and
@@ -44,6 +45,60 @@ CLOSE_WORDS = set(  # a message with another word can hold a request or a value
 ROUND_TRIP_SAID, ONE_WAY_SAID = r"round ?-?trip|\breturn", r"one ?-?way"
 
 
+# A no before a booking word of the same clause, or a question about a booking, is no order.
+NO_BOOKING = rf"(?:\bnot\b|n't|\bnever\b|\bno need\b)[^.,;!?]*{BOOK_SAID}"
+ASKS_TO_BOOK = (
+    r"\b(?:can|could|would|will|may|shall) (?:you|we|i)\b|\bplease\b|\blet'?s\b|possible to"
+)
+ABOUT_BOOKING = r"\b(?:cancel|refund|refundable|change)\b"
+
+
+def _lower(message: str) -> str:
+    return message.lower().replace("\u2019", "'")
+
+
+def orders(message: str) -> bool:
+    """Whether the message asks to book: "book it", but not "don't book it" or "is the booking
+    refundable?"."""
+    for sentence in re.split(r"(?<=[.!?;\n])", _lower(message)):
+        question = sentence.strip().endswith("?")
+        if question and (
+            not re.search(ASKS_TO_BOOK, sentence) or re.search(ABOUT_BOOKING, sentence)
+        ):
+            continue
+        if re.search(BOOK_SAID, sentence) and not re.search(NO_BOOKING, sentence):
+            return True
+    return False
+
+
+YES = (
+    r"\b(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|confirm|confirmed|correct|that works"
+    r"|sounds good)\b"
+)
+NO = r"\b(?:no|nope|not|don't|cancel|stop|never ?mind)\b"
+DO_IT = r"\b(?:do|book|reserve|buy|take) (?:it|that|this|the table)\b"
+ANSWER_WORDS = set(
+    "yes yeah yep yup sure ok okay go ahead confirm confirmed correct that works sounds good no "
+    "nope not don't do cancel stop never mind nevermind book reserve buy take it this the table "
+    "booking reservation please thanks thank you that's right now for me just great perfect fine "
+    "all is then i'll we'll absolutely definitely".split()
+)
+
+
+def yes_or_no(message: str) -> bool | None:
+    """The answer to "Please confirm": only when each word is a word of such an answer. "Yes, but
+    at 8 pm" is a change, so it is neither: the booking must show again before it is booked."""
+    said = _lower(message)
+    if not set(re.findall(r"[^\s.,!;:-]+", said)) <= ANSWER_WORDS:
+        return None
+    yes, no, do_it = (re.search(p, said) for p in (YES, NO, DO_IT))
+    if no:
+        return (
+            None if yes or (do_it and not re.search(r"\b(?:don't|not|cancel)\b", said)) else False
+        )
+    return True if yes or do_it else None
+
+
 def next_intent(service: Json, current: str | None, context: str, message: str) -> str:
     """The intent after a user message, from its words: the local model was right less often
     than keeping the current intent (ADR-003).
@@ -51,7 +106,7 @@ def next_intent(service: Json, current: str | None, context: str, message: str) 
     A booking word, or yes to an agent question that offers a booking, books the current search.
     A search word or another flight kind searches. Anything else keeps the current intent.
     """
-    said = message.lower()
+    said = _lower(message)
     names = {i["name"] for i in service["intents"]}
     first = next(i["name"] for i in service["intents"] if not i["is_transactional"])
     find = SEARCH_OF.get(current or "", current) or first
@@ -60,10 +115,11 @@ def next_intent(service: Json, current: str | None, context: str, message: str) 
     elif re.search(ONE_WAY_SAID, said) and "SearchOnewayFlight" in names:
         find = "SearchOnewayFlight"
     offered = re.search(BOOK_OFFERED, context.lower()) and re.search(YES_SAID, said)
-    if re.search(BOOK_SAID, said) or offered:
+    if orders(message) or offered:
         return SEARCHES[find][0]
     if (
         current
+        and not re.search(NO_BOOKING, said)
         and current in SEARCH_OF
         and find == SEARCH_OF[current]
         and not re.search(SEARCH_SAID, said)
@@ -84,6 +140,165 @@ def _listed_value_said(slot: str, value: str, said: str) -> bool:
     return value.lower() in said
 
 
+# Words for the wishes that a user can take back. Only optional slots: a search needs the others.
+WISH_WORDS = TOPIC | {
+    "airlines": "airline|carrier",
+    "seating_class": "class|cabin|seat",
+    "star_rating": r"stars?\b",
+    "number_stops": r"stops?\b|non-?stop|direct|layover",
+    "max_price": "price|budget|limit|cost",
+}
+CLAUSES = r"[.,;!?\n]|(?<!anything )\bbut\b(?! not)|\band (?=(?:it|i|we|the)\b)"
+NO_NEED = (
+    r"\b(?:forget|remove|drop|ignore|skip|never ?mind|no longer|no need|(?:is|are) not important)\b"
+    r"|(?:n't|\bnot?) (?:\w+ )?(?:need|matter|care|mind|have to)\b"
+)
+EXCEPT = (
+    r"\b(?:except(?: for)?|other than|apart from|avoid|anything but|without|never|not?)\b"
+    r"|n't (?:want|like|fly|use|take|have|serve|sell|play)\b"
+)
+# "No I want Delta": after one of these words, the "no" is an answer to something else.
+NEW_THOUGHT = r"\b(?:i|we|you|it|that|this|is|please|find|show|look|search|suggest|give|book)\b"
+AVOIDABLE = ("airlines", "cuisine", "restaurant_name", "hotel_name")  # an option has these fields
+
+
+@dataclass
+class Denied:
+    """What a message says no to."""
+
+    cleared: set[str] = field(default_factory=set)  # wishes that go: "I don't need wifi"
+    false: set[str] = field(default_factory=set)  # "without alcohol"
+    avoid: dict[str, list[str]] = field(default_factory=dict)  # "anything except Delta"
+    dropped: set[str] = field(default_factory=set)  # slots with a value that the user denies
+    wish: str = ""  # what stays of the free wishes
+
+
+def _name(value: str) -> str:
+    return re.sub(r" (airlines|airways)$", "", value.lower())
+
+
+def _says(value: str, text: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(_name(value))}(?!\w)", text) is not None
+
+
+def denied(service: Json, values: Json, message: str, known: Json | None = None) -> Denied:
+    """`values` is what the model read from the message, `known` what the user wished before."""
+    out, known = Denied(), known or {}
+    out.wish = known.get("wish", "")
+    slots = {s["name"]: s for s in service["slots"]}
+    wishes = {k: w for k, w in WISH_WORDS.items() if k in slots}
+    for clause in re.split(CLAUSES, _lower(message)):
+        if re.search(NO_NEED, clause):
+            out.cleared |= {k for k, words in wishes.items() if re.search(words, clause)}
+            out.cleared |= {k for k in wishes if k in known and _says(known[k], clause)}
+            said = wish_words(clause)
+            out.wish = "; ".join(w for w in split_wish(out.wish) if not wish_words(w) & said)
+            continue
+        if not (no := re.search(EXCEPT, clause)):
+            continue
+        after = re.split(NEW_THOUGHT, " ".join(clause[no.end() :].split()[:5]))[0]
+        for k, slot in slots.items():
+            if slot["is_categorical"] and "True" in slot["possible_values"]:
+                if k in TOPIC and re.search(TOPIC[k], after):
+                    out.false.add(k)
+                continue
+            listed = slot["possible_values"] if k in AVOIDABLE else []
+            for v in dict.fromkeys([*listed, values.get(k)]):
+                if not isinstance(v, str) or v.isdigit() or "date" in k or "time" in k:
+                    continue  # "I'm not back until the 11th" gives a date
+                if _says(v, after):
+                    out.dropped.add(k)
+                    if k in AVOIDABLE:
+                        out.avoid.setdefault(k, []).append(v)
+    return out
+
+
+# Words that say nothing about a wish: "a hotel that is near the beach" is about a beach.
+PLAIN = set(
+    "a an and any at be but by can close do for from get give has have hotel hotels flight "
+    "flights i in is it like me must my near nearby need needs of on or place please restaurant "
+    "restaurants room should some somewhere that the there this to want we with would really "
+    "very".split()
+)
+
+
+def wish_words(wish: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", wish.lower())) - PLAIN
+
+
+def split_wish(wish: str) -> list[str]:
+    return [w for w in wish.split("; ") if w]
+
+
+def own_fields(service: Json, values: Json, message: str) -> Json:
+    """`values` with the limits that code reads, and without a wish that another field holds."""
+    names, values = {s["name"] for s in service["slots"]}, dict(values)
+    limits = {"max_price": price_limit(message), "number_stops": stops_said(message)}
+    values |= {k: str(v) for k, v in limits.items() if k in names and v is not None}
+    if isinstance(wish := values.get("wish"), str):
+        held = " ".join(str(v) for k, v in values.items() if k != "wish").lower()
+        rest = {w for w in wish_words(wish) if not re.search(rf"\b{w}\b", held)}
+        if not {w for w in rest if not re.search("|".join(WISH_WORDS.values()), w)}:
+            del values["wish"]
+    return values
+
+
+NONSTOP = (
+    r"\bnon[- ]?stop\b|\bdirect(?: (?:flights?|route|connection|one|only)\b|$)"
+    r"|\b(?:only|fly|be) direct\b"
+    r"|(?:\bno|\bwithout|n't (?:want|like|have))(?: any| a)?"
+    r" (?:stops?|stopovers?|layovers?|connections?)\b"
+)
+ONE_STOP = (
+    r"(?:at most|max(?:imum)?|up to|no more than) (?:one|1|a single) (?:stop|layover|connection)"
+    r"|\b(?:one|1) (?:stop|layover|connection) (?:max|or less|at most)"
+)
+
+
+def stops_said(message: str) -> str | None:
+    """The highest number of stops that the user takes: "0" or "1"."""
+    for clause in re.split(CLAUSES, _lower(message)):
+        clause = clause.strip()
+        if not re.search(NO_NEED, clause):
+            if re.search(NONSTOP, clause):
+                return "0"
+            if re.search(ONE_STOP, clause):
+                return "1"
+    return None
+
+
+AMOUNT = (
+    r"(?P<before>\$|usd)?\s*(?P<n>\d[\d,]*)(?:\.\d+)?\s*(?P<after>\$|dollars?\b|usd\b|bucks\b)?"
+)
+LIMITS = (
+    r"\b(?P<cue>under|below|less than|(?:not|no) more than|cheaper than|at most|up to|within"
+    rf"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)(?: about| around)?\s*{AMOUNT}",
+    rf"(?P<cue>){AMOUNT}\s*(?:or less|or under|max(?:imum)?\b|at most|tops)",
+)
+
+
+def price_limit(message: str) -> int | None:
+    """The highest price in US dollars that the user names. Another currency is not read."""
+    said = _lower(message)
+    for pattern in LIMITS:
+        for m in re.finditer(pattern, said):
+            other = re.match(
+                r"\s*(?:rupees?|rs\b|inr|euros?|eur|pounds?|gbp|[\u20ac\u00a3\u20b9])",
+                said[m.end() :],
+            )
+            if m["before"] or m["after"] or ("budget" in m["cue"] and not other):
+                return int(m["n"].replace(",", ""))
+    return None
+
+
+def _span(value: str, said: str) -> str | None:
+    """The words of the user that are this value, with any spaces and punctuation between them:
+    the model writes "Viman Nagar,Pune" for "Viman Nagar, Pune"."""
+    words = r"\W+".join(re.findall(r"\w+", value))
+    m = re.search(rf"(?<!\w){words}(?!\w)", said, re.I) if words else None
+    return m and m[0]
+
+
 def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     """SGD's span rule, made stricter for listed values. Returns kept, dropped.
 
@@ -94,7 +309,7 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     needs a sign: the value, its number word, or a topic word ("wifi" for has_wifi). "dontcare"
     needs a phrase such as "any" or "doesn't matter".
     """
-    said_days = month_days(said)
+    said_days, as_said = month_days(said), said
     listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
     said = said.lower()
     kept: Json = {}
@@ -113,7 +328,10 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
             number = v.isdigit() and int(v) < len(NUMBERS) and _number_said(v, said)
             clock = "time" in k and CLOCK.fullmatch(v.lower())  # "19:00" for "7 pm"
             same_time = bool(clock and clock_times(v) & clock_times(said))
-            ok = v.lower() in said or number or same_time
+            span = _span(v, as_said)
+            if span and v.lower() not in said:
+                v = span
+            ok = bool(span) or number or same_time
         (kept if ok else dropped)[k] = v
     return kept, dropped
 
@@ -127,9 +345,7 @@ def closes(context: str, message: str) -> bool:
     said = message.lower().replace("\u2019", "'")
     if "?" in said or not set(re.findall(r"[^\s.,!;:-]+", said)) <= CLOSE_WORDS:
         return False
-    if context.startswith(CONFIRM) and not re.search(
-        r"\b(no|nope|not|nothing|bye|goodbye)\b", said
-    ):
+    if CONFIRM in context and not re.search(r"\b(no|nope|not|nothing|bye|goodbye)\b", said):
         return False  # "great, thank you" accepts the booking: show it again
     if "?" in context and "anything else" not in context and re.search(YES_SAID, said):
         return False  # "ok thanks" accepts the agent's offer

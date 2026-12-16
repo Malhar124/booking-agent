@@ -11,6 +11,7 @@ from agent.tests.fixtures import (
     FakeGate,
     FakeGemma,
     FakeTravel,
+    slot,
 )
 from agent.travel import Found
 
@@ -115,16 +116,22 @@ async def test_the_user_is_told_when_the_model_is_not_ready(gateway, text):
     agent = Agent(DATASET, Gate("http://gw", httpx.MockTransport(gateway)), None)
     state = State(domain="restaurant")
     state.pending = {"domain": "restaurant", "intent": "ReserveRestaurant", "args": {}}
-    events = await say(agent, state, "yes please")
+    events = await say(agent, state, "make it 8 pm")
     assert text in events[-1]["text"]
     assert events[-1]["state"]["pending"]  # the booking still waits: the message was not read
 
 
-async def test_a_new_message_drops_an_unconfirmed_booking_and_cancel_books_nothing():
-    agent, state = Agent(DATASET, FakeGate({}), None), State(domain="restaurant")
+async def test_another_search_drops_an_unconfirmed_booking_and_says_so():
+    gate = FakeGate({"Find Italian in San Jose": FIND})
+    agent, state = Agent(DATASET, gate, None), State(domain="restaurant")
     state.pending = {"domain": "restaurant", "intent": "ReserveRestaurant", "args": {}}
-    await say(agent, state, "hmm")
-    assert state.pending is None
+    events = await say(agent, state, "Find Italian in San Jose")
+    assert state.pending is None and state.results
+    assert events[-1]["text"].endswith("The booking that waited was not made.")
+
+
+def test_cancel_books_nothing():
+    agent, state = Agent(DATASET, FakeGate({}), None), State(domain="restaurant")
     assert agent.confirm(state, accept=True)[-1]["text"] == "There is no booking to confirm."
     state.pending = {"domain": "restaurant", "intent": "ReserveRestaurant", "args": {}}
     assert agent.confirm(state, accept=False)[-1]["text"] == "Cancelled. Nothing was booked."
@@ -369,3 +376,164 @@ async def test_no_live_options_give_the_reason_and_the_search_on_the_site():
     events = await say(agent, state, "San Diego from March 10th for 3 days")
     assert events[-1]["text"] == "Live hotel prices are off. Search it on Booking.com."
     assert events[-1]["link"] == {"site": "Booking.com", "url": "https://b.example/"}
+
+
+def booking_agent(**more):
+    """A session in which Il Forno at 7 pm waits for the confirm."""
+    said = {"Italian in San Jose": FIND, "book Il Forno at 7 pm": {"time": "7 pm"}}
+    gate = FakeGate(said | more)
+    return Agent(DATASET, gate, None), State()
+
+
+async def wait_for_confirm(agent, state):
+    await say(agent, state, "Italian in San Jose")
+    await say(agent, state, "book Il Forno at 7 pm")
+    assert state.pending
+
+
+async def test_a_typed_yes_books_what_waits_and_calls_no_model():
+    agent, state = booking_agent()
+    await wait_for_confirm(agent, state)
+    agent.gate.fail = True
+    events = await say(agent, state, "Yes, book it")
+    assert len(state.bookings) == 1 and state.pending is None
+    assert events[-1]["text"].startswith("Booked.")
+    await say(agent, state, "yes")
+    assert len(state.bookings) == 1  # a second yes books nothing
+
+
+async def test_a_typed_no_cancels_what_waits():
+    agent, state = booking_agent()
+    await wait_for_confirm(agent, state)
+    events = await say(agent, state, "No, don't book it")
+    assert state.bookings == [] and state.pending is None
+    assert events[-1]["text"] == "Cancelled. Nothing was booked."
+
+
+async def test_a_question_keeps_the_booking_that_waits():
+    agent, state = booking_agent(**{"Does it have parking?": {}})
+    await wait_for_confirm(agent, state)
+    waits = state.pending
+    events = await say(agent, state, "Does it have parking?")
+    assert state.pending == waits and "still waits" in events[-1]["text"]
+
+
+async def test_a_change_shows_the_booking_again_before_it_is_booked():
+    agent, state = booking_agent(**{"Yes, but at 8 pm": {"time": "8 pm"}})
+    await wait_for_confirm(agent, state)
+    await say(agent, state, "Yes, but at 8 pm")
+    assert state.bookings == [] and state.pending["args"]["time"] == "8 pm"
+
+
+async def test_a_yes_with_no_booking_that_waits_books_nothing():
+    agent, state = booking_agent(**{"yes": {}})
+    await say(agent, state, "Italian in San Jose")
+    await say(agent, state, "yes")
+    assert state.bookings == [] and state.pending is None
+
+
+async def test_a_wish_can_be_taken_back():
+    gate = FakeGate(
+        {
+            "Cheap Japanese in San Jose": FIND | {"cuisine": "Japanese", "price_range": "cheap"},
+            "Forget the price": {"price_range": "cheap"},  # the model repeats the old value
+        }
+    )
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Cheap Japanese in San Jose")
+    events = await say(agent, state, "Forget the price")
+    assert "price_range" not in state.slots["restaurant"]
+    assert steps(events, "extract")[0]["cleared"] == ["price_range"]
+    assert "price_range" not in steps(events, "tool")[0]["args"] or (
+        steps(events, "tool")[0]["args"]["price_range"] == "dontcare"
+    )
+
+
+async def test_an_option_to_avoid_is_not_shown_until_the_user_asks_for_it():
+    both = [
+        {"restaurant_name": n, "city": "Rome", "cuisine": c, "price_range": "cheap"}
+        for n, c in (("A", "Italian"), ("B", "Thai"))
+    ]
+    gate = FakeGate({"Rome, anything but Thai": {"city": "Rome"}, "Thai then": {"cuisine": "Thai"}})
+    agent, state = Agent(DATASET, gate, None), State()
+    agent.pool = {"FindRestaurants": both}
+    gate.answers["Rome, anything but Thai"] = {"city": "Rome", "cuisine": "Thai"}
+    await say(agent, state, "Rome, anything but Thai")
+    assert [r["cuisine"] for r in state.results] == ["Italian"]
+    await say(agent, state, "Thai then")
+    assert [r["cuisine"] for r in state.results] == ["Thai"]
+
+
+async def test_limits_are_read_by_code_and_sent_to_the_search():
+    message = "A nonstop flight under $200"
+    gate = FakeGate({message: {"origin_city": "x"}}, domain="hotel")
+    agent = Agent(TRAVEL_DATASET, gate, None, FakeTravel(Found()))
+    state = State()
+    state.slots = {"hotel": {"destination": "Rome", "check_in_date": "May 1st"}}
+    state.slots["hotel"]["number_of_days"] = "2"
+    await say(agent, state, message)
+    assert state.slots["hotel"]["max_price"] == "200"
+    assert agent.travel.seen[0][1]["max_price"] == "200"
+    assert "number_stops" not in state.slots["hotel"]  # a hotel has no stops
+
+
+async def test_the_answer_names_the_wishes_that_nobody_checked():
+    option = {"hotel_name": "Inn", "link": "https://a.example/", "site": "a.example"}
+    found = Found([option], unchecked=["a price for 2 rooms", "quiet"])
+    gate = FakeGate({"A quiet hotel in Rome on May 1st, 2 nights": {"destination": "Rome"}})
+    gate.domain = "hotel"
+    agent, state = Agent(TRAVEL_DATASET, gate, None, FakeTravel(found)), State()
+    state.slots = {"hotel": {"check_in_date": "May 1st", "number_of_days": "2"}}
+    events = await say(agent, state, "A quiet hotel in Rome on May 1st, 2 nights")
+    assert "I could not check: a price for 2 rooms, quiet." in events[-1]["text"]
+    assert steps(events, "tool")[0]["unchecked"] == ["a price for 2 rooms", "quiet"]
+
+
+async def test_the_sample_data_names_the_wishes_that_it_cannot_check():
+    message = "Italian in San Jose with a terrace under $30"
+    gate = FakeGate({message: FIND | {"wish": "with a terrace"}})
+    agent, state = Agent(DATASET, gate, None), State()
+    events = await say(agent, state, message)
+    assert "I could not check: a price of at most $30, with a terrace." in events[-1]["text"]
+
+
+@pytest.mark.parametrize(
+    ("message", "read", "wish"),
+    [
+        ("Italian in San Jose, quiet", {"wish": "quiet"}, "quiet"),
+        ("Italian in San Jose, cheap", {"wish": "cheap"}, None),  # the price has its own field
+        ("Italian in San Jose", {"wish": "Italian"}, None),
+        ("Italian in San Jose", {"wish": "with a view"}, None),  # nobody said it
+    ],
+)
+async def test_a_wish_is_what_no_other_field_holds(message, read, wish):
+    agent, state = Agent(DATASET, FakeGate({message: FIND | read}), None), State()
+    await say(agent, state, message)
+    assert state.slots["restaurant"].get("wish") == wish
+
+
+async def test_wishes_add_up_and_one_of_them_can_go():
+    first, second, third = "Italian in San Jose with a terrace", "and a quiet one", "Forget quiet"
+    gate = FakeGate(
+        {first: FIND | {"wish": "with a terrace"}, second: {"wish": "quiet"}, third: {}}
+    )
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, first)
+    await say(agent, state, second)
+    assert state.slots["restaurant"]["wish"] == "with a terrace; quiet"
+    await say(agent, state, third)
+    assert state.slots["restaurant"]["wish"] == "with a terrace"
+
+
+async def test_the_stops_of_a_chosen_option_do_not_limit_the_next_search():
+    option = {"hotel_name": "Inn", "number_stops": "0", "link": "https://a.example/", "site": "a"}
+    gate = FakeGate({"Rome on May 1st for 2 nights": {"destination": "Rome"}}, domain="hotel")
+    agent, state = Agent(TRAVEL_DATASET, gate, None, FakeTravel(Found([option]))), State()
+    agent.services["hotel"] = agent.services["hotel"] | {
+        "slots": [*agent.services["hotel"]["slots"], slot("number_stops", ["0", "1"])]
+    }
+    state.slots = {"hotel": {"check_in_date": "May 1st", "number_of_days": "2"}}
+    await say(agent, state, "Rome on May 1st for 2 nights")
+    events = await agent.select(state, 0)
+    assert events[-1]["link"]["url"] == "https://a.example/"  # the option is still the one named
+    assert "number_stops" not in state.slots["hotel"]

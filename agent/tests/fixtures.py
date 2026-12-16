@@ -175,10 +175,11 @@ class FakeTravel:
     """Gives the same answer to every live search and keeps what it was asked."""
 
     def __init__(self, found: Found) -> None:
-        self.found, self.seen = found, []
+        self.found, self.seen, self.avoid = found, [], []
 
-    async def search(self, intent: str, args: dict[str, str]) -> Found:
+    async def search(self, intent, args, avoid) -> Found:
         self.seen.append((intent, args))
+        self.avoid.append(avoid)
         return self.found
 
 
