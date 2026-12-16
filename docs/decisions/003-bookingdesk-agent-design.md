@@ -98,6 +98,14 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   (`pairs_with_intent_seed8` in `bench/results/sgd_extract_superseded.json`). Over all
   12,485 SGD turns it drops 56 of 7,894 correct values (0.7%). Its topic words cover only the
   three SGD services.
+- A time may pass the span check in another form ("19:00" for "7 pm", "half past 11 in the
+  morning"). The text-only check removed it, and the agent asked for the time again. Of the 602
+  24-hour times in SGD's turns, the check kept 176 before and keeps all now. "At 7" still does not
+  make 19:00. A time that the agent itself just said can also pass (2026-12-16).
+- Code answers a message that only says thanks or goodbye. The local model read the city "all" in
+  "that is all", and the planner repeated the search. A planner with no tools was worse: it invented
+  two restaurants. The word rule closes 1,374 of SGD's 12,485 turns. 7 of these accept a booking
+  summary; BookingDesk shows its own summary again in that case (2026-12-16).
 - The intent comes from English words chosen for SGD's three services; it is wrong after
   5.8% of SGD turns. The planner's 98.5% uses SGD's intent, so with the rule's intent the
   agent's real step accuracy is lower. That is not measured.

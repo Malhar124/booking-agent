@@ -43,16 +43,18 @@ to choose the next step. See [BookingDesk](#bookingdesk).
 
 An agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003 to ADR-007).
 Open http://localhost:5174 after `make dev`. Each message runs one turn, and the page shows
-every step of the last answer under "How this answer was made":
+every step of the last answer under "How this answer was made". A message that only says thanks or
+goodbye calls no model: code answers it, and the known values stay.
 
 1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
 2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
    `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
    lists it.
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
-   agent's last message; a number may appear as its word ("two" for 2). After a list of results, a
-   search uses only the user's message, so "In Oakland" takes no restaurant from the list. An enum value needs a sign there: its digit or number word, its name,
-   or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
+   agent's last message; a number may appear as its word ("two" for 2), and a time in
+   another form ("19:00" for "7 pm"). After a list of results, a search uses only the user's
+   message, so "In Oakland" takes no restaurant from the list. An enum value needs a sign there: its
+   digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
    booking, books the current search; a search word searches; anything else keeps the intent.
 4. **Plan.** Gemma 4 31B (Gemini API; `GEMMA_MODEL` can name another model, see
@@ -180,7 +182,7 @@ services (train split).
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
 | Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
 | Does the agent keep SGD's intent (search or book)? | The word rule is right after 94.2% of 11,522 turns, and after 77.3% of the turns where the user states an intent. Never changing the intent gives 84.4%. The local model gave 72.1% on 226 saved turns. | `sgd_intent_summary.json` |
-| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.74 with the grammar (precision 0.69, recall 0.79); 53% of turns exactly right; 4.51 s per call. Without the grammar 33% of outputs are valid and F1 is 0.34. The span check dropped 136 values, 133 of them wrong. Before a free-text number could pass as its word ("two" for 2), F1 was 0.73 on the same answers. With an intent field in the schema: F1 0.72, 57% exact, 5.37 s per call; on those answers the earlier free-text-only check gives 0.64 and 38%. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
+| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.74 with the grammar (precision 0.69, recall 0.79); 53% of turns exactly right; 4.51 s per call. Without the grammar 33% of outputs are valid and F1 is 0.34. The span check dropped 136 values, 133 of them wrong. Before a free-text number could pass as its word ("two" for 2), F1 was 0.73 on the same answers. Now that a time can pass in another form, they give F1 0.73 and precision 0.68: two more values pass, both times that the agent had said. With an intent field in the schema: F1 0.72, 57% exact, 5.37 s per call; on those answers the earlier free-text-only check gives 0.64 and 38%. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
 
 ### Plots
 
