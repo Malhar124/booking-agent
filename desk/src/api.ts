@@ -45,7 +45,7 @@ export type AgentEvent = StepEvent | ReplyEvent;
 
 export interface Health {
   status: string;
-  planner: "gemma" | "rules";
+  writer: "gemma" | "rules"; // who answers when there is no search or booking step
   flights: "travelpayouts" | "hasdata" | "link";
   hotels: "hasdata" | "link";
   model: "ok" | "down"; // whether the local model can answer now

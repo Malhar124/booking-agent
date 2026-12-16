@@ -37,22 +37,32 @@ def steps(events, name):
     return [e for e in events if e.get("step") == name]
 
 
-async def test_gemma_picks_the_tool_and_code_fills_its_arguments_from_schemagate():
-    gemma = FakeGemma(Reply("", "FindRestaurants", 50))
+async def test_the_rules_pick_the_step_and_code_fills_its_arguments_from_schemagate():
+    gemma = FakeGemma()  # a call would fail: it has no answer
     agent, state = Agent(DATASET, FakeGate({"Italian in San Jose": FIND}), gemma), State()
     events = await say(agent, state, "Italian in San Jose")
     assert steps(events, "tool")[0]["args"] == {"cuisine": "Italian", "city": "San Jose"}
     assert [r["restaurant_name"] for r in state.results] == ["Il Forno"]
     assert "Il Forno" in events[-1]["text"]
-    messages, tools = gemma.seen[0]
-    assert tools == ["FindRestaurants", "ReserveRestaurant"]
-    assert "city=San Jose" in messages[-1][1]  # Gemma sees the state, not raw guesses
+    assert steps(events, "plan")[0]["by"] == "rules" and gemma.seen == []
+
+
+async def test_gemma_writes_the_answer_when_the_rules_have_no_step():
+    gemma = FakeGemma(Reply("It is on Main Street.", 50))
+    gate = FakeGate({"Italian in San Jose": FIND, "Where is it?": {}})
+    agent, state = Agent(DATASET, gate, gemma), State()
+    await say(agent, state, "Italian in San Jose")
+    events = await say(agent, state, "Where is it?")
+    plan = {"type": "step", "step": "plan", "tool": None, "by": "gemma", "tokens": 50}
+    assert steps(events, "plan") == [plan] and steps(events, "tool") == []
+    assert events[-1]["text"] == "It is on Main Street."
+    seen = gemma.seen[0][-1][1]  # the state, not raw guesses, and the options at any time
+    assert "city=San Jose" in seen and "1. Il Forno: cuisine Italian" in seen
 
 
 async def test_nothing_is_booked_until_the_user_confirms_the_chosen_option():
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
-    gemma = FakeGemma(Reply("", "FindRestaurants", 1), Reply("", "ReserveRestaurant", 1))
-    agent, state = Agent(DATASET, gate, gemma), State()
+    agent, state = Agent(DATASET, gate, None), State()
     await say(agent, state, "Italian in San Jose")
     assert (
         "time" in (await agent.select(state, 0))[-1]["text"]
@@ -66,32 +76,27 @@ async def test_nothing_is_booked_until_the_user_confirms_the_chosen_option():
     assert state.bookings[0]["confirmation"].startswith("BD-")
 
 
-async def test_a_tool_call_with_a_missing_field_asks_for_it_instead():
-    gemma = FakeGemma(Reply("", "FindRestaurants", 1))
-    agent, state = (
-        Agent(DATASET, FakeGate({"Italian food": {"cuisine": "Italian"}}), gemma),
-        State(),
-    )
+async def test_a_step_with_a_missing_field_asks_for_it_instead():
+    gate = FakeGate({"Italian food": {"cuisine": "Italian"}})
+    agent, state = Agent(DATASET, gate, None), State()
     events = await say(agent, state, "Italian food")
     assert steps(events, "tool")[0]["missing"] == ["city"]
     assert "city" in events[-1]["text"] and state.results == []
 
 
-async def test_rules_take_over_when_gemma_fails():
-    gemma = FakeGemma(LLMError("rate_limited"))
-    agent, state = Agent(DATASET, FakeGate({"Italian in San Jose": FIND}), gemma), State()
-    events = await say(agent, state, "Italian in San Jose")
-    assert steps(events, "plan")[0] | {"tool": None} == {
+async def test_rules_answer_when_gemma_fails():
+    agent = Agent(DATASET, FakeGate({"Hi": {}}), FakeGemma(LLMError("rate_limited")))
+    state = State(domain="restaurant", intents={"restaurant": "FindRestaurants"})
+    state.slots = {"restaurant": dict(FIND)}
+    events = await say(agent, state, "Hi")
+    assert steps(events, "plan")[0] == {
         "type": "step",
         "step": "plan",
         "tool": None,
         "by": "rules",
         "error": "rate_limited",
     }
-    assert state.results  # the rules ran the search
-    agent.llm = None
-    events = await say(agent, state, "thanks")  # nothing new: no second search
-    assert events[-1]["text"] == "Is there anything else I can help you with?"
+    assert events[-1]["text"].startswith("I found nothing new to search or book")
 
 
 async def test_a_schemagate_failure_changes_no_value():
@@ -221,16 +226,6 @@ async def test_a_goodbye_before_the_confirm_says_that_nothing_is_booked():
     events = await say(agent, state, "Thanks, bye")
     assert state.pending is None and state.bookings == []
     assert events[-1]["text"].startswith("Nothing was booked.")
-
-
-async def test_a_tool_that_was_not_offered_falls_back_to_the_rules():
-    agent = Agent(DATASET, FakeGate({}), FakeGemma(Reply("", "ReserveRestaurant", 1)))
-    events = await say(agent, State(), "hello")  # no topic yet, so no tools were offered
-    assert steps(events, "plan")[0]["by"] == "rules" and state_free(events)
-
-
-def state_free(events):
-    return events[-1]["state"]["pending"] is None and events[-1]["text"].startswith("I can book")
 
 
 async def test_a_free_text_value_must_appear_in_the_message_or_the_agents_last_message():

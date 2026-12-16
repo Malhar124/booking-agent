@@ -205,8 +205,8 @@ class FakeGemma:
     def __init__(self, *replies):
         self.replies, self.seen = list(replies), []
 
-    async def chat(self, system, messages, tools):
-        self.seen.append((messages, [t.name for t in tools]))
+    async def chat(self, system, messages):
+        self.seen.append(messages)
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply

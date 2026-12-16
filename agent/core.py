@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from agent import sgd
 from agent.dates import CLOCK, clock_times, month_days
-from agent.llm import LLMError, Reply, Tool
+from agent.llm import LLMError, Reply
 from agent.travel import LIVE, NEEDS, Found
 from gateway.middleware import forward
 
@@ -70,12 +70,12 @@ HANDOFF = {SEARCHES[s][0] for s in LIVE}  # bookings that the site of the option
 # Fields the user asks for, not properties of an option: the mock search does not filter on them.
 ASKED = ("date", "time", "passengers", "party_size", "number_of")
 SYSTEM = """You are BookingDesk. You find restaurants, hotels and flights.
-Each user message ends with the booking state. An extractor fills in the known values.
-If the user wants a search or a booking and its required fields are known, call that tool.
-A booking tool only shows a confirmation or a link to the site that sells it.
-Never say that a booking is done.
-Otherwise reply in at most two short sentences: ask for missing fields, or answer the user.
-Never invent names, prices or times that are not in the state."""
+Each user message ends with the booking state.
+The last message gave no new value, so there is no new search or booking now. Answer the user in at
+most two short sentences. You cannot search or book, so never say that you do, did or will.
+A search starts when the user gives a place, a date or another wish.
+You know only what this conversation says about an option. For any other question about it (is it
+good, quiet, open, near, for children), say that you do not know, and do not guess."""
 
 
 class State(BaseModel):
@@ -103,10 +103,8 @@ class JsonSource(Protocol):
     async def json(self, prompt: str, schema: Json, max_tokens: int) -> tuple[Any, Json]: ...
 
 
-class Planner(Protocol):
-    async def chat(
-        self, system: str, messages: list[tuple[str, str]], tools: list[Tool]
-    ) -> Reply: ...
+class Writer(Protocol):
+    async def chat(self, system: str, messages: list[tuple[str, str]]) -> Reply: ...
 
 
 class Search(Protocol):
@@ -327,7 +325,7 @@ def search(pool: list[dict[str, str]], args: dict[str, str]) -> list[dict[str, s
 
 class Agent:
     def __init__(
-        self, ds: sgd.Dataset, gate: JsonSource, llm: Planner | None, travel: Search | None = None
+        self, ds: sgd.Dataset, gate: JsonSource, llm: Writer | None, travel: Search | None = None
     ) -> None:
         """With no `travel`, flights and hotels also use SGD's sample data (the benches)."""
         self.gate, self.llm, self.travel = gate, llm, travel
@@ -431,25 +429,24 @@ class Agent:
                 slots[k] = v.strip()
 
     async def _plan(self, state: State, changed: bool) -> tuple[str | None, str, Json]:
-        """Gemma picks the step; the rules pick it when Gemma cannot answer."""
-        error = "no planner"
-        if self.llm:
+        """The rules pick the step. When they have none, Gemma writes the answer, and it cannot
+        pick a step: its wrong steps were searches in place of an answer (ADR-010)."""
+        tool, text = self.rules(state, changed)
+        error = "not needed"
+        if tool is None and self.llm:
             try:
-                tools = self._tools(state)
-                reply = await self.llm.chat(SYSTEM, self._messages(state), tools)
-                if reply.tool and reply.tool not in {t.name for t in tools}:
-                    raise LLMError("bad_response", f"tool {reply.tool!r} was not offered")
-                return reply.tool, reply.text, {"by": "gemma", "tokens": reply.tokens}
+                reply = await self.llm.chat(SYSTEM, self._messages(state))
+                return None, reply.text, {"by": "gemma", "tokens": reply.tokens}
             except LLMError as e:
                 error = e.reason
-        tool, text = self.rules(state, changed)
         return tool, text, {"by": "rules", "error": error}
 
     def rules(self, state: State, changed: bool) -> tuple[str | None, str]:
         if state.domain is None:
             return None, "I can book a restaurant, a hotel or a flight. What would you like?"
         if not changed:
-            return None, "Is there anything else I can help you with?"
+            text = "I found nothing new to search or book in that message."
+            return None, f"{text} Give me a place, a date or another wish."
         intents = self.services[state.domain]["intents"]
         first_search = next(i["name"] for i in intents if not i["is_transactional"])
         return state.intents.get(state.domain, first_search), ""
@@ -470,25 +467,9 @@ class Agent:
         if intent:
             missing = [s for s in self._required(state.domain, intent) if s not in known]
             lines.append(f"Missing for {intent}: {', '.join(missing) or 'none'}.")
+        if state.searched and state.results:
+            lines.append("Options shown:\n" + _options(state.searched, state.results))
         return "\n".join(lines)
-
-    def _tools(self, state: State) -> list[Tool]:
-        if state.domain is None:
-            return []
-        return [
-            Tool(
-                i["name"],
-                f"{i['description']}. Needs: {', '.join(self._required(state.domain, i['name']))}."
-                + (
-                    " Gives the user a link to book it on the site that sells it."
-                    if self.travel and i["name"] in HANDOFF
-                    else " Shows the user a confirmation."
-                    if i["is_transactional"]
-                    else ""
-                ),
-            )
-            for i in self.services[state.domain]["intents"]
-        ]
 
     def _required(self, domain: sgd.Domain, name: str) -> list[str]:
         extra = NEEDS.get(name, []) if self.travel else []
@@ -606,10 +587,14 @@ class Agent:
 
 
 def _listing(name: str, results: list[dict[str, str]], then: str) -> str:
+    return f"{LISTING}\n{_options(name, results)}\n{then}"
+
+
+def _options(name: str, results: list[dict[str, str]]) -> str:
     show = SEARCHES[name][1]
     lines = [
         f"{n}. {e[show[0]]}: "
         + ", ".join(f"{k.replace('_', ' ')} {e[k]}" for k in show[1:] if k in e)
         for n, e in enumerate(results, 1)
     ]
-    return f"{LISTING}\n" + "\n".join(lines) + f"\n{then}"
+    return "\n".join(lines)

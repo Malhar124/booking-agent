@@ -1,8 +1,8 @@
-"""The planner model on the Gemini API (`generateContent`), with the free tier's limits kept here.
+"""The model that writes free answers, on the Gemini API (`generateContent`), with the free tier's
+limits kept here.
 
 Request format from Google's Gemma page (https://gemma.ai/deployment/gemini-api/):
-`systemInstruction`, `contents`, `tools[].functionDeclarations` and `thinkingConfig.thinkingLevel`.
-Tool results go back as plain text messages, so the client needs no `functionResponse` format.
+`systemInstruction`, `contents` and `thinkingConfig.thinkingLevel`.
 """
 
 from __future__ import annotations
@@ -31,15 +31,8 @@ class LLMError(Exception):
 
 
 @dataclass(frozen=True)
-class Tool:
-    name: str
-    description: str  # no parameters: code fills the arguments from the state
-
-
-@dataclass(frozen=True)
 class Reply:
     text: str
-    tool: str | None
     tokens: int
 
 
@@ -80,14 +73,14 @@ class Gemma:
         base: str = BASE,
         transport: httpx.AsyncBaseTransport | None = None,
         limiter: Limiter | None = None,
-        timeout_s: float = 5.0,  # for the whole call; after it the agent's rules pick the step
+        timeout_s: float = 10.0,  # for the whole call; after it the agent's rules answer
         max_wait_s: float = 0.0,  # chat fails fast; benchmarks may wait for the next slot
     ) -> None:
         self.api_key, self.model, self.base = api_key, model, base
         self.transport, self.timeout_s, self.max_wait_s = transport, timeout_s, max_wait_s
         self.limiter = limiter or Limiter(rpm=15, tpm=16_000, rpd=14_400)
 
-    async def chat(self, system: str, messages: list[tuple[str, str]], tools: list[Tool]) -> Reply:
+    async def chat(self, system: str, messages: list[tuple[str, str]]) -> Reply:
         """messages: (role, text) pairs, role "user" or "model"."""
         if not self.api_key:
             raise LLMError("no_key", "set GEMINI_API_KEY in .env")
@@ -99,9 +92,6 @@ class Gemma:
                 "thinkingConfig": {"thinkingLevel": "minimal"},
             },
         }
-        if tools:
-            decls = [{"name": t.name, "description": t.description} for t in tools]
-            body["tools"] = [{"functionDeclarations": decls}]
         estimate = len(json.dumps(body)) // 4 + OUTPUT_ALLOWANCE
         while (wait := self.limiter.wait_s(estimate)) > 0:
             if wait > self.max_wait_s:
@@ -132,8 +122,7 @@ class Gemma:
             raise LLMError("unavailable", f"{r.status_code} from the API")
         if r.status_code != 200:
             raise LLMError("rejected", f"{r.status_code}: {_message(data)}")
-        text, tool = _parse(data, {t.name for t in tools})
-        return Reply(text, tool, tokens)
+        return Reply(_text(data), tokens)
 
 
 def _message(data: Any) -> str:
@@ -141,18 +130,13 @@ def _message(data: Any) -> str:
     return str(err.get("message", ""))[:200] if isinstance(err, dict) else ""
 
 
-def _parse(data: Any, names: set[str]) -> tuple[str, str | None]:
-    """The model's answer is untrusted: accept only a known tool name or non-empty text."""
+def _text(data: Any) -> str:
+    """The model's answer is untrusted: accept only non-empty text."""
     try:
         parts = [p for p in data["candidates"][0]["content"]["parts"] if isinstance(p, dict)]
     except (KeyError, IndexError, TypeError) as e:
         raise LLMError("bad_response", "no candidate in the answer") from e
     text = "".join(str(p.get("text", "")) for p in parts if not p.get("thought")).strip()
-    call = next((p["functionCall"] for p in parts if isinstance(p.get("functionCall"), dict)), None)
-    if call is not None:
-        if call.get("name") not in names:
-            raise LLMError("bad_response", f"unknown tool {call.get('name')!r}")
-        return text, str(call["name"])
     if not text:
         raise LLMError("bad_response", "empty answer")
-    return text, None
+    return text

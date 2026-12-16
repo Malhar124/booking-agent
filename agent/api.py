@@ -25,7 +25,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
 from agent import sgd
-from agent.core import Agent, Event, Gate, JsonSource, Planner, Search, State
+from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
 from agent.travel import Travel
 from gateway.middleware import LOCAL_HOSTS, install
@@ -88,7 +88,7 @@ def create_app(
     settings: AgentSettings | None = None,
     ds: sgd.Dataset | None = None,
     gate: JsonSource | None = None,
-    llm: Planner | None = None,
+    llm: Writer | None = None,
     travel: Search | None = None,
 ) -> FastAPI:
     cfg = settings or AgentSettings()
@@ -195,8 +195,8 @@ def create_app(
                     "turn",
                     session_id=sid,
                     ms=ms,
-                    planner=plan.get("by"),
-                    planner_error=plan.get("error"),
+                    by=plan.get("by"),
+                    gemini=plan.get("error"),
                     outcome=plan.get("tool") or "reply",
                     error=steps.get("error", {}).get("error"),
                 )
@@ -231,7 +231,7 @@ def create_app(
         hasdata = "hasdata" if cfg.hasdata_api_key.get_secret_value() else "link"
         return {
             "status": "ok",
-            "planner": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
+            "writer": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
             "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else hasdata,
             "hotels": hasdata,
             "model": "ok" if await app.state.agent.gate.ready() else "down",

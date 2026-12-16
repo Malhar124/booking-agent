@@ -5,7 +5,7 @@ import type { AgentState } from "./api";
 import App from "./App";
 
 const SID = "a".repeat(32);
-const HEALTH = { status: "ok", planner: "rules", flights: "link", hotels: "link" };
+const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link" };
 const EMPTY: AgentState = {
   domain: "restaurant",
   intents: {},

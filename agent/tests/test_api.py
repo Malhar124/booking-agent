@@ -23,7 +23,7 @@ TABLES = ("sessions", "turns")
 @pytest.fixture
 def client(tmp_path):
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
-    gemma = FakeGemma(Reply("", "FindRestaurants", 1), Reply("", "ReserveRestaurant", 1))
+    gemma = FakeGemma(*[Reply("Hi!", 1)] * 9)
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
     app = create_app(settings, DATASET, gate, gemma)
     with TestClient(app, base_url="http://localhost") as c:
@@ -78,7 +78,7 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 
 
 def test_healthz_names_the_planner_and_the_travel_searches(client):
-    health = {"status": "ok", "planner": "rules", "flights": "link", "hotels": "link"}
+    health = {"status": "ok", "writer": "rules", "flights": "link", "hotels": "link"}
     assert client.get("/healthz").json() == health | {"model": "ok"}
 
 
@@ -127,7 +127,7 @@ def test_the_gateway_gets_the_id_of_the_chat_request(tmp_path):
 
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
     gate = Gate("http://gateway", httpx.MockTransport(gateway))
-    app = create_app(settings, DATASET, gate, FakeGemma(Reply("Hi!", None, 1)))
+    app = create_app(settings, DATASET, gate, FakeGemma(Reply("Hi!", 1)))
     with TestClient(app, base_url="http://localhost") as c:
         r = c.post("/v1/agent/chat", json={"message": "hello"})
     assert seen == [r.headers["x-request-id"]]
@@ -201,7 +201,7 @@ async def test_two_messages_of_one_session_run_one_after_the_other(tmp_path):
             return await super().json(prompt, schema, max_tokens)
 
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
-    gemma = FakeGemma(*[Reply("Hi!", None, 1)] * 4)
+    gemma = FakeGemma(*[Reply("Hi!", 1)] * 4)
     app = create_app(settings, DATASET, SlowGate({}), gemma)
     async with app.router.lifespan_context(app):
         web = httpx.ASGITransport(app=app)
@@ -216,7 +216,7 @@ async def test_two_messages_of_one_session_run_one_after_the_other(tmp_path):
 
 async def test_a_failed_save_takes_nothing_from_another_session(tmp_path):
     settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
-    app = create_app(settings, DATASET, FakeGate({}), FakeGemma(*[Reply("Hi!", None, 1)] * 20))
+    app = create_app(settings, DATASET, FakeGate({}), FakeGemma(*[Reply("Hi!", 1)] * 20))
     async with app.router.lifespan_context(app):
         with sqlite3.connect(settings.agent_db_path) as db:
             db.execute(
@@ -238,5 +238,5 @@ def test_each_turn_leaves_one_log_line_with_the_time_of_each_step(client):
         chat(client, "Italian in San Jose")
     (turn,) = [entry for entry in logs if entry["event"] == "turn"]
     assert list(turn["ms"]) == ["route", "extract", "plan", "tool"]
-    assert turn["planner"] == "gemma" and turn["outcome"] == "FindRestaurants"
+    assert turn["by"] == "rules" and turn["outcome"] == "FindRestaurants"
     assert "San Jose" not in str(logs)  # the log holds no words of the user
