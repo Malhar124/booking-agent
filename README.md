@@ -41,7 +41,7 @@ to choose the next step. See [BookingDesk](#bookingdesk).
 
 ## BookingDesk
 
-An agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003, ADR-004, ADR-005).
+An agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003 to ADR-006).
 Open http://localhost:5174 after `make dev`. Each message runs one turn, and the page shows
 every step of the last answer under "How this answer was made":
 

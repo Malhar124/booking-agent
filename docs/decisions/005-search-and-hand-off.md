@@ -27,12 +27,9 @@ options when no single one fits. Restaurants keep the SGD sample data and the Co
 - No key, or no result: one search link on Aviasales or Booking.com with the user's place and
   dates, and no options.
 
-**A separate app.** BookingDesk moves from `web/` to `desk/` (port 5174) with its own design:
-a seat by the window. One sky picture fills the first screen, then closes to the trip panel, which
-shows the details the agent has read and the ones it still needs. Sign yellow is only on the
-buttons that leave for a booking site. Each option is a ticket whose stub holds its action. (The
-first version, airport wayfinding in Overpass, also had a yellow page header, so yellow marked
-nothing.) The sky (`desk/src/assets/sky.webp`) was rendered for this project: no licence applies.
+**A separate app.** BookingDesk moves from `web/` to `desk/` (port 5174) with its own design. The
+first two designs, airport wayfinding and a seat by the window, are gone.
+[ADR-006](006-two-tone-desk.md) describes the design now.
 
 ## Alternatives considered
 
