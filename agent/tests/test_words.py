@@ -428,7 +428,9 @@ def test_words_with_no_date_are_no_date():
 def test_code_reads_the_wishes_that_no_other_field_holds(message, values, wish):
     if message.startswith("pet friendly"):
         wish = "pet friendly; close to the lake; not near the airport"
-    service = with_wishes(TRAVEL_DATASET.services["Hotels_1"])
+    hotels = TRAVEL_DATASET.services["Hotels_1"]
+    wifi = slot("has_wifi", ["True", "False"])  # as in SGD; the fixture has fewer slots
+    service = with_wishes(hotels | {"slots": [*hotels["slots"], wifi]})
     assert own_fields(service, values, message).get("wish") == wish
 
 
@@ -469,3 +471,11 @@ def test_a_kind_of_food_has_no_word_for_food():
     said = {"cuisine": "Italian food"}
     assert own_fields(SERVICE, said, "Italian food in San Jose") == {"cuisine": "Italian"}
     assert own_fields(SERVICE, {"cuisine": "Fast food"}, "Fast food") == {"cuisine": "Fast food"}
+
+
+def test_a_wish_is_named_when_this_topic_has_no_field_for_it():
+    """A hotel has a field for Wi-Fi, a restaurant has not."""
+    service = with_wishes({"slots": [slot("has_live_music", ["True", "False"])], "intents": []})
+    assert own_fields(service, {}, "Italian food with wifi").get("wish") == "with wifi"
+    assert own_fields(service, {}, "with delivery").get("wish") == "with delivery"  # not "live"
+    assert own_fields(service, {}, "with live music").get("wish") is None

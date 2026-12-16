@@ -287,16 +287,18 @@ WISH_SAID = re.compile(
 )
 
 
-def _wishes(values: Json, message: str) -> list[str]:
-    """The wishes of a message that none of `values` holds, in the user's words."""
-    held, fields = " ".join(map(str, values.values())).lower(), "|".join(WISH_WORDS.values())
+def _wishes(names: set[str], values: Json, message: str) -> list[str]:
+    """The wishes of a message that none of `values` holds, in the user's words. `names`: the
+    fields of this topic, which take their own words ("wifi")."""
+    held = " ".join(map(str, values.values())).lower()
+    fields = "|".join(words for k, words in WISH_WORDS.items() if k in names) or "(?!)"
     return [
         m[0]
         for clause in re.split(CLAUSES, message)
         if not re.search(NO_NEED, _lower(clause))
         for m in WISH_SAID.finditer(clause)
         if any(
-            not re.search(rf"\b{w}\b", held) and not re.search(fields, w) for w in wish_words(m[0])
+            not re.search(rf"\b{w}\b", held) and not re.match(fields, w) for w in wish_words(m[0])
         )
     ]
 
@@ -312,7 +314,7 @@ def own_fields(service: Json, values: Json, message: str) -> Json:
     values |= {k: str(v) for k, v in limits.items() if k in names and v is not None}
     if isinstance(food := values.get("cuisine"), str):
         values["cuisine"] = re.sub(KIND_OF_FOOD, "", food, flags=re.I)  # "Italian food"
-    if "wish" in names and (wishes := _wishes(values, message)):
+    if "wish" in names and (wishes := _wishes(names, values, message)):
         values["wish"] = "; ".join(dict.fromkeys(wishes))
     return values
 

@@ -625,6 +625,7 @@ async def test_another_topic_takes_no_value_from_the_list_of_the_last_one():
         ("Italian food in San Jose", "San Jose"),  # the local model gave only the food
         ("Italian food, San Jose or Napa", None),  # two cities: the agent asks
         ("Italian food in San Josefina", None),
+        ("Italian food, but not in San Jose", None),
     ],
 )
 async def test_a_city_of_the_sample_data_is_read_when_the_model_misses_it(message, city):
@@ -632,6 +633,18 @@ async def test_a_city_of_the_sample_data_is_read_when_the_model_misses_it(messag
     agent.cities = {"San Jose", "Napa"}
     await say(agent, state, message)
     assert state.slots["restaurant"].get("city") == city
+
+
+async def test_a_city_in_the_name_of_an_option_does_not_move_the_booking():
+    """SGD has "Napa Valley Burger" in Sausalito."""
+    message = "Book Napa Valley Burger"
+    agent, state = Agent(DATASET, FakeGate({message: {}}), None), State(domain="restaurant")
+    agent.cities = {"Napa", "Sausalito"}
+    option = {"restaurant_name": "Napa Valley Burger", "city": "Sausalito", "cuisine": "Burger"}
+    state.results, state.searched = [option], "FindRestaurants"
+    state.intents = {"restaurant": "FindRestaurants"}
+    await say(agent, state, message)
+    assert state.slots["restaurant"]["city"] == "Sausalito"
 
 
 async def test_a_message_that_names_the_topic_needs_no_model_for_it():

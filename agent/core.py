@@ -253,14 +253,15 @@ class Agent:
                     # The extractor also copies names from a list ("EWR" as a city), so only a
                     # question counts. A typed booking takes them from the option that it names.
                     heard = " ".join(re.findall(r"[^.?!\n]*\?", context))
+                if state.domain == "restaurant" and intent in SEARCHES:
+                    # The sample data has a closed list of cities. Right in 307 of 307 SGD turns.
+                    # Not for a booking: a restaurant can have another city in its name.
+                    named = [c for c in self.cities if says(c, message.lower())]
+                    values = ({"city": named[0]} if len(named) == 1 else {}) | values
                 no = denied(service, values, message, state.slots.get(state.domain))
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")
                 kept = own_fields(service, kept, message) | dict.fromkeys(no.false, "False")
-                if state.domain == "restaurant" and "city" not in kept:
-                    # The sample data has a closed list of cities. Right in 307 of 307 SGD turns.
-                    named = [c for c in self.cities if says(c, message.lower())]
-                    kept |= {"city": named[0]} if len(named) == 1 else {}
                 had = set(state.slots.get(state.domain, {}))
                 self._merge(state, kept, no)
                 gone = sorted(had - set(state.slots[state.domain]))
