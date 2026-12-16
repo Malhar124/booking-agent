@@ -18,7 +18,7 @@ import jsonschema
 from pydantic import BaseModel, Field
 
 from agent import sgd
-from agent.dates import CLOCK, clock_times
+from agent.dates import CLOCK, clock_times, month_days
 from agent.llm import LLMError, Reply, Tool
 from agent.travel import LIVE, NEEDS, Found
 
@@ -203,11 +203,13 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     """SGD's span rule, made stricter for listed values. Returns kept, dropped.
 
     A free-text value must appear in what the user or the agent just said; a number may appear
-    as its word ("two" for 2) and a time in another form ("19:00" for "7 pm"). A listed (enum)
-    value passes the grammar whatever was said, so it needs a sign: the value, its number word,
-    or a topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't
-    matter".
+    as its word ("two" for 2) and a time in another form ("19:00" for "7 pm"). A date in another
+    form becomes the words that were said: for "January 12th" the local model wrote "2022-01-12",
+    with a year of its own. A listed (enum) value passes the grammar whatever was said, so it
+    needs a sign: the value, its number word, or a topic word ("wifi" for has_wifi). "dontcare"
+    needs a phrase such as "any" or "doesn't matter".
     """
+    said_days = month_days(said)
     listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
     said = said.lower()
     kept: Json = {}
@@ -221,6 +223,8 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
             ok = _listed_value_said(k, v, said)
         else:
             v = v.strip()
+            if "date" in k and v.lower() not in said:
+                v = next((said_days[d] for d in month_days(v) if d in said_days), v)
             number = v.isdigit() and int(v) < len(NUMBERS) and _number_said(v, said)
             clock = "time" in k and CLOCK.fullmatch(v.lower())  # "19:00" for "7 pm"
             same_time = bool(clock and clock_times(v) & clock_times(said))

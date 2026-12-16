@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from agent.dates import clock_times, to_count, to_date
+from agent.dates import clock_times, month_days, to_count, to_date
 
 TODAY = date(2026, 12, 15)  # a Tuesday
 
@@ -86,3 +86,18 @@ def test_a_count_no_booking_site_takes_is_not_read():
 )
 def test_clock_times(said, times):
     assert clock_times(said) == times
+
+
+def test_month_days_gives_the_words_of_each_day():
+    said = "Leave MARCH 5TH, back on the 12th of March 2027 or 2027-04-01"
+    assert month_days(said) == {
+        (3, 5): "MARCH 5TH",
+        (3, 12): "12th of March 2027",
+        (4, 1): "2027-04-01",
+    }
+
+
+@pytest.mark.parametrize("said", ["APR\u0130L 5", "apr\u0131l 5", "augu\u017ft 5"])
+def test_a_month_with_a_letter_like_a_latin_one_is_no_month(said):
+    assert month_days(said) == {}
+    to_date(said, TODAY)  # raises nothing

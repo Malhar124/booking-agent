@@ -234,6 +234,22 @@ def test_a_time_may_be_in_another_form_but_not_another_time():
     assert ground(SERVICE, {"time": "19:00"}, "a table at 7")[1] == {"time": "19:00"}
 
 
+@pytest.mark.parametrize("written", ["2022-01-12", "January 12, 2022", "12 Jan"])
+def test_a_date_in_another_form_becomes_the_words_of_the_user(written):
+    service = {"slots": [slot("departure_date")]}
+    said = "Where to?\nA flight to Los Angeles on January 12th, back on the 20th of January"
+    assert ground(service, {"departure_date": written}, said)[0] == {
+        "departure_date": "January 12th"
+    }  # without the year, which nobody said
+
+
+def test_another_date_than_the_said_one_is_dropped():
+    service = {"slots": [slot("departure_date")]}
+    for wrong in ("2022-01-13", "2022-12-01", "February 12th", "2022-01-99"):
+        kept, dropped = ground(service, {"departure_date": wrong}, "to Rome on January 12th")
+        assert (kept, dropped) == ({}, {"departure_date": wrong})
+
+
 def test_a_listed_yes_no_or_price_value_needs_a_topic_word():
     wifi = {"slots": [slot("has_wifi", ["True", "False"])]}
     assert ground(wifi, {"has_wifi": "True"}, "free wifi please")[0] == {"has_wifi": "True"}

@@ -17,9 +17,13 @@ WEEKDAYS = [d.lower() for d in calendar.day_name]
 HOURS = "one two three four five six seven eight nine ten eleven twelve".split()
 COUNTS = HOURS[:10]
 UNIT = r"\s+(?:nights?|days?|rooms?|people|persons?|adults?|passengers?|tickets?)$"
-MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
+# ASCII letters only: with re.I, "i" also matches the Turkish "\u0130", which MONTHS does not have
+MONTH = rf"(?a:{'|'.join(sorted(MONTHS, key=len, reverse=True))})"
 DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
 YEAR = r"(?:,?\s+(\d{4}))?"
+ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+MONTH_FIRST = re.compile(rf"\b({MONTH})\.?\s+{DAY}\b{YEAR}", re.I)
+DAY_FIRST = re.compile(rf"\b{DAY}\s+(?:of\s+)?({MONTH})\b{YEAR}", re.I)
 # "7 pm", "19:30", "evening 4:45", "half past 11 in the morning"
 CLOCK = re.compile(
     r"(?:\b(?P<before>morning|afternoon|evening|night)\s+)?"
@@ -47,12 +51,9 @@ def _next_month_day(day: int, today: date) -> date | None:
 
 
 def _read(s: str, today: date) -> date | None:
-    if m := re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", s):
+    if m := ISO.fullmatch(s):
         return _safe(int(m[1]), int(m[2]), int(m[3]))
-    m = re.search(rf"\b({MONTH})\.?\s+{DAY}\b{YEAR}", s) or re.search(
-        rf"\b{DAY}\s+(?:of\s+)?({MONTH})\b{YEAR}", s
-    )
-    if m:
+    if m := MONTH_FIRST.search(s) or DAY_FIRST.search(s):
         month_first = m[1] in MONTHS
         month, day = (MONTHS[m[1]], int(m[2])) if month_first else (MONTHS[m[2]], int(m[1]))
         if m[3]:
@@ -77,6 +78,13 @@ def to_date(said: str, today: date) -> str | None:
     """The ISO date (YYYY-MM-DD) of a said date, or None. A date with no year is the next one."""
     d = _read(said.lower().strip(), today)
     return d.isoformat() if d else None
+
+
+def month_days(said: str) -> dict[tuple[int, int], str]:
+    """Each (month, day) in a text, with the words that say it: (1, 12) -> "January 12th"."""
+    days = {(int(m[2]), int(m[3])): m[0] for m in ISO.finditer(said)}
+    days |= {(MONTHS[m[2].lower()], int(m[1])): m[0] for m in DAY_FIRST.finditer(said)}
+    return days | {(MONTHS[m[1].lower()], int(m[2])): m[0] for m in MONTH_FIRST.finditer(said)}
 
 
 def to_count(said: str) -> int | None:
