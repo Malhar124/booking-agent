@@ -101,6 +101,32 @@ async def test_a_schemagate_failure_changes_no_value():
     assert [role for role, _ in state.history] == ["user", "model"]
 
 
+def refuse(_):
+    raise httpx.ConnectError("refused")
+
+
+def answer(status, code):
+    return lambda _: httpx.Response(status, json={"detail": {"code": code, "message": ""}})
+
+
+@pytest.mark.parametrize(
+    ("gateway", "text"),
+    [
+        (refuse, "not ready"),  # SchemaGate is down
+        (answer(503, "worker_unavailable"), "not ready"),  # the model is loading
+        (answer(429, "overloaded"), "not ready"),
+        (answer(502, "generation_failed"), "could not read"),
+    ],
+)
+async def test_the_user_is_told_when_the_model_is_not_ready(gateway, text):
+    agent = Agent(DATASET, Gate("http://gw", httpx.MockTransport(gateway)), None)
+    state = State(domain="restaurant")
+    state.pending = {"domain": "restaurant", "intent": "ReserveRestaurant", "args": {}}
+    events = await say(agent, state, "yes please")
+    assert text in events[-1]["text"]
+    assert events[-1]["state"]["pending"]  # the booking still waits: the message was not read
+
+
 async def test_a_new_message_drops_an_unconfirmed_booking_and_cancel_books_nothing():
     agent, state = Agent(DATASET, FakeGate({}), None), State(domain="restaurant")
     state.pending = {"domain": "restaurant", "intent": "ReserveRestaurant", "args": {}}

@@ -90,10 +90,16 @@ class State(BaseModel):
 
 
 class GateError(Exception):
-    pass
+    """`busy`: nobody read the message, because the model is down, loading or overloaded."""
+
+    def __init__(self, message: str, busy: bool = False) -> None:
+        super().__init__(message)
+        self.busy = busy
 
 
 class JsonSource(Protocol):
+    async def ready(self) -> bool: ...
+
     async def json(self, prompt: str, schema: Json, max_tokens: int) -> tuple[Any, Json]: ...
 
 
@@ -115,6 +121,15 @@ class Gate:
     ) -> None:
         self.base, self.transport, self.timeout_s = base, transport, timeout_s
 
+    async def ready(self) -> bool:
+        """Whether the local model can answer now."""
+        try:
+            async with httpx.AsyncClient(transport=self.transport, timeout=3) as http:
+                health = (await http.get(f"{self.base}/healthz", headers=forward())).json()
+        except (httpx.HTTPError, ValueError):
+            return False
+        return isinstance(health, dict) and health.get("worker") == "ok"
+
     async def json(self, prompt: str, schema: Json, max_tokens: int) -> tuple[Any, Json]:
         options = {"max_tokens": max_tokens, "cloud": False}
         body = {"prompt": prompt, "schema": schema, "options": options}
@@ -123,11 +138,12 @@ class Gate:
                 r = await http.post(f"{self.base}/v1/generate", json=body, headers=forward())
             data = r.json()
         except (httpx.TransportError, ValueError) as e:
-            raise GateError(f"SchemaGate failed: {type(e).__name__}") from e
+            raise GateError(f"SchemaGate failed: {type(e).__name__}", busy=True) from e
         if r.status_code != 200 or not isinstance(data, dict) or not data.get("valid"):
             detail = data.get("detail") if isinstance(data, dict) else None
             code = detail.get("code") if isinstance(detail, dict) else "invalid_output"
-            raise GateError(f"SchemaGate {r.status_code}: {code}")
+            busy = r.status_code in (429, 503)
+            raise GateError(f"SchemaGate {r.status_code}: {code}", busy)
         meta = {k: data.get(k) for k in ("path", "latency_ms", "fallback_reason")}
         return data["output"], meta
 
@@ -374,8 +390,12 @@ class Agent:
                     **meta,
                 }
         except GateError as e:
+            state.pending = waited  # the message was not read, so it replaces nothing
             yield {"type": "step", "step": "error", "error": str(e)}
-            yield self._say(state, "I could not read that message. Please try again.")
+            text = "I could not read that message. Please try again."
+            if e.busy:
+                text = "The language model is not ready. Please send the message again in a minute."
+            yield self._say(state, text)
             return
         changed = before != state.model_dump(include={"domain", "intents", "slots"})
 

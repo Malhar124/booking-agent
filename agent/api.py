@@ -234,6 +234,7 @@ def create_app(
             "planner": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
             "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else hasdata,
             "hotels": hasdata,
+            "model": "ok" if await app.state.agent.gate.ready() else "down",
         }
 
     return app

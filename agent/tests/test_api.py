@@ -76,7 +76,29 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "planner": "rules", "flights": "link", "hotels": "link"}
-    assert client.get("/healthz").json() == health
+    assert client.get("/healthz").json() == health | {"model": "ok"}
+
+
+def refuse(_):
+    raise httpx.ConnectError("refused")
+
+
+@pytest.mark.parametrize(
+    ("gateway", "model"),
+    [
+        (lambda _: httpx.Response(200, json={"gateway": "ok", "worker": "ok"}), "ok"),
+        (lambda _: httpx.Response(200, json={"gateway": "ok", "worker": "down"}), "down"),
+        (lambda _: httpx.Response(200, text="<html>"), "down"),
+        (refuse, "down"),
+    ],
+)
+def test_healthz_says_if_the_model_can_answer(tmp_path, gateway, model):
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    gate = Gate("http://gateway", httpx.MockTransport(gateway))
+    app = create_app(settings, DATASET, gate, FakeGemma())
+    with TestClient(app, base_url="http://localhost") as c:
+        r = c.get("/healthz")
+    assert r.status_code == 200 and r.json()["model"] == model
 
 
 @pytest.mark.parametrize(

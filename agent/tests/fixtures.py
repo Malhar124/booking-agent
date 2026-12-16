@@ -188,6 +188,9 @@ class FakeGate:
     def __init__(self, answers, fail=False, domain="restaurant"):
         self.answers, self.fail, self.domain = answers, fail, domain
 
+    async def ready(self):
+        return not self.fail
+
     async def json(self, prompt, schema, max_tokens):
         if self.fail:
             raise GateError("worker down")

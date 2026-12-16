@@ -27,6 +27,9 @@ from agent.llm import Gemma
 
 
 class NoGate:
+    async def ready(self) -> bool:
+        return False
+
     async def json(self, prompt: str, schema: dict[str, Any], max_tokens: int) -> Any:
         raise RuntimeError("the planner bench uses SGD's gold values, not SchemaGate")
 
