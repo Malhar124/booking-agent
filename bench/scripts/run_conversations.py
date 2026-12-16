@@ -56,7 +56,7 @@ class LocalGate:
             name = json.dumps(schema)
             node = self.grammars.setdefault(name, compile_schema(schema))
             logits = self.backend.logits_fn(build_messages(prompt, schema))
-            out = b"".join(t.data for t in generate(logits, self.backend.masker, node, max_tokens))
+            out = b"".join(t.data for t in generate(logits, node, self.backend.masker, max_tokens))
             self.seen[key] = json.loads(out)
         return self.seen[key], {"path": "local"}
 
@@ -66,9 +66,9 @@ class Recorder(Travel):
 
     last: Json | None = None
 
-    async def search(self, intent: str, args: dict[str, str], **kw: Any) -> Any:
+    async def search(self, intent: str, args: dict[str, str], *rest: Any, **kw: Any) -> Any:
         self.last = dict(args)
-        return await super().search(intent, args, **kw)
+        return await super().search(intent, args, *rest, **kw)
 
 
 def same(slot: str, got: str | None, want: Any) -> bool:

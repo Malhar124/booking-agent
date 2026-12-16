@@ -124,11 +124,16 @@ def _aviasales(q: dict[str, str]) -> Any:
                 "link": f"/t/{f['id']}",
             }
             if back := q.get("return_at"):
-                if not flights(dest, origin, back[:10]):
+                if len(back) == 7:  # a month: one return for each departure, 2 to 7 days later
+                    nights = 2 + int(day[-2:]) % 6
+                    back = (date.fromisoformat(day) + timedelta(days=nights)).isoformat()
+                    if back[:7] != q["return_at"]:
+                        continue
+                if not flights(dest, origin, back):
                     continue
                 row |= {
                     "price": round(f["price"] * 1.9),
-                    "return_at": f"{back[:10]}T18:00:00-05:00",
+                    "return_at": f"{back}T18:00:00-05:00",
                     "return_transfers": f["stops"],
                 }
             rows.append(row)

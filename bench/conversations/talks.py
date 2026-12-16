@@ -1,4 +1,4 @@
-"""60 conversations, in pairs: the same skill in other words. "dev" was used to fix the agent.
+"""70 conversations, in pairs: the same skill in other words. "dev" was used to fix the agent.
 "held" was only scored, so its score shows what a new user gets.
 
 say      the messages in order. "[choose 2]" presses the second option, "[confirm]" the button.
@@ -443,4 +443,106 @@ pair(
     ),
     {"time": "7 pm", "city": "San Francisco"},
     {"time": "8 pm", "city": "San Francisco"},
+)
+
+
+# --- A search that finds nothing: which wish gives way? ----------------------------------------
+pair(
+    "the price is firm, the day is not",
+    (
+        [
+            "New York to Miami on March 10th, nonstop, and not more than $190. "
+            "Another day is fine too."
+        ],
+        {
+            "options": {
+                "origin": "NYC",
+                "dest": "MIA",
+                "near": "2027-03-10",
+                "max_stops": 0,
+                "max_price": 190,
+            }
+        },
+    ),
+    (
+        [
+            "A direct flight from Los Angeles to Austin on April 20th for at most $205. "
+            "I can shift the day a little."
+        ],
+        {
+            "options": {
+                "origin": "LAX",
+                "dest": "AUS",
+                "near": "2027-04-20",
+                "max_stops": 0,
+                "max_price": 205,
+            }
+        },
+    ),
+)
+pair(
+    "nonstop is firm, the price is not",
+    (
+        [
+            "It must be nonstop: Boston to Los Angeles on April 15th. "
+            "Under $150 would be nice, but I can pay more."
+        ],
+        trip("BOS", "LAX", "2027-04-15", max_stops=0),
+    ),
+    (
+        [
+            "Chicago to New York on March 24th, below $120 if you can. "
+            "I really need a direct flight, so the price can be higher."
+        ],
+        trip("CHI", "NYC", "2027-03-24", max_stops=0),
+    ),
+)
+pair(
+    "the hotel price is firm, the stars are not",
+    (
+        [
+            "A 5-star hotel in Chicago from March 24th for 2 nights. "
+            "I can't pay more than $250 a night, so fewer stars are okay."
+        ],
+        {"options": {"area": "chicago", "max_night": 250}},
+    ),
+    (
+        [
+            "Hotel in Denver on April 9th for 3 nights. Five stars would be great, "
+            "but $200 a night is the maximum."
+        ],
+        {"options": {"area": "denver", "max_night": 200}},
+    ),
+)
+pair(
+    "a round trip on a day without flights",
+    (
+        ["A round trip from Boston to Denver, leaving March 5th and back on March 9th"],
+        {"options": {"origin": "BOS", "dest": "DEN", "near": "2027-03-05"}},
+    ),
+    (
+        ["Seattle to Austin and back, March 12th to March 17th"],
+        {"options": {"origin": "SEA", "dest": "AUS", "near": "2027-03-12"}},
+    ),
+)
+
+# --- One budget for the trip --------------------------------------------------------------------
+pair(
+    "a budget for the whole trip",
+    (
+        [
+            "My budget for the whole trip is $900",
+            "A round trip from Boston to San Diego, March 20th to March 24th",
+            "Now a hotel for those nights",
+        ],
+        {"options": {"area": "san diego", "max_night": 163}},
+    ),
+    (
+        [
+            "Round trip from Denver to Seattle, April 10th to April 13th. "
+            "I have $700 in total for the trip.",
+            "And where can I stay?",
+        ],
+        {"options": {"area": "seattle", "max_night": 148}},
+    ),
 )
