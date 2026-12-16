@@ -181,6 +181,12 @@ NO_NEED = (
 )
 # "any airline is fine", but not "are there any airlines with wifi?"
 FITS = r"(?: (?:is|are|works?|will|would|goes)\b|\s*$)"
+# The words before a day that is not the first one: "until", "10-13 March", "check out on", "not on"
+NOT_THE_START = re.compile(
+    r"(?:\b(?:to|until|till|through|by|and|out|leav\w*|not)\s+(?:(?:on|from)\s+)?(?:the\s+)?"
+    r"|[-\u2013]\s*)$",
+    re.I,
+)
 ANY_OF = ("airlines", "seating_class", "star_rating", "price_range", "max_price")
 EXCEPT = (
     r"\b(?:except(?: for)?|other than|apart from|avoid|anything but|without|never|not?)\b"
@@ -209,6 +215,14 @@ def _name(value: str) -> str:
 def says(value: str, text: str) -> bool:
     """Whether a lower-case text has this name as whole words."""
     return re.search(rf"(?<!\w){re.escape(_name(value))}(?!\w)", text) is not None
+
+
+def one_day(message: str) -> str | None:
+    """The only day in a message, in the user's words. None for the end of a stay."""
+    days = list(month_days(message).values())
+    if len(days) != 1 or NOT_THE_START.search(message[: message.find(days[0])]):
+        return None
+    return days[0]
 
 
 def denied(service: Json, values: Json, message: str, known: Json | None = None) -> Denied:

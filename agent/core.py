@@ -32,6 +32,7 @@ from agent.words import (
     ground,
     named_option,
     next_intent,
+    one_day,
     own_fields,
     says,
     split_wish,
@@ -51,6 +52,9 @@ LISTING = "I found these options:"  # the first line of an answer that lists res
 WAITS = f"Your booking still waits. {CONFIRM}"
 NOT_MADE = "The booking that waited was not made."
 RANGE = "price_range"
+# The field of the only day in a message: right in 132 of 132 SGD turns. A flight has none here:
+# in 219 of 563 turns it was another day, often the way back.
+DAY_FIELD = {"hotel": "check_in_date", "restaurant": "date"}
 WISHED = {"domain", "intents", "slots", "avoid", "budget"}  # the parts of State that a user sets
 FACTS = WISHES | {
     "number_of_days": "{} nights",
@@ -258,6 +262,8 @@ class Agent:
                     # Not for a booking: a restaurant can have another city in its name.
                     named = [c for c in self.cities if says(c, message.lower())]
                     values = ({"city": named[0]} if len(named) == 1 else {}) | values
+                if (field := DAY_FIELD.get(state.domain)) and (day := one_day(message)):
+                    values = {field: day} | values
                 no = denied(service, values, message, state.slots.get(state.domain))
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")

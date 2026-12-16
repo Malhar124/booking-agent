@@ -9,6 +9,7 @@ from agent.words import (
     ground,
     named_option,
     next_intent,
+    one_day,
     own_fields,
     price_limit,
     stops_said,
@@ -479,3 +480,21 @@ def test_a_wish_is_named_when_this_topic_has_no_field_for_it():
     assert own_fields(service, {}, "Italian food with wifi").get("wish") == "with wifi"
     assert own_fields(service, {}, "with delivery").get("wish") == "with delivery"  # not "live"
     assert own_fields(service, {}, "with live music").get("wish") is None
+
+
+@pytest.mark.parametrize(
+    "message, day",
+    [
+        ("A quiet hotel in San Diego from March 10th for 3 nights", "March 10th"),
+        ("on the 5th of March, please", "5th of March"),
+        ("from March 10th to March 13th", None),  # two days: the model must choose
+        ("until March 13th", None),
+        ("10-13 March", None),
+        ("between 10 and 13 March", None),
+        ("we check out on March 13th", None),
+        ("not on March 10th", None),
+        ("3 nights in Boston", None),
+    ],
+)
+def test_one_clear_day_in_a_message(message, day):
+    assert one_day(message) == day

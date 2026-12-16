@@ -708,6 +708,31 @@ async def test_a_city_of_the_sample_data_is_read_when_the_model_misses_it(messag
     assert state.slots["restaurant"].get("city") == city
 
 
+@pytest.mark.parametrize(
+    "message, read, day",
+    [
+        ("A hotel in San Diego from March 10th for 3 nights", {}, "March 10th"),
+        ("A hotel on March 10th", {"check_in_date": "March 10th"}, "March 10th"),
+        ("A hotel, but not on March 10th", {}, None),
+    ],
+)
+async def test_the_check_in_day_is_read_when_the_model_misses_it(message, read, day):
+    """granite left it out of "A quiet hotel with a pool in San Diego from March 10th ..."."""
+    agent, state = hotel_agent(Found([]), {message: read})[0], State()
+    await say(agent, state, message)
+    assert state.slots["hotel"].get("check_in_date") == day
+
+
+async def test_a_day_in_a_flight_message_can_be_the_way_back():
+    message = "A flight to Phoenix, back on March 10th"
+    gate = FakeGate({message: {"destination_airport": "Phoenix"}})
+    agent = Agent(Dataset({"Flights_1": FLIGHT}, []), gate, None, Shelf({}))
+    state = State()
+    await say(agent, state, message)
+    assert state.domain == "flight"
+    assert "March 10th" not in state.slots["flight"].values()
+
+
 async def test_a_city_in_the_name_of_an_option_does_not_move_the_booking():
     """SGD has "Napa Valley Burger" in Sausalito."""
     message = "Book Napa Valley Burger"
