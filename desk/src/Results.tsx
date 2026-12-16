@@ -35,8 +35,9 @@ export function OpenLink(props: { link: Link; name?: string; solid?: boolean; qu
   );
 }
 
-/** The number in "1,120 USD" or "$189", to compare the prices of one search. */
-const amount = (o: Fields) => Number((o.price ?? o.price_per_night ?? "").replace(/[^\d.]/g, "")) || Infinity;
+/** The first number in "1,120 USD for 1 adult" or "$189", to compare the prices of one search. */
+const amount = (o: Fields) =>
+  Number((o.price ?? o.price_per_night ?? "").match(/\d[\d,.]*/)?.[0].replaceAll(",", "")) || Infinity;
 
 /** The row selected first: the lowest price, the first of a tie, or the first row when none has a price. */
 export function cheapest(options: Fields[]): number {
@@ -50,6 +51,10 @@ const list = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(",
 
 /** The small lines under a name. The airports are those of the way out: the way back can use others. */
 function about(o: Fields): string[] {
+  if (o.departure_date && o.outbound_departure_time) {
+    const { departure_date, ...rest } = o; // a flight on another day than the user asked for
+    return [[departure_date, o.return_date].filter(Boolean).join(" to "), ...about(rest)];
+  }
   if (o.outbound_departure_time) {
     const airports = o.origin_airport && `${o.origin_airport} to ${o.destination_airport}`;
     const out = list(airports, o.number_stops && stops(o.number_stops));
@@ -69,7 +74,7 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
       <legend className="sr-only">Options</legend>
       {options.map((o, n) => {
         const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean);
-        const [price, total] = (o.price ?? o.price_per_night)?.split(/ (?=in total$)/) ?? [];
+        const [price, total] = (o.price ?? o.price_per_night)?.split(/ (?=in total$|for 1 adult$)/) ?? [];
         const per = total ?? (o.price_per_night && "per night");
         return (
           <label

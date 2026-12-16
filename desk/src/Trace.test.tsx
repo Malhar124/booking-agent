@@ -54,10 +54,31 @@ describe("Trace", () => {
     expect(screen.getByText("Rules chose SearchHotel")).toBeInTheDocument();
   });
 
+  it("says what the user took back, what is not wanted, and what nobody checked", () => {
+    const steps = [
+      {
+        type: "step",
+        step: "extract",
+        values: {},
+        dropped: {},
+        cleared: ["max_price"],
+        avoid: { airlines: ["Delta"] },
+      },
+      { type: "step", step: "plan", by: "rules", tool: "SearchOnewayFlight", change: "on other days" },
+      { type: "step", step: "tool", intent: "SearchOnewayFlight", found: 2, unchecked: ["refundable tickets"] },
+    ] as const;
+    render(<Trace steps={steps as unknown as Parameters<typeof Trace>[0]["steps"]} />);
+    expect(screen.getByText("nothing new. Removed: max price. Not wanted: airlines: Delta")).toBeInTheDocument();
+    expect(screen.getByText("Rules search again: on other days")).toBeInTheDocument();
+    expect(screen.getByText("2 found. Not checked: refundable tickets")).toBeInTheDocument();
+  });
+
   it("says what the agent does now from the last finished step", () => {
     expect(doing([])).toBe("Reading your message");
     expect(doing([{ type: "step", step: "extract" }])).toBe("Writing the answer"); // a search starts at once
     expect(doing([{ type: "step", step: "plan", tool: "SearchHotel" }])).toBe("Searching");
     expect(doing([{ type: "step", step: "plan", tool: null }])).toBe("Writing the answer");
+    const again = { type: "step", step: "plan", tool: "SearchHotel", change: "without the stars" } as const;
+    expect(doing([again])).toBe("Searching without the stars");
   });
 });

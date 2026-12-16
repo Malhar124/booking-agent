@@ -155,7 +155,7 @@ def safe_link(url: str, host: str | None = None) -> str | None:
     return url if ok else None
 
 
-def _limit(args: dict[str, str], slot: str) -> int | None:
+def read_limit(args: dict[str, str], slot: str) -> int | None:
     value = args.get(slot, "")
     return int(value) if value.isdecimal() else None
 
@@ -265,7 +265,7 @@ class Travel:
         base = Found(site="Aviasales", link=AVIASALES + path)
         airline = args.get("airlines", "dontcare").strip()
         airline = "" if airline == "dontcare" else airline
-        most, limit = _limit(args, "number_stops"), _limit(args, "max_price")
+        most, limit = read_limit(args, "number_stops"), read_limit(args, "max_price")
 
         def fits(name: str, stops: int, price: float) -> bool:  # the price of all travellers
             return (
@@ -510,7 +510,7 @@ class Travel:
             query = {"ss": ss, "checkin": checkin, "checkout": checkout, "no_rooms": rooms}
             return f"{BOOKING}?{urlencode(query)}"
 
-        stars, limit = _limit(args, "star_rating"), _limit(args, "max_price")
+        stars, limit = read_limit(args, "star_rating"), read_limit(args, "max_price")
         base = Found(site="Booking.com", link=booking(place))
         if rooms > 1:
             base.unchecked.append(f"a price for {rooms} rooms")

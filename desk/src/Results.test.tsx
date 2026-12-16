@@ -41,6 +41,12 @@ describe("cheapest, for a price in total", () => {
   });
 });
 
+describe("cheapest, for a price for one adult", () => {
+  it("does not read the number of adults as a part of the price", () => {
+    expect(cheapest([{ price: "96 USD for 1 adult" }, { price: "584 USD in total" }])).toBe(0);
+  });
+});
+
 describe("Results", () => {
   const flight = {
     airlines: "Alaska Airlines",
@@ -74,6 +80,12 @@ describe("Results", () => {
     show({ ...flight, price: "316 USD in total" });
     expect(screen.getByText("316 USD")).toBeVisible();
     expect(screen.getByText("in total")).toHaveClass("text-small");
+  });
+
+  it("shows the day of a flight that is on another day", () => {
+    show({ ...flight, departure_date: "March 6th", return_date: "March 10th", price: "96 USD for 1 adult" });
+    expect(screen.getByText("March 6th to March 10th")).toBeVisible();
+    expect(screen.getByText("for 1 adult")).toHaveClass("text-small");
   });
 
   it("says where to find the return stops when the service gives none", () => {

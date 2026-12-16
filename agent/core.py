@@ -18,12 +18,15 @@ import jsonschema
 from pydantic import BaseModel, Field
 
 from agent import sgd
+from agent.dates import to_count
 from agent.llm import LLMError, Reply
+from agent.plan import PAID_STEPS, STEPS, Try, amount, borrow, tries
 from agent.sgd import SEARCHES
-from agent.travel import LIVE, NEEDS, WISHES, Found, name_wish
+from agent.travel import LIVE, NEEDS, WISHES, Found, name_wish, read_limit
 from agent.words import (
     CONFIRM,
     Denied,
+    asks_cheaper,
     closes,
     denied,
     ground,
@@ -31,6 +34,7 @@ from agent.words import (
     next_intent,
     own_fields,
     split_wish,
+    trip_budget,
     yes_or_no,
 )
 from gateway.middleware import forward
@@ -43,6 +47,14 @@ SHOWN = 3  # search results per answer
 WISHES_KEPT = 5  # free wishes of one topic, the newest ones
 LISTING = "I found these options:"  # the first line of an answer that lists results
 WAITS = f"Your booking still waits. {CONFIRM}"
+NOT_MADE = "The booking that waited was not made."
+RANGE = "price_range"
+WISHED = {"domain", "intents", "slots", "avoid", "budget"}  # the parts of State that a user sets
+FACTS = WISHES | {
+    "number_of_days": "{} nights",
+    "passengers": "{} travellers",
+    "party_size": "{} guests",
+}
 HANDOFF = {SEARCHES[s][0] for s in LIVE}  # bookings that the site of the option makes
 # Fields the user asks for, not properties of an option: the mock search does not filter on them.
 ASKED = ("date", "time", "passengers", "party_size", "number_of")
@@ -61,6 +73,8 @@ class State(BaseModel):
     slots: dict[str, dict[str, str]] = Field(default_factory=dict)  # domain -> slot -> value
     # domain -> slot -> values that the user does not want
     avoid: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    budget: int | None = None  # for the whole trip, in dollars
+    fare: int | None = None  # the price of the trip's flight: the opened one, or the lowest
     results: list[dict[str, str]] = Field(default_factory=list)
     searched: str | None = None  # the search intent that produced the results
     pending: Json | None = None  # the booking that waits for the user's confirm
@@ -88,7 +102,12 @@ class Writer(Protocol):
 
 class Search(Protocol):
     async def search(
-        self, intent: str, args: dict[str, str], avoid: dict[str, list[str]]
+        self,
+        intent: str,
+        args: dict[str, str],
+        avoid: dict[str, list[str]],
+        other_days: bool = False,
+        free: bool = False,
     ) -> Found: ...
 
 
@@ -149,10 +168,12 @@ def search(
     # counts do not filter; every option shows the user's own values. Upgrade: a date parser.
     asked = {k: v for k, v in args.items() if any(a in k for a in ASKED)}
     want = {k: v.lower() for k, v in args.items() if k not in asked and v != sgd.DONTCARE}
+    limit = read_limit(args, "max_price")
     hits = [
         e
         for e in pool
         if all(e[k].lower() == v for k, v in want.items() if k in e)
+        and (limit is None or (amount(e) or 0) <= limit)
         and not any(e.get(k) in values for k, values in (avoid or {}).items())
     ]
     return [e | {k: v for k, v in asked.items() if k in e} for e in hits[:SHOWN]]
@@ -196,7 +217,7 @@ class Agent:
             booked = "Nothing was booked. " if waited else ""
             yield self._say(state, f"{booked}Is there anything else I can help you with?")
             return
-        before = state.model_dump(include={"domain", "intents", "slots", "avoid"})
+        before = state.model_dump(include=WISHED)
         try:
             out, meta = await self.gate.json(
                 route_prompt(state.domain, context, message), sgd.domain_schema(), 32
@@ -204,6 +225,7 @@ class Agent:
             if out["domain"] in self.services and out["domain"] != state.domain:
                 state.domain, state.results, state.searched = out["domain"], [], None
             yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
+            state.budget = trip_budget(message) or state.budget
             if state.domain:
                 out, meta = await self.gate.json(
                     extract_prompt(context, message), self.schemas[state.domain], 160
@@ -247,22 +269,77 @@ class Agent:
                 text = "The language model is not ready. Please send the message again in a minute."
             yield self._say(state, text)
             return
-        changed = before != state.model_dump(include={"domain", "intents", "slots", "avoid"})
+        changed = before != state.model_dump(include=WISHED)
         if not changed:
             state.pending = waited
+        work = self._work(state, changed)
+        if not changed and asks_cheaper(message) and any(map(_priced, state.results)):
+            work = self._cheaper(state)
+        async for event in work:
+            if event["type"] == "reply":
+                text = event["text"]
+                if waited and not changed:
+                    text += f"\n{WAITS}"
+                elif waited and not state.pending:
+                    text += f"\n{NOT_MADE}"
+                event = self._say(state, text, event.get("link"))
+            yield event
 
+    async def _work(self, state: State, changed: bool) -> AsyncIterator[Event]:
+        """Plan and act. A search that finds nothing is tried again with one thing changed, at
+        most STEPS searches in all, and the answer says what changed. Ends with the reply."""
         tool, text, trace = await self._plan(state, changed)
         yield {"type": "step", "step": "plan", "tool": tool, **trace}
-        link = None
-        if tool:
-            text, trace = await self._act(state, tool)
-            link = trace.get("link")
+        if not tool:
+            yield self._reply(state, text)
+            return
+        text, trace = await self._act(state, tool)
+        yield {"type": "step", "step": "tool", "intent": tool, **trace}
+        first, link, args, tried = text, trace.get("link"), trace.get("args", {}), list[Try]()
+        paid = self.travel and tool == "SearchHotel"
+        while trace.get("answered") and len(tried) + 1 < (PAID_STEPS if paid else STEPS):
+            change = next((t for t in tries(tool, args) if t not in tried), None)
+            if change is None:
+                break
+            tried.append(change)
+            yield _changed(tool, change.label)
+            text, trace = await self._search(state, tool, args, change)
             yield {"type": "step", "step": "tool", "intent": tool, **trace}
-        if waited and not changed:
-            text += f"\n{WAITS}"
-        elif waited and not state.pending:
-            text += "\nThe booking that waited was not made."
-        yield self._say(state, text, link)
+        if tried and state.results:
+            text = f"Nothing fits all your wishes. I searched {tried[-1].label}.\n{text}"
+            link = trace.get("link")
+        elif tried:
+            text = f"{first} I also tried it {', then '.join(t.label for t in tried)}."
+        yield self._reply(state, text, link)
+
+    async def _cheaper(self, state: State) -> AsyncIterator[Event]:
+        """Look for a lower price than the ones shown. They stay on screen when there is none."""
+        assert state.domain and state.searched
+        tool, shown = state.searched, state.results
+        args, _ = self._args(state, tool)
+        price, best = _lowest(shown, _people(args))
+        if price is not None:
+            was = best.get("price") or best["price_per_night"]
+            changes = [Try(instead={"max_price": str(price - 1)}, other_days="Flight" in tool)]
+        else:  # a restaurant has a price range, and the dataset lists them from low to high
+            slots = self.services[state.domain]["slots"]
+            ranges = next(s["possible_values"] for s in slots if s["name"] == RANGE)
+            best = min(shown, key=lambda o: ranges.index(o[RANGE]))
+            was = best[RANGE]
+            changes = [Try(instead={RANGE: r}) for r in reversed(ranges[: ranges.index(was)])]
+        for change in changes:
+            yield _changed(tool, "for a lower price")
+            text, trace = await self._search(state, tool, args, change)
+            yield {"type": "step", "step": "tool", "intent": tool, **trace}
+            if state.results:
+                where = " on these days" if change.other_days else ""
+                text = f"The lowest price was {was}. I found less{where}.\n{text}"
+                yield self._reply(state, text, trace.get("link"))
+                return
+        state.results = shown
+        name = best[SEARCHES[tool][1][0]]
+        text = f"I found nothing cheaper. The lowest price is {was}, for {name}."
+        yield self._reply(state, text)
 
     def _take_named_option(self, state: State, message: str, said: Json) -> str | None:
         """A typed booking that names a shown option takes its values, as the Choose button
@@ -298,6 +375,8 @@ class Agent:
             avoid[k] = list(dict.fromkeys([*avoid.get(k, []), *names]))
             if slots.get(k) in avoid[k]:
                 del slots[k]
+        if "max_price" in no.cleared:
+            state.budget = None
         if avoid or state.domain in state.avoid:
             state.avoid[state.domain] = avoid
         for k, v in values.items():
@@ -335,7 +414,7 @@ class Agent:
         if state.domain is None:
             return "Topic: none yet."
         intent = state.intents.get(state.domain)
-        known = state.slots.get(state.domain, {})
+        known = self._borrowed(state) | state.slots.get(state.domain, {})
         lines = [
             f"Topic: {state.domain}. Active intent: {intent or 'none'}.",
             "Known: " + ("; ".join(f"{k}={v}" for k, v in known.items()) or "nothing"),
@@ -360,67 +439,101 @@ class Agent:
         state.intents[state.domain] = name
         if self.travel and name in HANDOFF:
             return self._handoff(state)
-        known = state.slots.get(state.domain, {})
-        avoid = {} if intent["is_transactional"] else state.avoid.get(state.domain, {})
-        known = dict.fromkeys(avoid, sgd.DONTCARE) | known  # "not Italian" answers "which food?"
-        categorical = {s["name"] for s in service["slots"] if s["is_categorical"]}
-        defaults = {
-            k: v
-            for k, v in intent["optional_slots"].items()
-            if k in categorical and v != sgd.DONTCARE
-        }
-        names = [*intent["required_slots"], *intent["optional_slots"]]
-        if self.travel and name in LIVE:
-            # A chosen live option can have a value that SGD does not list (the airline
-            # "Frontier"). It does not filter the next search.
-            listed = {s["name"]: [*s["possible_values"], sgd.DONTCARE] for s in service["slots"]}
-            known = {k: v for k, v in known.items() if k not in categorical or v in listed[k]}
-        args = defaults | {k: known[k] for k in names if k in known}
-        missing = [k for k in self._required(state.domain, name) if k not in known]
+        args, missing = self._args(state, name)
+        taken = [
+            FACTS.get(k, "{}").format(v) for k, v in self._borrowed(state).items() if k in args
+        ]
+        trip = f"From your trip: {', '.join(taken)}.\n" if taken else ""
         if missing:
             slot = next(s for s in service["slots"] if s["name"] == missing[0])
             desc = slot["description"]
-            return f"Please tell me the {desc[0].lower()}{desc[1:]}.", {"missing": missing}
-        try:
-            jsonschema.validate(args, sgd.tool_schema(service, intent))
+            return f"{trip}Please tell me the {desc[0].lower()}{desc[1:]}.", {"missing": missing}
+        schema = sgd.tool_schema(service, intent)
+        try:  # the schema does not have the NEEDS
+            jsonschema.validate(
+                {k: v for k, v in args.items() if k in schema["properties"]}, schema
+            )
         except jsonschema.ValidationError as e:  # extraction is schema-bound; this is a guard
             return "Some details do not fit this booking. Please check them.", {"error": e.message}
         if intent["is_transactional"]:
             state.pending = {"domain": state.domain, "intent": name, "args": args}
-            fields = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in args.items())
-            return f"{CONFIRM} {intent['description']}: {fields}.", {"args": args}
+            said = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in args.items())
+            return f"{CONFIRM} {intent['description']}: {said}.", {"args": args}
+        text, trace = await self._search(state, name, args)
+        return trip + text, trace
+
+    def _borrowed(self, state: State) -> dict[str, str]:
+        """What the active topic takes from the rest of the trip."""
+        if state.domain is None:
+            return {}
+        slots = self.services[state.domain]["slots"]
+        listed = {s["name"]: s["possible_values"] for s in slots if s["is_categorical"]}
+        taken = borrow(state.domain, state.slots, state.budget, state.fare)
+        return {k: v for k, v in taken.items() if v in listed.get(k, [v])}
+
+    def _args(self, state: State, name: str) -> tuple[dict[str, str], list[str]]:
+        """The arguments of a tool from the state, and the required slots that are missing."""
+        assert state.domain
+        service, intent = self.services[state.domain], self._intent(state.domain, name)
+        known = self._borrowed(state) | state.slots.get(state.domain, {})
+        if not intent["is_transactional"]:  # "not Italian" answers the question "which food?"
+            known = dict.fromkeys(state.avoid.get(state.domain, {}), sgd.DONTCARE) | known
+        listed = {s["name"]: s["possible_values"] for s in service["slots"] if s["is_categorical"]}
+        if self.travel and name in LIVE:
+            # A chosen live option can have a value that SGD does not list (the airline
+            # "Frontier"). It does not filter the next search.
+            known = {k: v for k, v in known.items() if v in [*listed.get(k, [v]), sgd.DONTCARE]}
+        defaults = {
+            k: v for k, v in intent["optional_slots"].items() if k in listed and v != sgd.DONTCARE
+        }
+        required = self._required(state.domain, name)
+        names = [*required, *intent["optional_slots"]]
+        args = defaults | {k: known[k] for k in names if k in known}
+        return args, [k for k in required if k not in known]
+
+    async def _search(
+        self, state: State, name: str, args: dict[str, str], change: Try | None = None
+    ) -> tuple[str, Json]:
+        """One search. `change`: this is another try in the same turn."""
+        assert state.domain
+        avoid = state.avoid.get(state.domain, {})
+        args = change.apply(args) if change else args
+        trace: Json = {"args": args}
         if self.travel and name in LIVE:
             found = await self.travel.search(
-                name, args | {k: known[k] for k in NEEDS.get(name, [])}, avoid
+                name,
+                args,
+                avoid,
+                other_days=change is not None and change.other_days,
+                free=change is not None and name != "SearchHotel",
             )
-            state.results, state.searched = found.options, name
-            trace: Json = {"args": args, "found": len(found.options)}
-            if found.link:
-                trace["link"] = {"site": found.site, "url": found.link}
-            if not found.options:
-                more = f" Search it on {found.site}." if found.link else ""
-                return found.note + more, trace | {"note": found.note}
-            if found.unchecked:
-                trace["unchecked"] = found.unchecked
             then = "Open one on its site to book it."
-            return _listing(name, state.results, found.unchecked, then), trace
-        state.results, state.searched = search(self.pool.get(name, []), args, avoid), name
-        if not state.results:
-            return "I found no match. Try another place or fewer filters.", {
-                "args": args,
-                "found": 0,
-            }
-        # The sample data says nothing about these wishes.
-        unchecked = [
-            name_wish(k, v)
-            for k, value in args.items()
-            if (k in WISHES or k == "wish") and k not in state.results[0]
-            for v in (split_wish(value) if k == "wish" else [value])
-            if v not in (sgd.DONTCARE, "False")
-        ]
-        text = _listing(name, state.results, unchecked, "Choose one to book it.")
-        trace = {"args": args, "found": len(state.results)}
-        return text, trace | ({"unchecked": unchecked} if unchecked else {})
+        else:
+            found = Found(search(self.pool.get(name, []), args, avoid), answered=True)
+            found.note = "I found no match. Try another place or fewer filters."
+            if found.options:  # the sample data says nothing about these wishes
+                found.unchecked = [
+                    name_wish(k, v)
+                    for k, value in args.items()
+                    if (k in WISHES or k == "wish")
+                    and k not in found.options[0]
+                    and not (k == "max_price" and amount(found.options[0]))
+                    for v in (split_wish(value) if k == "wish" else [value])
+                    if v not in (sgd.DONTCARE, "False")
+                ]
+            then = "Choose one to book it."
+        state.results, state.searched = found.options, name
+        trace["found"] = len(found.options)
+        if found.link:
+            trace["link"] = {"site": found.site, "url": found.link}
+        if not found.options:
+            more = f" Search it on {found.site}." if found.link else ""
+            return found.note + more, trace | {"note": found.note, "answered": found.answered}
+        if "Flight" in name:
+            state.fare = _lowest(found.options, _people(args))[0]
+        if found.unchecked:
+            trace["unchecked"] = found.unchecked
+        return _listing(name, found.options, found.unchecked, then), trace
 
     def _handoff(self, state: State) -> tuple[str, Json]:
         """The site of the option books it: give the link of the one option the slots name."""
@@ -436,6 +549,8 @@ class Agent:
             first = "Open" if state.results else "Search first, then open"
             return f"{first} the option you want on its site to book it.", {"handoff": None}
         option, key = fits[0], SEARCHES[state.searched][1][0]
+        if state.domain == "flight":
+            state.fare = amount(option, _people(known))
         link = {"site": option["site"], "url": option["link"]}
         text = f"Open {option[key]} on {option['site']} to book it."
         return text, {"handoff": option[key], "link": link}
@@ -474,8 +589,30 @@ class Agent:
     def _say(self, state: State, text: str, link: Json | None = None) -> Event:
         """The reply; `link` is a search or an option on the site that books it."""
         state.history.append(("model", text))
-        event = {"type": "reply", "text": text, "state": state.model_dump(exclude={"history"})}
-        return event | ({"link": link} if link else {})
+        return self._reply(state, text, link)
+
+    def _reply(self, state: State, text: str, link: Json | None = None) -> Event:
+        shown = state.model_dump(exclude={"history"}) | {"borrowed": self._borrowed(state)}
+        return {"type": "reply", "text": text, "state": shown} | ({"link": link} if link else {})
+
+
+def _changed(tool: str, how: str) -> Event:
+    """The step before another search in the same turn."""
+    return {"type": "step", "step": "plan", "tool": tool, "by": "rules", "change": how}
+
+
+def _priced(option: dict[str, str]) -> bool:
+    return amount(option) is not None or RANGE in option
+
+
+def _people(args: dict[str, str]) -> int:
+    return to_count(args.get("passengers", "")) or 1
+
+
+def _lowest(options: list[dict[str, str]], people: int = 1) -> tuple[int | None, dict[str, str]]:
+    """The lowest price and its option."""
+    priced = [(n, o) for o in options if (n := amount(o, people)) is not None]
+    return min(priced, key=lambda p: p[0]) if priced else (None, {})
 
 
 def _listing(name: str, results: list[dict[str, str]], unchecked: list[str], then: str) -> str:

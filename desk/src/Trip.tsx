@@ -39,6 +39,8 @@ const CHANGE: Record<string, string> = {
   date: "On ",
   time: "Time: ",
   party_size: "Guests: ",
+  max_price: "At most $",
+  wish: "I also want ",
 };
 
 // Choosing a restaurant also copies its own facts into the state: those are on its row.

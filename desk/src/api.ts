@@ -15,6 +15,8 @@ export interface AgentState {
   domain: Domain | null;
   intents: Record<string, string>;
   slots: Record<string, Fields>;
+  avoid?: Record<string, Record<string, string[]>>; // domain -> slot -> values that the user does not want
+  borrowed?: Fields; // what the active topic takes from the rest of the trip
   results: Fields[];
   searched: string | null;
   pending: Booking | null;

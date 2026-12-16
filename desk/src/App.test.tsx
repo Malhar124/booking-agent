@@ -119,6 +119,70 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Confirm this booking" })).not.toBeInTheDocument();
   });
 
+  it("keeps what the agent could not check and what it changed, also when the list is closed", async () => {
+    const hotel = { hotel_name: "Inn", price_per_night: "$110", link: "https://a.example/", site: "a.example" };
+    const state = {
+      domain: "hotel",
+      results: [hotel],
+      searched: "SearchHotel",
+      intents: { hotel: "SearchHotel" },
+      slots: { hotel: { number_of_days: "2", max_price: "90" } },
+      avoid: { hotel: { star_rating: ["2"] } },
+      borrowed: { destination: "Rome", check_in_date: "May 1st" },
+    } as const;
+    const text = [
+      "From your trip: Rome, May 1st.",
+      "Nothing fits all your wishes. I searched without the price limit.",
+      "I found these options:",
+      "1. Inn: price per night $110",
+      "I could not check: quiet.",
+      "Open one on its site to book it.",
+    ].join("\n");
+    stubFetch(
+      sse([
+        ["step", { type: "step", step: "tool", intent: "SearchHotel", args: {}, found: 1 }],
+        ["reply", reply(text, { ...state, results: [hotel] } as unknown as Partial<AgentState>)],
+      ]),
+      sse([["reply", reply("Is there anything else I can help you with?", { domain: "flight" })]]),
+    );
+    render(<App />);
+    await say("And a hotel, 2 nights, under $90");
+    const answer = await screen.findByText(/I found 1 hotel\. Open one on its site to book it\./);
+    expect(answer).toHaveTextContent("I searched without the price limit.");
+    expect(answer).toHaveTextContent("I could not check: quiet.");
+    expect(answer).not.toHaveTextContent("1. Inn");
+    expect(screen.getByRole("button", { name: "Change City: Rome" })).toBeVisible(); // from the flight
+    expect(screen.getByRole("button", { name: "Change Price limit: $90" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change Stars: Not 2" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Quick answers" })).not.toBeInTheDocument();
+
+    await say("thanks");
+    await screen.findByText(/anything else/);
+    expect(answer).toHaveTextContent("I could not check: quiet.");
+    expect(answer).not.toHaveTextContent("Open one on its site");
+  });
+
+  it("does not say to try again when the messages of the day are used", async () => {
+    const detail = { code: "daily_limit", message: "You sent 100 messages today. Come back tomorrow." };
+    stubFetch(new Response(JSON.stringify({ detail }), { status: 429 }));
+    render(<App />);
+    await say("A hotel in Rome");
+    expect(await screen.findByText(detail.message)).toBeVisible();
+  });
+
+  it("shows the answer to a question while a booking waits", async () => {
+    const waits = "I do not know.\nYour booking still waits. Please confirm.";
+    stubFetch(
+      sse([["reply", reply("Please confirm. Make a reservation: city: San Jose.", { pending: PENDING })]]),
+      sse([["reply", reply(waits, { pending: PENDING })]]),
+    );
+    render(<App />);
+    await say("Book Il Forno at 7 pm");
+    expect(await screen.findByText("Check the details, then confirm the booking.")).toBeVisible();
+    await say("Is it quiet?");
+    expect(await screen.findByText(/I do not know\./)).toHaveTextContent("Your booking still waits.");
+  });
+
   it("selects the cheapest flight, and opens the selected one on the site that sells it", async () => {
     const flights = {
       results: [FLIGHT, CHEAPER],

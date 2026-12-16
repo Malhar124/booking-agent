@@ -2,6 +2,7 @@ import pytest
 
 from agent.tests.fixtures import SERVICE, slot
 from agent.words import (
+    asks_cheaper,
     closes,
     denied,
     ground,
@@ -9,6 +10,7 @@ from agent.words import (
     next_intent,
     price_limit,
     stops_said,
+    trip_budget,
     yes_or_no,
 )
 
@@ -332,3 +334,33 @@ def test_the_number_of_stops_is_read_from_the_words(message, value):
 )
 def test_a_price_limit_is_read_from_the_words(message, limit):
     assert price_limit(message) == limit
+
+
+@pytest.mark.parametrize(
+    ("message", "budget"),
+    [
+        ("My budget for the whole trip is $900", 900),
+        ("I have $1,200 in total for this trip", 1200),
+        ("we can spend 800 dollars altogether", 800),
+        ("my budget is $200 a night", None),
+        ("a flight for less than $200", None),
+        ("a trip to Rome under $300", None),  # a limit for this search
+    ],
+)
+def test_a_budget_for_the_trip_is_read_apart_from_a_price_limit(message, budget):
+    assert trip_budget(message) == budget
+
+
+@pytest.mark.parametrize(
+    ("message", "cheaper"),
+    [
+        ("Is there a cheaper one?", True),
+        ("anything less expensive", True),
+        ("Do you have something at a lower price?", True),
+        ("the cheapest one", False),
+        ("a cheap hotel", False),
+        ("cheaper than $100", False),  # a limit, so a new search
+    ],
+)
+def test_cheaper_compares_with_what_is_shown(message, cheaper):
+    assert asks_cheaper(message) is cheaper

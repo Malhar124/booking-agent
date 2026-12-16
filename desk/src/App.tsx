@@ -76,10 +76,29 @@ function Status({ health }: { health: Health | null | undefined }) {
   );
 }
 
-/** The listing that the agent writes out repeats the rows: keep how many, and what to do while they are open. */
+/** The listing that the agent writes out repeats the rows: keep how many, what to do while they are
+ *  open, and every note (what it changed, what it could not check). */
 function found(options: Fields[], text: string, open: boolean): string {
   const what = options[0]?.restaurant_name ? "restaurant" : options[0]?.hotel_name ? "hotel" : "flight";
-  return `I found ${options.length} ${what}${options.length === 1 ? "" : "s"}. ${open ? text.split("\n").at(-1) : ""}`;
+  const count = `I found ${options.length} ${what}${options.length === 1 ? "" : "s"}.`;
+  const next = /^(Open|Choose) one /;
+  const said = text.split("\n").filter((l) => !/^\d+\. /.test(l));
+  const todo = open ? said.find((l) => next.test(l)) : undefined;
+  return said
+    .filter((l) => !next.test(l))
+    .map((l) => (l === "I found these options:" ? [count, todo].filter(Boolean).join(" ") : l))
+    .join("\n");
+}
+
+/** What the agent knows for a topic: also what comes from the rest of the trip, and what is not wanted. */
+function details(state: AgentState | null, domain: Domain | null): Fields {
+  if (!state || !domain) return {};
+  const not = Object.entries(state.avoid?.[domain] ?? {}).map(([k, v]) => [k, `Not ${v.join(", ")}`]);
+  return {
+    ...(domain === state.domain && state.borrowed),
+    ...(Object.fromEntries(not) as Fields),
+    ...state.slots[domain],
+  };
 }
 
 /** The text of an answer: a question for a missing detail is asked in plain words. */
@@ -140,7 +159,8 @@ export default function App() {
       if (e.session_id) sid.current = e.session_id;
       const listed = done.some((s) => typeof s.found === "number" && s.found > 0);
       setState(e.state);
-      const text = e.state.pending ? "Check the details, then confirm the booking." : e.text; // the details are below
+      // The details are below. A question leaves the booking waiting, and its answer shows as it is.
+      const text = e.text.startsWith("Please confirm.") ? "Check the details, then confirm the booking." : e.text;
       setLines((l) => [
         ...l,
         { role: "agent", text, link: e.link, steps: done, options: listed ? e.state.results : undefined },
@@ -154,7 +174,8 @@ export default function App() {
     try {
       await work(apply);
     } catch (e) {
-      setError(e instanceof ApiError ? `${e.message} Try again.` : OFFLINE);
+      // 429: the daily limit of this user, so another try does not help
+      setError(e instanceof ApiError ? (e.status === 429 ? e.message : `${e.message} Try again.`) : OFFLINE);
       return false;
     } finally {
       setBusy(false);
@@ -223,7 +244,7 @@ export default function App() {
   const routed = busy ? steps.find((s) => s.step === "route")?.domain : undefined;
   const domain = DOMAINS.includes(routed) ? (routed as Domain) : (state?.domain ?? null);
   const read = busy ? (steps.find((s) => s.step === "extract")?.values as Fields | undefined) : undefined;
-  const known: Fields = { ...(domain && state?.slots[domain]), ...read };
+  const known: Fields = { ...details(state, domain), ...read };
   const intent = domain ? state?.intents[domain] : undefined;
   // Options belong to the search that found them: they close once the user has moved on.
   const searching = state?.domain && !state.pending && state.intents[state.domain] === state.searched;
@@ -250,7 +271,7 @@ export default function App() {
       <WorldMap
         domain={onMap.domain}
         known={onMap.known}
-        searching={busy && doing(steps) === "Searching"}
+        searching={busy && doing(steps).startsWith("Searching")}
         panel={panel}
       />
       <div

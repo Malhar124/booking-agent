@@ -233,7 +233,8 @@ def split_wish(wish: str) -> list[str]:
 def own_fields(service: Json, values: Json, message: str) -> Json:
     """`values` with the limits that code reads, and without a wish that another field holds."""
     names, values = {s["name"] for s in service["slots"]}, dict(values)
-    limits = {"max_price": price_limit(message), "number_stops": stops_said(message)}
+    limit = None if trip_budget(message) else price_limit(message)
+    limits = {"max_price": limit, "number_stops": stops_said(message)}
     values |= {k: str(v) for k, v in limits.items() if k in names and v is not None}
     if isinstance(wish := values.get("wish"), str):
         held = " ".join(str(v) for k, v in values.items() if k != "wish").lower()
@@ -275,6 +276,29 @@ LIMITS = (
     rf"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)(?: about| around)?\s*{AMOUNT}",
     rf"(?P<cue>){AMOUNT}\s*(?:or less|or under|max(?:imum)?\b|at most|tops)",
 )
+
+
+TOTAL = (
+    r"\b(?:(?:whole|entire|total) (?:trip|budget|journey|holiday|vacation)|in total|altogether"
+    r"|all together|for everything|for (?:the|this|my|our) trip)\b"
+)
+
+
+def trip_budget(message: str) -> int | None:
+    """The dollars that the user has for the whole trip, not for one flight or one night."""
+    for clause in re.split(r"[.;!?\n]|, (?!\d)", _lower(message)):
+        if re.search(TOTAL, clause):
+            for m in re.finditer(AMOUNT, clause):
+                if m["before"] or m["after"] or "budget" in clause:
+                    return int(m["n"].replace(",", ""))
+    return None
+
+
+def asks_cheaper(message: str) -> bool:
+    """Whether the user wants a lower price than the ones shown, and names no price."""
+    said = _lower(message)
+    lower = r"\bcheaper\b|\bless expensive\b|\blower (?:price|rate|fare)|\blower[- ]priced\b"
+    return re.search(lower, said) is not None and not re.search(r"\d", said)
 
 
 def price_limit(message: str) -> int | None:

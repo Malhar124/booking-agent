@@ -14,10 +14,16 @@ function describe(s: StepEvent): [string, string] {
     case "extract": {
       const kept = fields(s.values as Fields) || "nothing new";
       const dropped = fields(s.dropped as Fields);
-      const option = s.option ? `. Other values from the shown option: ${String(s.option)}` : "";
-      return ["Fields", (dropped ? `${kept}. Dropped, not in the message: ${dropped}` : kept) + option];
+      const notes = [
+        dropped && `Dropped, not in the message: ${dropped}`,
+        Array.isArray(s.cleared) && `Removed: ${s.cleared.join(", ").replaceAll("_", " ")}`,
+        s.avoid && `Not wanted: ${fields(s.avoid as Fields)}`,
+        s.option && `Other values from the shown option: ${String(s.option)}`,
+      ];
+      return ["Fields", [kept, ...notes].filter(Boolean).join(". ")];
     }
     case "plan": {
+      if (s.change) return ["Plan", `Rules search again: ${String(s.change)}`];
       if (s.by === "gemma") return ["Plan", "The Gemini API wrote the answer"];
       const why = s.error === "not needed" ? "" : ` (Gemini API: ${String(s.error)})`;
       return ["Plan", `Rules chose ${s.tool ? String(s.tool) : "a fixed answer"}${why}`];
@@ -26,7 +32,10 @@ function describe(s: StepEvent): [string, string] {
       const intent = String(s.intent);
       if (Array.isArray(s.missing)) return [intent, `asks for ${s.missing.join(", ").replaceAll("_", " ")}`];
       if ("handoff" in s) return [intent, s.handoff ? `gives the link to ${String(s.handoff)}` : "no one shown option"];
-      if (typeof s.found === "number") return [intent, `${s.found} found${s.note ? `. ${String(s.note)}` : ""}`];
+      if (typeof s.found === "number") {
+        const unchecked = Array.isArray(s.unchecked) && `Not checked: ${s.unchecked.join(", ")}`;
+        return [intent, [`${s.found} found`, s.note, unchecked].filter(Boolean).join(". ")];
+      }
       if (s.error) return [intent, String(s.error)];
       return [intent, "waits for your confirm"];
     }
@@ -72,5 +81,6 @@ export function doing(steps: StepEvent[]): string {
   const last = steps.at(-1);
   if (!last) return "Reading your message";
   if (last.step === "route") return "Picking out the details";
-  return /^(Search|Find)/.test(String(last.tool)) ? "Searching" : "Writing the answer";
+  if (!/^(Search|Find)/.test(String(last.tool))) return "Writing the answer";
+  return last.change ? `Searching ${String(last.change)}` : "Searching";
 }

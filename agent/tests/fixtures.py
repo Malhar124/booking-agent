@@ -177,7 +177,7 @@ class FakeTravel:
     def __init__(self, found: Found) -> None:
         self.found, self.seen, self.avoid = found, [], []
 
-    async def search(self, intent, args, avoid) -> Found:
+    async def search(self, intent, args, avoid, other_days=False, free=False) -> Found:
         self.seen.append((intent, args))
         self.avoid.append(avoid)
         return self.found

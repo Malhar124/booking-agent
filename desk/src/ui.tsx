@@ -64,6 +64,8 @@ const LABELS: Record<string, string> = {
   time: "Time",
   party_size: "Guests",
   price_range: "Price range",
+  max_price: "Price limit",
+  wish: "Also",
   street_address: "Address",
 };
 const ORDER = Object.keys(LABELS);
@@ -73,7 +75,10 @@ export const inOrder = (keys: string[]) => [...new Set(keys)].sort((a, b) => pla
 const WORDS: Record<string, string> = { True: "Yes", False: "No", dontcare: "Any" };
 
 export const label = (k: string) => LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replaceAll("_", " ");
-export const shown = (k: string, v: string) => (k === "number_stops" && v === "0" ? "Nonstop" : (WORDS[v] ?? v));
+export const shown = (k: string, v: string) => {
+  if (k === "max_price") return `$${v}`;
+  return k === "number_stops" && v === "0" ? "Nonstop" : (WORDS[v] ?? v);
+};
 
 const NAME_KEYS = ["restaurant_name", "hotel_name", "airlines"];
 export const nameOf = (o: Fields) => o[NAME_KEYS.find((k) => k in o) ?? ""] ?? "this option";

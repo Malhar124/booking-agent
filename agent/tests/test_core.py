@@ -537,3 +537,129 @@ async def test_the_stops_of_a_chosen_option_do_not_limit_the_next_search():
     events = await agent.select(state, 0)
     assert events[-1]["link"]["url"] == "https://a.example/"  # the option is still the one named
     assert "number_stops" not in state.slots["hotel"]
+
+
+# --- More than one search in a turn ----------------------------------------------------------
+class Shelf:
+    """A live search that finds something only for the searches in `stock`."""
+
+    def __init__(self, *stock):
+        self.stock, self.seen = stock, []
+
+    async def search(self, intent, args, avoid, other_days=False, free=False):
+        self.seen.append((args, other_days, free))
+        option = {"hotel_name": "Inn", "price_per_night": "$110"}
+        option |= {"link": "https://a.example/", "site": "a.example"}
+        fits = any(all(args.get(k) == v for k, v in s.items()) for s in self.stock)
+        return Found([option]) if fits else Found(note="Found none.", answered=True)
+
+
+ROME = {"destination": "Rome", "check_in_date": "May 1st", "number_of_days": "2"}
+
+
+def trip_agent(travel, message, values):
+    gate = FakeGate({message: values}, domain="hotel")
+    state = State(slots={"hotel": dict(ROME)})
+    return Agent(TRAVEL_DATASET, gate, None, travel), state
+
+
+async def test_an_empty_search_is_tried_again_without_one_wish_and_says_which():
+    message = "under $90 a night"
+    agent, state = trip_agent(Shelf({"max_price": None}), message, {"number_of_rooms": "1"})
+    events = await say(agent, state, message)
+    assert [s["found"] for s in steps(events, "tool")] == [0, 1]
+    assert steps(events, "plan")[1]["change"] == "without the price limit"
+    assert events[-1]["text"].startswith("Nothing fits all your wishes.")
+    assert "without the price limit" in events[-1]["text"]
+    assert state.slots["hotel"]["max_price"] == "90"  # the wish stays for the next search
+
+
+async def test_the_tries_stop_and_the_answer_names_them():
+    message = "under $90 a night"
+    agent, state = trip_agent(Shelf(), message, {"number_of_rooms": "1"})
+    events = await say(agent, state, message)
+    assert len(agent.travel.seen) == 2  # a hotel search costs credits: one more at most
+    assert events[-1]["text"].startswith("Found none.")
+    assert "I also tried it without the price limit." in events[-1]["text"]
+    assert state.results == []
+
+
+async def test_a_service_that_failed_is_not_asked_again():
+    message = "under $90 a night"
+    travel = FakeTravel(Found(note="The service did not answer."))
+    agent, state = trip_agent(travel, message, {"number_of_rooms": "1"})
+    await say(agent, state, message)
+    assert len(travel.seen) == 1
+
+
+async def test_the_sample_data_is_also_tried_again():
+    message = "Cheap Italian in San Jose"
+    gate = FakeGate({message: FIND | {"price_range": "cheap"}})
+    agent, state = Agent(DATASET, gate, None), State()
+    events = await say(agent, state, message)
+    assert [r["restaurant_name"] for r in state.results] == ["Il Forno"]
+    assert "without the price range" in events[-1]["text"]
+
+
+async def test_a_cheaper_one_is_looked_for_under_the_price_shown():
+    message = "Is there a cheaper one?"
+    agent, state = trip_agent(Shelf({}), message, {})
+    agent.gate.answers["Rome"] = {"destination": "Rome"}
+    state.slots = {"hotel": {k: v for k, v in ROME.items() if k != "destination"}}
+    await say(agent, state, "Rome")
+    events = await say(agent, state, message)
+    assert agent.travel.seen[-1][0]["max_price"] == "109"
+    assert "The lowest price was $110" in events[-1]["text"]
+    assert "max_price" not in state.slots["hotel"]
+
+
+async def test_when_nothing_is_cheaper_the_options_stay():
+    message = "Is there a cheaper one?"
+    agent, state = trip_agent(Shelf({"max_price": None}), message, {})
+    agent.gate.answers["Rome"] = {"destination": "Rome"}
+    state.slots = {"hotel": {k: v for k, v in ROME.items() if k != "destination"}}
+    await say(agent, state, "Rome")
+    shown = state.results
+    events = await say(agent, state, message)
+    assert state.results == shown and state.searched == "SearchHotel"
+    assert events[-1]["text"] == "I found nothing cheaper. The lowest price is $110, for Inn."
+
+
+# --- One trip --------------------------------------------------------------------------------
+async def test_a_hotel_takes_the_place_and_the_day_of_the_flight():
+    message = "Now the hotel, 2 nights"
+    gate = FakeGate({message: {"number_of_days": "2"}}, domain="hotel")
+    agent = Agent(TRAVEL_DATASET, gate, None, Shelf({}))
+    state = State(domain="flight")
+    state.slots = {"flight": {"destination_city": "Rome", "departure_date": "May 1st"}}
+    events = await say(agent, state, message)
+    args = agent.travel.seen[0][0]
+    assert (args["destination"], args["check_in_date"]) == ("Rome", "May 1st")
+    assert "From your trip: Rome, May 1st." in events[-1]["text"]
+    assert events[-1]["state"]["borrowed"] == {"destination": "Rome", "check_in_date": "May 1st"}
+    assert state.slots["hotel"] == {"number_of_days": "2"}  # read, not copied
+
+
+async def test_a_budget_for_the_trip_is_not_the_limit_of_one_search():
+    message = "My budget for the whole trip is $500"
+    agent, state = trip_agent(Shelf({}), message, {})
+    state.fare = 100
+    await say(agent, state, message)
+    assert state.budget == 500 and "max_price" not in state.slots["hotel"]
+    assert agent.travel.seen[0][0]["max_price"] == "200"  # (500 - 100) for 2 nights
+
+
+async def test_the_sample_hotels_also_obey_a_price_limit():
+    pool = [{"hotel_name": n, "price_per_night": p} for n, p in (("A", "198"), ("B", "90"))]
+    assert [h["hotel_name"] for h in search(pool, {"max_price": "100"})] == ["B"]
+    assert len(search(pool, {})) == 2
+
+
+async def test_a_restaurant_answers_cheaper_with_the_next_lower_price_range():
+    gate = FakeGate({"Italian in San Jose": FIND, "Anything cheaper?": {}})
+    agent, state = Agent(DATASET, gate, None), State()
+    await say(agent, state, "Italian in San Jose")
+    shown = state.results
+    events = await say(agent, state, "Anything cheaper?")
+    assert state.results == shown
+    assert events[-1]["text"].startswith("I found nothing cheaper. The lowest price is moderate")
