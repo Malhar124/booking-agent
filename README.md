@@ -1,20 +1,163 @@
-# SchemaGate
+# BookingDesk
+
+BookingDesk is a travel agent that you talk to. Write your trip in plain English, and it finds
+flights, hotels and restaurants. It asks for the details that are missing, shows up to three options
+and puts the trip on a map. For a flight or a hotel it then opens the site that sells it: BookingDesk
+takes no payment. Restaurants are sample data.
+
+![BookingDesk: a round trip from Chicago to Miami for two travellers, with three flights and a map](docs/bookingdesk.png)
+
+A language model can invent a city, a date or a price. BookingDesk uses models to read a message and
+to choose the next step, and code does the rest: it checks each value against the conversation,
+builds each search and shows only options that the search returned.
+
+Every structured output comes from [SchemaGate](#schemagate-the-gateway-under-bookingdesk), the
+gateway in this repository. It returns only JSON that is valid against its schema, also when the
+cloud is down.
+
+## Setup
+
+Needs an Apple Silicon Mac, `uv` and `pnpm`. uv installs Python 3.11.
+
+```bash
+make setup   # uv sync, pnpm install, .env from .env.example, pre-commit hooks
+make dev     # BookingDesk :5174, agent :8003, gateway :8000, worker :8002, mock cloud :8001, console :5173
+```
+
+The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD booking
+data. Then open http://localhost:5174 and write, for example, "A flight from New York to Los Angeles
+on January 12th".
+
+BookingDesk starts without any key. Each key in `.env` adds one part:
+
+| `.env` key | Where to get it | Without it |
+|---|---|---|
+| `TRAVELPAYOUTS_TOKEN` | Travelpayouts partner account, API token | Each flight search uses HasData credits |
+| `HASDATA_API_KEY` | HasData account (free: 1,000 credits a month; a hotel search costs 10, a flight search 15) | A Booking.com search link; no flight options on a day with no recent price |
+| `GEMINI_API_KEY` | Google AI Studio | Rules plan the next step |
+
+With neither travel key, a flight or hotel search gives one link to the same search on Aviasales or
+Booking.com. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on.
+
+## How it works
+
+```
+ browser (desk/, :5174) ── message ──> agent (agent/, :8003)
+
+   1. Route     which service?                      SchemaGate, local model
+   2. Extract   which values?                       SchemaGate, local model
+   3. Check     is each value in the conversation?  code
+   4. Plan      which step is next?                 Gemini, or rules
+   5. Act       ask, search or hand off             Travelpayouts, Google Flights, Google Hotels,
+                                                    or SGD sample data for restaurants
+```
+
+The services and their fields are Restaurants_1, Hotels_1 and Flights_1 of the Schema-Guided
+Dialogue dataset (SGD, [ADR-004](docs/decisions/004-real-datasets-for-bookingdesk.md)). Each message
+runs one turn, and the page shows every step of the last answer under "How this answer was made". A
+message that only says thanks or goodbye calls no model: code answers it, and the known values stay.
+The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agent-design.md) (agent),
+[ADR-005](docs/decisions/005-search-and-hand-off.md) (search and hand-off),
+[ADR-006](docs/decisions/006-two-tone-desk.md) (page) and
+[ADR-007](docs/decisions/007-trip-on-a-map.md) (map).
+
+1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
+2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
+   `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
+   lists it.
+3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
+   agent's last message; a number may appear as its word ("two" for 2), and a time in
+   another form ("19:00" for "7 pm"). A date in another form becomes the user's words ("January 12th"
+   for "2022-01-12"). After a list of results, a search uses only the user's
+   message, so "In Oakland" takes no restaurant from the list. After a live search, the agent's words
+   count only in a question, so the airport "EWR" does not become a city. An enum value needs a sign there: its
+   digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
+   the model, picks the intent: a booking word, or yes to an agent question that offers a
+   booking, books the current search; a search word searches; anything else keeps the intent.
+4. **Plan.** `gemini-3.1-flash-lite` (Gemini API; `GEMMA_MODEL` can name another model, see
+   [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) picks a tool by name or answers in text. With no
+   `GEMINI_API_KEY`, or when the model fails or needs more than 5 s, rules from the SGD schema decide.
+5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
+   - Flights and hotels: a search asks for prices and shows up to 3 options, each with an
+     `Open on <site>` link. Flights come from Travelpayouts (recent prices); only when it has none,
+     from Google Flights through HasData. Hotels come from Google Hotels through HasData. A flight
+     shows its two airports and its stops. A hotel search first asks for the check-in date and the
+     number of nights. A booking books nothing: it points at the shown option to open. With no key
+     or no result, the agent says why and gives one search link on Aviasales or Booking.com.
+   - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
+     typed booking that names one shown option in full or by its place ("the first one"), fills
+     the option's values; values the user gives win. A booking waits for the Confirm button: only
+     `POST /v1/agent/sessions/{id}/confirm` books, in the sample database.
+
+- SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
+  model, never from the cloud path.
+- Sessions and turns are stored in SQLite (`data/agent.db`).
+- The planner sees the last six messages. The Gemini free tier lets Google use them to improve its
+  products, so send test conversations only.
+- Live search sends the search values (places, dates, travellers, filters) to Travelpayouts or
+  HasData, never the conversation.
+
+## Results on real dialogues
+
+`make bench-sgd`. The cache and planner runs use all 12,485 user turns of the three SGD
+services (train split).
+
+| Question | Result | Source |
+|---|---|---|
+| How much real-world JSON Schema does the grammar compile? | 2,334 of 9,542 JSONSchemaBench schemas (24.5%). Function-call schemas (Glaiveai2K): 87.1%. Kubernetes, Snowplow and Github-ultra: 0%. The compiler stops at the first unsupported keyword; the most common are `definitions` (2,545 schemas), `id` (593), `self` (398) and `pattern` (366). | `jsonschemabench_summary.json` |
+| Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
+| Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
+| Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
+| Does the agent keep SGD's intent (search or book)? | The word rule is right after 94.2% of 11,522 turns, and after 77.3% of the turns where the user states an intent. Never changing the intent gives 84.4%. The local model gave 72.1% on 226 saved turns. | `sgd_intent_summary.json` |
+| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.74 with the grammar (precision 0.69, recall 0.79); 53% of turns exactly right; 4.51 s per call. Without the grammar 33% of outputs are valid and F1 is 0.34. The span check dropped 136 values, 133 of them wrong. Before a free-text number could pass as its word ("two" for 2), F1 was 0.73 on the same answers. Now that a time can pass in another form, they give F1 0.73 and precision 0.68: two more values pass, both times that the agent had said. With an intent field in the schema: F1 0.72, 57% exact, 5.37 s per call; on those answers the earlier free-text-only check gives 0.64 and 38%. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
+
+## Limits
+
+- **Enum values:** an enum value needs a sign in the text. Yes/no and price slots
+  use a short topic-word list (`TOPIC` in `agent/core.py`) for the three SGD services only; a
+  yes/no slot of a new service never passes until it has an entry. Over all 12,485 SGD turns
+  the check drops 56 of 7,894 correct values (0.7%), for example "Delta" for Delta Airlines.
+- **Intent:** the intent comes from English words chosen for SGD's three services
+  (`next_intent` in `agent/core.py`). It is wrong after 5.8% of SGD turns. A new service or
+  language needs its own words.
+- **Named options:** a typed booking takes an option's values only if it names the
+  option's full name as whole words ("Delta" does not name "Delta Airlines") or its place ("the
+  first one", up to the third). Two shown options with the same name name neither, and the agent asks
+  for the missing values.
+- **Restaurant search:** the sample search does not filter on date, time or party
+  size. It returns SGD's recorded options with the user's values filled in.
+- **Live search:** flight prices come from searches that Travelpayouts users made
+  in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search there gives
+  at most one flight, the cheapest of the day. Its price is for 1 adult, and it ignores the seat
+  class. Airports are codes ("EWR"), and only those of the way out. No source filters on refundable
+  fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
+  checked by hand. Hotel and flight search were tested with real keys.
+- **Google Flights:** the second source costs 15 HasData credits a search, also when the
+  same search is made again (no cache), from the credits that hotels use too. One real round trip
+  took 48 s, and the agent stops waiting after 60 s. For a round trip it gives the way out and the
+  price of both ways; the user chooses the return flight on Google Flights. All options of a search
+  have the same link.
+- **Dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
+  "next Friday"). The local model can miss a value, also in a first message ("from New York to
+  London" gave no departure city); the agent then asks for it.
+- **Speed:** the local extract step took 5.9 to 10.8 s in our last check, more than any
+  other step. An answer can take 15 s. On a busy computer (load average 32) one answer took 40 s.
+- **One agent process:** session locks live in memory (`agent/api.py`).
+
+## SchemaGate, the gateway under BookingDesk
 
 An application that asks an LLM for JSON needs JSON that matches its schema every time. Cloud
 models sometimes return broken JSON or a wrong shape, and cloud APIs fail or rate-limit.
 SchemaGate is a gateway that returns output valid against a JSON Schema from three paths: a
 cache, a cloud model, and a local 3B model on Apple Silicon. The local model uses a custom
 grammar engine that masks every token that would break the schema, so the last path cannot
-return invalid JSON.
-
-BookingDesk (`agent/`, app in `desk/`) is a travel agent built on top of it. It finds flights
-and hotels with live prices and sends the user to the site that sells them; restaurants are
-SGD sample data. It gets every structured output from SchemaGate and uses a cloud model only
-to choose the next step. See [BookingDesk](#bookingdesk).
+return invalid JSON. Any application can use it through `POST /v1/generate`.
 
 ![Demo: a cloud outage, failover to the local model, the grammar view and a cache hit](docs/demo.gif)
 
-## How it works
+The write-up, with the method and a comparison with Outlines, is [docs/report.md](docs/report.md).
+
+### How the gateway works
 
 ```
  client ── POST /v1/generate {prompt, schema, options} ──┐
@@ -39,58 +182,12 @@ to choose the next step. See [BookingDesk](#bookingdesk).
 - The console (React, :5173) has a Playground, Chaos, Dashboard, Cache and Benchmarks page.
   The Playground shows, for each token, how many vocabulary tokens the mask allowed.
 
-## BookingDesk
+The default `CLOUD_MODE=canned` needs no API key. To use Gemini as the cloud, copy the `CLOUD_*`
+values from the comment in `.env.example` and add your key. Your prompts then go to Google
+([ADR-008](docs/decisions/008-gemini-as-the-cloud.md)). Open http://localhost:5173, then use the
+Chaos page to simulate an outage.
 
-An agent for SGD's Restaurants_1, Hotels_1 and Flights_1 services (ADR-003 to ADR-007).
-Open http://localhost:5174 after `make dev`. Each message runs one turn, and the page shows
-every step of the last answer under "How this answer was made". A message that only says thanks or
-goodbye calls no model: code answers it, and the known values stay.
-
-1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
-2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
-   `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
-   lists it.
-3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
-   agent's last message; a number may appear as its word ("two" for 2), and a time in
-   another form ("19:00" for "7 pm"). A date in another form becomes the user's words ("January 12th"
-   for "2022-01-12"). After a list of results, a search uses only the user's
-   message, so "In Oakland" takes no restaurant from the list. After a live search, the agent's words
-   count only in a question, so the airport "EWR" does not become a city. An enum value needs a sign there: its
-   digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
-   the model, picks the intent: a booking word, or yes to an agent question that offers a
-   booking, books the current search; a search word searches; anything else keeps the intent.
-4. **Plan.** `gemini-3.1-flash-lite` (Gemini API; `GEMMA_MODEL` can name another model, see
-   [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) picks a tool by name or answers in text. With no
-   `GEMINI_API_KEY`, or when the model fails or needs more than 5 s, rules from the SGD schema decide.
-5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
-   - Flights and hotels: a search asks for prices and shows up to 3 options, each with an
-     "Open on <site>" link. Flights come from Travelpayouts (recent prices); only when it has none,
-     from Google Flights through HasData. Hotels come from Google Hotels through HasData. A flight
-     shows its two airports and its stops. A hotel search first asks for the check-in date and the
-     number of nights. A booking books nothing: it points at the shown option to open. With no key
-     or no result, the agent says why and gives one search link on Aviasales or Booking.com.
-   - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
-     typed booking that names one shown option in full or by its place ("the first one"), fills
-     the option's values; values the user gives win. A booking waits for the Confirm button: only
-     `POST /v1/agent/sessions/{id}/confirm` books, in the sample database.
-
-- SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
-  model, never from the cloud path.
-- Sessions and turns are stored in SQLite (`data/agent.db`).
-- The planner sees the last six messages. The Gemini free tier lets Google use them to improve its
-  products, so send test conversations only.
-- Live search sends the search values (places, dates, travellers, filters) to Travelpayouts or
-  HasData, never the conversation.
-
-| `.env` key | Where to get it | Without it |
-|---|---|---|
-| `TRAVELPAYOUTS_TOKEN` | Travelpayouts partner account, API token | Each flight search uses HasData credits |
-| `HASDATA_API_KEY` | HasData account (free: 1,000 credits a month; a hotel search costs 10, a flight search 15) | A Booking.com search link; no flight options on a day with no recent price |
-| `GEMINI_API_KEY` | Google AI Studio | Rules plan the next step |
-
-`GET :8003/healthz` and the app's "Live prices" panel show which ones are on.
-
-## Results
+### Gateway results
 
 Apple M3, 8 GB RAM, macOS 26.5.1. The Mac swapped during all runs, so absolute speeds are low.
 Every number below comes from a file in `bench/results/`.
@@ -111,7 +208,7 @@ Every number below comes from a file in `bench/results/`.
 | Failover < 500 ms after the error | Gateway switch (fake worker): worst p99 60 ms. Real model (demo): 602 and 767 ms, because the first local token waits for the model. | Pass for the switch, fail with the real 3B model on this Mac |
 | Local decode speed with and without the mask | Decode p50: 15.3 tok/s with the mask, 15.0 tok/s prompt-only without it | Reported |
 
-### Grammar engine (H1, H2)
+#### Grammar engine (H1, H2)
 
 | Condition | Valid | Valid, lenient | Decode tok/s, p50 | Time to first token, p50 | Tokens, mean |
 |---|---|---|---|---|---|
@@ -124,7 +221,7 @@ Mask time per token over 180 runs, each repeat with an empty mask cache: p50 0.5
 
 Unconstrained output almost never matches: the model does not see the schema, so it picks its own keys (3 lenient passes). Of the prompt-only failures, 21 echoed the schema's own structure, 6 wrote JSON with a wrong type or a missing field. The mask removes the whole class: the same prompt with the mask was valid every time.
 
-### Cache (H3)
+#### Cache (H3)
 
 290 labelled pairs: 120 paraphrases and 170 hard negatives (negations, changed numbers,
 changed entities), embedded with `BAAI/bge-small-en-v1.5` (`bench/scripts/run_cache.py`).
@@ -141,7 +238,7 @@ A long invoice that differs in one amount scores 0.9999 against the original: on
 barely moves the vector. So the default is exact mode (`CACHE_DEFAULT_THRESHOLD=1.0`), and a
 schema can opt in to semantic hits. See [ADR-002](docs/decisions/002-exact-cache-mode-by-default.md).
 
-### Failover (H4)
+#### Failover (H4)
 
 50 requests per run, 3 runs per cell, in-process mock cloud and fake worker
 (`bench/scripts/run_failover.py`). Failover time is from the cloud error to the first local
@@ -161,7 +258,7 @@ At 10% the local share is well above 10%. Requests arrive faster than one per se
 failures in 30 s come quickly and the breaker opens. That is the intended trade: fewer slow
 cloud errors for a short period of local answers.
 
-### Cost (spec 15.4)
+#### Cost (spec 15.4)
 
 100 prompts, each asked twice with the cache on. A cloud call costs $0.0005
 (`CLOUD_COST_PER_REQUEST_USD`); cache and local answers cost nothing. The baseline sends every
@@ -174,70 +271,13 @@ request to the cloud and pays only for successful calls.
 
 The cache hits here are exact repeats. With the default exact mode, paraphrases do not hit.
 
-### BookingDesk on real data (ADR-004)
-
-`make bench-sgd`. The cache and planner runs use all 12,485 user turns of the three SGD
-services (train split).
-
-| Question | Result | Source |
-|---|---|---|
-| How much real-world JSON Schema does the grammar compile? | 2,334 of 9,542 JSONSchemaBench schemas (24.5%). Function-call schemas (Glaiveai2K): 87.1%. Kubernetes, Snowplow and Github-ultra: 0%. The compiler stops at the first unsupported keyword; the most common are `definitions` (2,545 schemas), `id` (593), `self` (398) and `pattern` (366). | `jsonschemabench_summary.json` |
-| Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
-| Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
-| Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
-| Does the agent keep SGD's intent (search or book)? | The word rule is right after 94.2% of 11,522 turns, and after 77.3% of the turns where the user states an intent. Never changing the intent gives 84.4%. The local model gave 72.1% on 226 saved turns. | `sgd_intent_summary.json` |
-| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.74 with the grammar (precision 0.69, recall 0.79); 53% of turns exactly right; 4.51 s per call. Without the grammar 33% of outputs are valid and F1 is 0.34. The span check dropped 136 values, 133 of them wrong. Before a free-text number could pass as its word ("two" for 2), F1 was 0.73 on the same answers. Now that a time can pass in another form, they give F1 0.73 and precision 0.68: two more values pass, both times that the agent had said. With an intent field in the schema: F1 0.72, 57% exact, 5.37 s per call; on those answers the earlier free-text-only check gives 0.64 and 38%. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
-
-### Plots
+#### Plots
 
 ![Grammar: valid rate and decode speed per condition](bench/results/grammar.png)
 ![Cache: hit rate and wrong-hit rate per threshold](bench/results/cache_sweep.png)
 ![Failover p99 per failure type and rate](bench/results/failover.png)
 
-## Setup
-
-Needs an Apple Silicon Mac, `uv` and `pnpm`. uv installs Python 3.11.
-
-```bash
-make setup   # uv sync, pnpm install, .env from .env.example, pre-commit hooks
-make dev     # worker :8002, mock cloud :8001, gateway :8000, agent :8003, console :5173, BookingDesk :5174
-```
-
-The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD
-booking data. The default `CLOUD_MODE=canned` needs no API key. To use Gemini as the cloud, copy the
-`CLOUD_*` values from the comment in `.env.example` and add your key. Your prompts then go to Google
-([ADR-008](docs/decisions/008-gemini-as-the-cloud.md)). BookingDesk plans with Gemini
-when `GEMINI_API_KEY` is set in `.env`, and with rules when it is not. Open http://localhost:5173, then use the Chaos page to
-simulate an outage. Open http://localhost:5174 for BookingDesk.
-
-| Command | What it does |
-|---|---|
-| `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
-| `make e2e` | Playwright: outage, local answer, then a cache hit. Needs ports 8000 to 8002 and 5173 free. |
-| `make lint` | ruff, mypy (strict) on `gateway/grammar`, `gateway/core` and `agent`, tsc and prettier for both apps |
-| `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
-| `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
-| `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |
-| `make bench-sgd` | The BookingDesk benchmarks above. The value run takes about 30 minutes. |
-
-Tests use a fake inference backend and a hashing embedder, so CI runs on Linux without MLX.
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `gateway/grammar` | Schema compiler, byte-level pushdown parser, token trie, masker, sampler |
-| `gateway/core` | Router, cache, circuit breaker, cloud and local clients, metrics |
-| `gateway/api` | FastAPI app: `/v1/generate`, `/v1/generate/stream` (SSE), metrics, cache, chaos, bench |
-| `gateway/worker` | Inference worker: MLX backend and a fake backend |
-| `gateway/mock_cloud` | Mock cloud with chaos injection (503, 429, timeout, invalid JSON) |
-| `agent` | BookingDesk: SGD data and schemas, Gemma client, turn loop, live search, HTTP API (:8003) |
-| `web` | SchemaGate console: Vite, React 19, TypeScript, Tailwind 4, shadcn/ui, TanStack Query |
-| `desk` | BookingDesk app: Vite, React 19, TypeScript, Tailwind 4 |
-| `bench` | Datasets, benchmark scripts, results and plots |
-| `docs/decisions` | Architecture decision records |
-
-### Grammar engine
+### Grammar engine modules
 
 | Module | Job |
 |---|---|
@@ -253,7 +293,7 @@ Budget guard: no token may leave fewer tokens than the shortest completion needs
 of the budget the loop emits that completion, so a model that loops inside a string still
 ends with valid output.
 
-## Decisions that differ from the spec
+### Decisions that differ from the gateway spec
 
 - **Vector index:** a numpy flat inner-product index, not `faiss-cpu`. faiss and torch each
   load an OpenMP runtime, and together they crashed the process.
@@ -282,7 +322,7 @@ ends with valid output.
 - **pre-commit:** local hooks that run the project's own ruff, mypy and prettier, so the
   versions match CI.
 
-## Known issues
+### Known issues of the gateway
 
 - **dompurify advisory** (1 moderate, 1 high, versions < 3.5.0), reached through
   `monaco-editor`, which pins 3.4.17. The advisories need the `SAFE_FOR_TEMPLATES` option,
@@ -295,38 +335,8 @@ ends with valid output.
   field F1 from 0.62 to 0.56 (ADR-003). Use a list of pairs, as BookingDesk does.
 - **Mask outliers:** the first mask in a new string state walks the whole trie. Later steps
   in that state are cache hits.
-- **BookingDesk enum values:** an enum value needs a sign in the text. Yes/no and price slots
-  use a short topic-word list (`TOPIC` in `agent/core.py`) for the three SGD services only; a
-  yes/no slot of a new service never passes until it has an entry. Over all 12,485 SGD turns
-  the check drops 56 of 7,894 correct values (0.7%), for example "Delta" for Delta Airlines.
-- **BookingDesk intent:** the intent comes from English words chosen for SGD's three services
-  (`next_intent` in `agent/core.py`). It is wrong after 5.8% of SGD turns. A new service or
-  language needs its own words.
-- **BookingDesk named options:** a typed booking takes an option's values only if it names the
-  option's full name as whole words ("Delta" does not name "Delta Airlines") or its place ("the
-  first one", up to the third). Two shown options with the same name name neither, and the agent asks
-  for the missing values.
-- **BookingDesk restaurant search:** the sample search does not filter on date, time or party
-  size. It returns SGD's recorded options with the user's values filled in.
-- **BookingDesk live search:** flight prices come from searches that Travelpayouts users made
-  in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search there gives
-  at most one flight, the cheapest of the day. Its price is for 1 adult, and it ignores the seat
-  class. Airports are codes ("EWR"), and only those of the way out. No source filters on refundable
-  fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
-  checked by hand. Hotel and flight search were tested with real keys.
-- **BookingDesk Google Flights:** the second source costs 15 HasData credits a search, also when the
-  same search is made again (no cache), from the credits that hotels use too. One real round trip
-  took 48 s, and the agent stops waiting after 60 s. For a round trip it gives the way out and the
-  price of both ways; the user chooses the return flight on Google Flights. All options of a search
-  have the same link.
-- **BookingDesk dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
-  "next Friday"). The local model can miss a value, also in a first message ("from New York to
-  London" gave no departure city); the agent then asks for it.
-- **BookingDesk speed:** the local extract step took 5.9 to 10.8 s in our last check, more than any
-  other step. An answer can take 15 s. On a busy computer (load average 32) one answer took 40 s.
-- **One agent process:** session locks live in memory (`agent/api.py`).
 
-## Future work
+### Future work on the gateway
 
 Spec section 18: `$ref` and recursive schemas, `pattern` through a regex compiler,
 speculative decoding with a 0.5B draft model, a complexity router, WebGPU in the browser, and
@@ -336,4 +346,31 @@ safe). On JSONSchemaBench, skipping the annotation keywords `id`, `readOnly`, `w
 `$ref` is the larger gap. Optional properties in any order would remove the property-order
 issue above.
 
-The write-up, with the method and a comparison with Outlines, is [docs/report.md](docs/report.md).
+## Commands
+
+| Command | What it does |
+|---|---|
+| `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
+| `make e2e` | Playwright: outage, local answer, then a cache hit. Needs ports 8000 to 8002 and 5173 free. |
+| `make lint` | ruff, mypy (strict) on `gateway/grammar`, `gateway/core` and `agent`, tsc and prettier for both apps |
+| `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
+| `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
+| `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |
+| `make bench-sgd` | The BookingDesk benchmarks in this README. The value run takes about 30 minutes. |
+
+Tests use a fake inference backend and a hashing embedder, so CI runs on Linux without MLX.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `desk` | BookingDesk app: Vite, React 19, TypeScript, Tailwind 4 |
+| `agent` | BookingDesk: SGD data and schemas, Gemma client, turn loop, live search, HTTP API (:8003) |
+| `gateway/grammar` | Schema compiler, byte-level pushdown parser, token trie, masker, sampler |
+| `gateway/core` | Router, cache, circuit breaker, cloud and local clients, metrics |
+| `gateway/api` | FastAPI app: `/v1/generate`, `/v1/generate/stream` (SSE), metrics, cache, chaos, bench |
+| `gateway/worker` | Inference worker: MLX backend and a fake backend |
+| `gateway/mock_cloud` | Mock cloud with chaos injection (503, 429, timeout, invalid JSON) |
+| `web` | SchemaGate console: Vite, React 19, TypeScript, Tailwind 4, shadcn/ui, TanStack Query |
+| `bench` | Datasets, benchmark scripts, results and plots |
+| `docs/decisions` | Architecture decision records |
