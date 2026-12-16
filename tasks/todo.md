@@ -17,3 +17,17 @@
 ### Checkpoint B: results reviewed; build and e2e pass.
 
 - [x] 11. Docs: README, ADR-003 (agent design), ADR-004 (datasets). (S)
+
+# Tasks: backend hardening (ADR-009)
+
+- [x] 12. Log with no secrets, known hosts only, one request ID. Tests. (S)
+- [x] 13. Gateway: stop the work of a client that left; a fault of the log or cache keeps the answer. Tests on real ports. (M)
+- [x] 14. Gateway: limits for schemas and the metrics window. Tests. (S)
+- [x] 15. Cache: load the embedding model at first use, delete expired entries. Tests, and a run with the real model. (M)
+- [x] 16. Agent: save before the reply, all or nothing; one log line for each turn. Tests. (M)
+- [x] 17. Agent: say when the model is not ready. Tests. (S)
+- [x] 18. Paid searches once in 30 minutes; the Gemini limit counts before the call. Tests. (M)
+- [x] 19. Worker: limit the memory that MLX keeps. Measured on the Mac; no test in CI. (S)
+- [x] 20. mypy on all of `gateway`. (S)
+
+### Checkpoint C: each new rule was broken one time, and a test failed each time (not task 19).

@@ -24,9 +24,9 @@ make setup   # uv sync, pnpm install, .env from .env.example, pre-commit hooks
 make dev     # BookingDesk :5174, agent :8003, gateway :8000, worker :8002, mock cloud :8001, console :5173
 ```
 
-The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD booking
-data. Then open http://localhost:5174 and write, for example, "A flight from New York to Los Angeles
-on January 12th".
+The first `make dev` downloads the local model (1.7 GB) and the SGD booking data. Then open
+http://localhost:5174 and write, for example, "A flight from New York to Los Angeles on January
+12th".
 
 BookingDesk starts without any key. Each key in `.env` adds one part:
 
@@ -37,7 +37,8 @@ BookingDesk starts without any key. Each key in `.env` adds one part:
 | `GEMINI_API_KEY` | Google AI Studio | Rules plan the next step |
 
 With neither travel key, a flight or hotel search gives one link to the same search on Aviasales or
-Booking.com. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on.
+Booking.com. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on. The first
+also shows if the local model is ready (`"model": "ok"`).
 
 ## How it works
 
@@ -58,8 +59,9 @@ runs one turn, and the page shows every step of the last answer under "How this 
 message that only says thanks or goodbye calls no model: code answers it, and the known values stay.
 The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agent-design.md) (agent),
 [ADR-005](docs/decisions/005-search-and-hand-off.md) (search and hand-off),
-[ADR-006](docs/decisions/006-two-tone-desk.md) (page) and
-[ADR-007](docs/decisions/007-trip-on-a-map.md) (map).
+[ADR-006](docs/decisions/006-two-tone-desk.md) (page),
+[ADR-007](docs/decisions/007-trip-on-a-map.md) (map) and
+[ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits).
 
 1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
 2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
@@ -132,17 +134,21 @@ services (train split).
   class. Airports are codes ("EWR"), and only those of the way out. No source filters on refundable
   fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
   checked by hand. Hotel and flight search were tested with real keys.
-- **Google Flights:** the second source costs 15 HasData credits a search, also when the
-  same search is made again (no cache), from the credits that hotels use too. One real round trip
-  took 48 s, and the agent stops waiting after 60 s. For a round trip it gives the way out and the
-  price of both ways; the user chooses the return flight on Google Flights. All options of a search
-  have the same link.
+- **Paid searches:** the same hotel or Google Flights search is paid once in 30 minutes, so a price
+  can be 30 minutes old. There is no daily budget: each new search costs credits.
+- **Google Flights:** the second source costs 15 HasData credits a search, from the credits that
+  hotels use too. One real round trip took 48 s, and the agent stops waiting after 60 s. For a round
+  trip it gives the way out and the price of both ways; the user chooses the return flight on Google
+  Flights. All options of a search have the same link.
 - **Dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
   "next Friday"). The local model can miss a value, also in a first message ("from New York to
   London" gave no departure city); the agent then asks for it.
 - **Speed:** the local extract step took 5.9 to 10.8 s in our last check, more than any
   other step. An answer can take 15 s. On a busy computer (load average 32) one answer took 40 s.
-- **One agent process:** session locks live in memory (`agent/api.py`).
+- **One agent process:** session locks, paid answers and the Gemini limit live in memory.
+- **No login:** each program accepts requests from this computer only. Do not put one on a network
+  without a login in front of it.
+- **Saved conversations:** `data/agent.db` keeps each conversation until you delete it.
 
 ## SchemaGate, the gateway under BookingDesk
 
@@ -352,7 +358,7 @@ issue above.
 |---|---|
 | `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
 | `make e2e` | Playwright: outage, local answer, then a cache hit. Needs ports 8000 to 8002 and 5173 free. |
-| `make lint` | ruff, mypy (strict) on `gateway/grammar`, `gateway/core` and `agent`, tsc and prettier for both apps |
+| `make lint` | ruff, mypy (strict) on `gateway` and `agent`, tsc and prettier for both apps |
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
 | `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |
