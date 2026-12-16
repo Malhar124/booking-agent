@@ -482,6 +482,19 @@ async def test_with_live_options_the_agent_gives_a_value_only_in_a_question(answ
     assert state.slots["hotel"]["number_of_days"] == "4"
 
 
+async def test_a_chosen_live_option_does_not_stop_the_next_search():
+    # A live option can have a value that SGD does not list: here 9 rooms, or the airline
+    # "Frontier" in a real search.
+    said = {"San Diego from March 10th for 3 days": STAY, "for 4 days": {"number_of_days": "4"}}
+    agent, travel = hotel_agent(Found([BAHIA | {"number_of_rooms": "9"}]), said)
+    state = State(domain="hotel")
+    await say(agent, state, "San Diego from March 10th for 3 days")
+    await agent.select(state, 0)
+    events = await say(agent, state, "for 4 days")
+    assert "I found these options" in events[-1]["text"]
+    assert travel.seen[-1] == ("SearchHotel", STAY | {"number_of_days": "4"})
+
+
 async def test_a_live_booking_that_names_no_shown_option_points_at_the_options():
     said = {"San Diego from March 10th for 3 days": STAY, "book it": {}}
     agent, _ = hotel_agent(Found([BAHIA, BAHIA | {"hotel_name": "Hotel Del"}]), said)

@@ -488,6 +488,11 @@ class Agent:
             if k in categorical and v != sgd.DONTCARE
         }
         names = [*intent["required_slots"], *intent["optional_slots"]]
+        if self.travel and name in LIVE:
+            # A chosen live option can have a value that SGD does not list (the airline
+            # "Frontier"). It does not filter the next search.
+            listed = {s["name"]: [*s["possible_values"], sgd.DONTCARE] for s in service["slots"]}
+            known = {k: v for k, v in known.items() if k not in categorical or v in listed[k]}
         args = defaults | {k: known[k] for k in names if k in known}
         missing = [k for k in self._required(state.domain, name) if k not in known]
         if missing:
