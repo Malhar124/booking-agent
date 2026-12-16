@@ -55,6 +55,9 @@ first two designs, airport wayfinding and a seat by the window, are gone.
   ([docs](https://support.travelpayouts.com/hc/en-us/articles/203956163-Aviasales-Data-API)). A
   named airline is found only if it is the cheapest; if not, the agent says that this airline has no
   recent price. `search_by_price_range` is no better: it takes no date and names no airline.
+- A flight shows its airports, because a "New York to Los Angeles" price can be for Newark to Santa
+  Ana (EWR to SNA). All 175 rows of our check had both airports and the stops of the way back. The
+  airports are those of the way out; the API does not name those of the way back (2026-12-16).
 - These facts were not in any document and were checked only by hand or not at all:
   - The Aviasales one-way search path: opened in a browser on 2026-12-15, it read New York to
     Chicago on 5 March for 1 adult. The round-trip form comes from the docs' `link` example;

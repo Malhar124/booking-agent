@@ -12,7 +12,8 @@ add-on. The requirements:
 
 - Only the structured-output part runs on the local model. The planner is Gemma 4 31B
   (`gemma-4-31b-it`) on the Gemini API free tier: 30 requests per minute, 16K tokens per
-  minute, 14,400 requests per day.
+  minute, 14,400 requests per day. (Since 2026-12-16 the default is `gemini-3.1-flash-lite`:
+  ADR-008.)
 - The domain is the Schema-Guided Dialogue dataset (SGD, ADR-004). Its services define the
   slots, the intents and which intents book something.
 - The Mac is an M3 with 8 GB RAM. One local call takes 2 to 20 s.
@@ -106,6 +107,10 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   "2022-01-12"; the check removed it, and the agent asked for the date again. The year is the
   model's own, so its text is not kept. On SGD's 757 dates with a month name, written as a 2022 ISO
   date, all keep the right day, and no day passes that was not said (2026-12-16).
+- With live options on screen, the agent's words give a value only when they are a question. The local
+  model read the cities "EWR" and "Santa Ana" in the agent's text about a flight, and the next search
+  was wrong. Code takes the values of a live option, by its name or its place ("the first one")
+  (2026-12-16).
 - Code answers a message that only says thanks or goodbye. The local model read the city "all" in
   "that is all", and the planner repeated the search. A planner with no tools was worse: it invented
   two restaurants. The word rule closes 1,374 of SGD's 12,485 turns. 7 of these accept a booking

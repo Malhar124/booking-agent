@@ -52,9 +52,21 @@ The next step on the same 40 SGD turns, with SGD's own values (the method of `ru
 | `gemini-3.5-flash-lite` | 34 of 40 | 2.3 s |
 
 Each wrong step of 3.1 was a search in place of a reply. The app also showed this after "Thanks,
-bye"; code now answers that message (ADR-003). The
-repository's default stays Gemma 4 31B (ADR-003). The app's own limit is now 15 requests a minute,
+bye"; code now answers that message (ADR-003). The app's own limit is now 15 requests a minute,
 not 30.
+
+The app waits 5 s for the whole planner call; then the rules plan the step. Before, the limit was
+30 s for each network step. The rules are safe here: they chose 39 of the 40 steps above. The same
+call 24 times, before and after:
+
+| Limit | Median | Slowest | Rules planned |
+|---|---|---|---|
+| 30 s | 1.9 s | 10.1 s | 0 of 24 |
+| 5 s | 2.1 s | 5.0 s | 4 of 24 |
+
+Gemma 4 31B does not fit this limit: 7 of 8 calls took more than 5 s, and only 2 of 8 gave an answer.
+So the repository's default is now `gemini-3.1-flash-lite`. The planner benchmark still waits 30 s,
+because it grades the choice and not the speed.
 
 ## Alternatives considered
 

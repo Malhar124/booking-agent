@@ -54,28 +54,30 @@ goodbye calls no model: code answers it, and the known values stay.
    agent's last message; a number may appear as its word ("two" for 2), and a time in
    another form ("19:00" for "7 pm"). A date in another form becomes the user's words ("January 12th"
    for "2022-01-12"). After a list of results, a search uses only the user's
-   message, so "In Oakland" takes no restaurant from the list. An enum value needs a sign there: its
+   message, so "In Oakland" takes no restaurant from the list. After a live search, the agent's words
+   count only in a question, so the airport "EWR" does not become a city. An enum value needs a sign there: its
    digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
    booking, books the current search; a search word searches; anything else keeps the intent.
-4. **Plan.** Gemma 4 31B (Gemini API; `GEMMA_MODEL` can name another model, see
+4. **Plan.** `gemini-3.1-flash-lite` (Gemini API; `GEMMA_MODEL` can name another model, see
    [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) picks a tool by name or answers in text. With no
-   `GEMINI_API_KEY`, or when Gemma fails, rules from the SGD schema decide.
+   `GEMINI_API_KEY`, or when the model fails or needs more than 5 s, rules from the SGD schema decide.
 5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
    - Flights and hotels: a search asks for live prices (Travelpayouts for flights, HasData
-     for hotels) and shows up to 3 options, each with an "Open on <site>" link. A hotel
+     for hotels) and shows up to 3 options, each with an "Open on <site>" link. A flight shows
+     its two airports and the stops of each way. A hotel
      search first asks for the check-in date and the number of nights. A booking books
      nothing: it points at the shown option to open. With no key or no result, the agent says
      why and gives one search link on Aviasales or Booking.com.
    - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
-     typed booking that names one shown option in full, fills the option's values; values
-     the user gives win. A booking waits for the Confirm button: only
+     typed booking that names one shown option in full or by its place ("the first one"), fills
+     the option's values; values the user gives win. A booking waits for the Confirm button: only
      `POST /v1/agent/sessions/{id}/confirm` books, in the sample database.
 
 - SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
   model, never from the cloud path.
 - Sessions and turns are stored in SQLite (`data/agent.db`).
-- Gemma sees the last six messages. The Gemini free tier lets Google use them to improve its
+- The planner sees the last six messages. The Gemini free tier lets Google use them to improve its
   products, so send test conversations only.
 - Live search sends the place and dates to Travelpayouts or HasData, never the conversation.
 
@@ -203,7 +205,7 @@ make dev     # worker :8002, mock cloud :8001, gateway :8000, agent :8003, conso
 The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD
 booking data. The default `CLOUD_MODE=canned` needs no API key. To use Gemini as the cloud, copy the
 `CLOUD_*` values from the comment in `.env.example` and add your key. Your prompts then go to Google
-([ADR-008](docs/decisions/008-gemini-as-the-cloud.md)). BookingDesk plans with Gemma
+([ADR-008](docs/decisions/008-gemini-as-the-cloud.md)). BookingDesk plans with Gemini
 when `GEMINI_API_KEY` is set in `.env`, and with rules when it is not. Open http://localhost:5173, then use the Chaos page to
 simulate an outage. Open http://localhost:5174 for BookingDesk.
 
@@ -300,19 +302,23 @@ ends with valid output.
   (`next_intent` in `agent/core.py`). It is wrong after 5.8% of SGD turns. A new service or
   language needs its own words.
 - **BookingDesk named options:** a typed booking takes an option's values only if it names the
-  option's full name as whole words: "Delta" does not name "Delta Airlines". Two shown options
-  with the same name name neither, and the agent asks for the missing values.
+  option's full name as whole words ("Delta" does not name "Delta Airlines") or its place ("the
+  first one", up to the third). Two shown options with the same name name neither, and the agent asks
+  for the missing values.
 - **BookingDesk restaurant search:** the sample search does not filter on date, time or party
   size. It returns SGD's recorded options with the user's values filled in.
 - **BookingDesk live search:** flight prices come from searches that Travelpayouts users made
   in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search gives at
-  most one flight, the cheapest of the day. The live search ignores seat class,
+  most one flight, the cheapest of the day. Airports are codes ("EWR"), and only those of the way
+  out. The live search ignores seat class,
   refundable fares and the passenger count. The search links and two Travelpayouts
   endpoints are not documented; ADR-005 lists what was checked by hand. Hotel and flight search were
   tested with real keys.
 - **BookingDesk dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
-  "next Friday"). The local model can miss a value in a follow-up message; the agent then
-  asks for it again.
+  "next Friday"). The local model can miss a value, also in a first message ("from New York to
+  London" gave no departure city); the agent then asks for it.
+- **BookingDesk speed:** the local extract step took 5.9 to 10.8 s in our last check, more than any
+  other step. An answer can take 15 s.
 - **One agent process:** session locks live in memory (`agent/api.py`).
 
 ## Future work
