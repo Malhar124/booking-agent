@@ -267,10 +267,16 @@ def closes(context: str, message: str) -> bool:
     return re.search(CLOSE_SAID, said) is not None
 
 
+PLACES = {"first": 0, "second": 1, "third": 2, "last": -1}
+# "the first one", but not "the first of March"
+PLACE = rf"\bthe ({'|'.join(PLACES)}) (?:one|option|flight|hotel|restaurant)\b"
+
+
 def named_option(
     results: list[dict[str, str]], searched: str | None, message: str
 ) -> dict[str, str] | None:
-    """The shown option whose name (its first shown field) the message names, else None.
+    """The shown option that the message names, by its name (its first shown field) or by its
+    place in the list, else None.
 
     The longest name wins, so "Il Forno Bistro" beats "Il Forno". Two options with the same
     name (two Delta flights) name neither: the agent asks instead of guessing.
@@ -284,6 +290,9 @@ def named_option(
         for r in results
         if r.get(key) and re.search(rf"(?<!\w){re.escape(r[key].lower())}(?!\w)", said)
     ]
+    if not hits and (place := re.search(PLACE, said)):
+        n = PLACES[place[1]]
+        return results[n] if n < len(results) else None
     longest = max((len(r[key]) for r in hits), default=0)
     best = [r for r in hits if len(r[key]) == longest]
     return best[0] if len(best) == 1 else None
@@ -341,12 +350,16 @@ class Agent:
                 values = sgd.read_extraction(out, self.services[state.domain])
                 service = self.services[state.domain]
                 intent = next_intent(service, state.intents.get(state.domain), context, message)
-                # A search after a list uses only the user's words: the extractor also copies
-                # names from the list. A booking may take them ("book the first one").
-                listed = context.startswith(LISTING) and intent in SEARCHES
-                kept, dropped = ground(
-                    service, values, message if listed else f"{context}\n{message}"
-                )
+                heard = context  # the agent's words that can give a value
+                if self.travel and state.searched in LIVE:
+                    # Code takes the values of the option that is named, so only a question counts:
+                    # the extractor also read the city "EWR" in the list of flights.
+                    heard = " ".join(re.findall(r"[^.?!\n]*\?", context))
+                elif context.startswith(LISTING) and intent in SEARCHES:
+                    # The extractor also copies names from the list. A booking may take them
+                    # ("book the first one"), a search may not.
+                    heard = ""
+                kept, dropped = ground(service, values, f"{heard}\n{message}")
                 self._merge(state, kept)
                 state.intents[state.domain] = intent
                 option = self._take_named_option(state, message, kept)

@@ -339,6 +339,25 @@ def test_a_named_option_is_the_one_with_the_longest_name_in_the_message():
     assert named_option(shown, find, "book a table") is None
 
 
+def test_an_option_may_be_named_by_its_place_in_the_list():
+    shown = [{"airlines": "Delta", "price": p} for p in ("100", "200", "300")]
+    find = "SearchOnewayFlight"
+    assert named_option(shown, find, "Book the first one") == shown[0]
+    assert named_option(shown, find, "book the second flight, please") == shown[1]
+    assert named_option(shown, find, "book the last option") == shown[2]
+    assert named_option(shown[:2], find, "book the third one") is None
+    assert named_option(shown, find, "book it for the first of March") is None  # a date
+
+
+async def test_a_live_option_may_be_booked_by_its_place_in_the_list():
+    said = {"San Diego from March 10th for 3 days": STAY, "book the second one": {}}
+    agent, _ = hotel_agent(Found([BAHIA, BAHIA | {"hotel_name": "Hotel Del"}]), said)
+    state = State(domain="hotel")
+    await say(agent, state, "San Diego from March 10th for 3 days")
+    events = await say(agent, state, "book the second one")
+    assert events[-1]["text"] == "Open Hotel Del on bahiahotel.com to book it."
+
+
 def test_a_free_text_number_may_be_said_as_a_word():
     days = {"slots": [slot("number_of_days")]}
     assert ground(days, {"number_of_days": "2"}, "the room for two days")[0] == {
@@ -423,6 +442,44 @@ async def test_a_typed_booking_of_a_live_option_gives_its_link_and_books_nothing
     assert events[-1]["link"] == {"site": "bahiahotel.com", "url": "https://www.bahiahotel.com/"}
     assert state.pending is None and state.bookings == []
     assert state.intents["hotel"] == "SearchHotel"  # the options stay on screen
+
+
+async def test_a_live_booking_takes_no_value_from_the_list_of_options():
+    # With real flights, the local model read the city "EWR" from "origin airport EWR" in the list.
+    said = {
+        "San Diego from March 10th for 3 days": STAY,
+        "book the Bahia Resort Hotel": {"destination": "bahiahotel"},
+    }
+    bahia = BAHIA | {"rating": "4.3 of 5 on bahiahotel"}
+    agent, _ = hotel_agent(Found([bahia]), said)
+    state = State(domain="hotel")
+    await say(agent, state, "San Diego from March 10th for 3 days")
+    assert "bahiahotel" in state.history[-1][1]
+    events = await say(agent, state, "book the Bahia Resort Hotel")
+    assert events[-1]["text"] == "Open Bahia Resort Hotel on bahiahotel.com to book it."
+    assert state.slots["hotel"]["destination"] == STAY["destination"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "city"),
+    [
+        ("It is in La Jolla.", "San Diego"),
+        ("It is in La Jolla. Anything else?", "San Diego"),
+        ("Do you want a hotel in La Jolla?", "La Jolla"),
+    ],
+)
+async def test_with_live_options_the_agent_gives_a_value_only_in_a_question(answer, city):
+    said = {
+        "San Diego from March 10th for 3 days": STAY,
+        "yes, for 4 days": {"destination": "La Jolla", "number_of_days": "4"},
+    }
+    agent, _ = hotel_agent(Found([BAHIA]), said)
+    state = State(domain="hotel")
+    await say(agent, state, "San Diego from March 10th for 3 days")
+    state.history.append(("model", answer))
+    await say(agent, state, "yes, for 4 days")
+    assert state.slots["hotel"]["destination"] == city
+    assert state.slots["hotel"]["number_of_days"] == "4"
 
 
 async def test_a_live_booking_that_names_no_shown_option_points_at_the_options():
