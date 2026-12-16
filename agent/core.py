@@ -18,6 +18,7 @@ import jsonschema
 from pydantic import BaseModel, Field
 
 from agent import sgd
+from agent.dates import CLOCK, clock_times
 from agent.llm import LLMError, Reply, Tool
 from agent.travel import LIVE, NEEDS, Found
 
@@ -194,9 +195,10 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     """SGD's span rule, made stricter for listed values. Returns kept, dropped.
 
     A free-text value must appear in what the user or the agent just said; a number may appear
-    as its word ("two" for 2). A listed (enum) value passes the grammar whatever was said, so it
-    needs a sign: the value, its number word, or a topic word ("wifi" for has_wifi). "dontcare"
-    needs a phrase such as "any" or "doesn't matter".
+    as its word ("two" for 2) and a time in another form ("19:00" for "7 pm"). A listed (enum)
+    value passes the grammar whatever was said, so it needs a sign: the value, its number word,
+    or a topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't
+    matter".
     """
     listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
     said = said.lower()
@@ -212,7 +214,9 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
         else:
             v = v.strip()
             number = v.isdigit() and int(v) < len(NUMBERS) and _number_said(v, said)
-            ok = v.lower() in said or number
+            clock = "time" in k and CLOCK.fullmatch(v.lower())  # "19:00" for "7 pm"
+            same_time = bool(clock and clock_times(v) & clock_times(said))
+            ok = v.lower() in said or number or same_time
         (kept if ok else dropped)[k] = v
     return kept, dropped
 

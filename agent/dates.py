@@ -1,4 +1,4 @@
-"""Dates and counts as users say them ("March 5th", "tomorrow", "three"), for search APIs.
+"""Dates, times and counts as users say them ("March 5th", "7 pm", "three").
 
 shortcut: English words only, and a weekday means the next one ("next Monday" and "Monday"
 are the same day). Upgrade: a date library when another language or format is needed.
@@ -14,11 +14,19 @@ MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m} | {
     m.lower(): i for i, m in enumerate(calendar.month_abbr) if m
 }
 WEEKDAYS = [d.lower() for d in calendar.day_name]
-COUNTS = "one two three four five six seven eight nine ten".split()
+HOURS = "one two three four five six seven eight nine ten eleven twelve".split()
+COUNTS = HOURS[:10]
 UNIT = r"\s+(?:nights?|days?|rooms?|people|persons?|adults?|passengers?|tickets?)$"
 MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
 DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
 YEAR = r"(?:,?\s+(\d{4}))?"
+# "7 pm", "19:30", "evening 4:45", "half past 11 in the morning"
+CLOCK = re.compile(
+    r"(?:\b(?P<before>morning|afternoon|evening|night)\s+)?"
+    r"(?:\b(?P<part>half past|quarter past|quarter to)\s+)?"
+    rf"\b(?P<hour>\d{{1,2}}|{'|'.join(HOURS)})(?::(?P<minute>\d\d))?(?!\d)(?:\s*o.?clock\b)?"
+    r"(?:\s*(?:in the )?(?P<after>a\.?m|p\.?m|morning|afternoon|evening|(?:at|in the) night)\b)?"
+)
 
 
 def _safe(year: int, month: int, day: int) -> date | None:
@@ -79,3 +87,26 @@ def to_count(said: str) -> int | None:
     s = re.sub(UNIT, "", said.lower().strip())
     n = int(s) if s.isdecimal() else COUNTS.index(s) + 1 if s in COUNTS else 0
     return n if 0 < n < 100 else None
+
+
+def clock_times(said: str) -> set[str]:
+    """The clock times in a text, as HH:MM. "At 7" is none: it can be morning or evening."""
+    times = set()
+    for m in CLOCK.finditer(said.lower()):
+        half = (m["after"] or m["before"] or "").replace(".", "")
+        if not (half or m["part"] or m["minute"]):
+            continue  # a plain number, such as "2 people"
+        hour = int(m["hour"]) if m["hour"].isdigit() else HOURS.index(m["hour"]) + 1
+        minute = int(m["minute"] or 0)
+        if hour > 23 or minute > 59:
+            continue
+        total = hour * 60 + minute
+        total += {"half past": 30, "quarter past": 15, "quarter to": -15}.get(m["part"] or "", 0)
+        if half and hour <= 12:
+            total %= 720
+            late = half in ("pm", "afternoon", "evening") or (
+                half.endswith("night") and total >= 360
+            )
+            total += 720 * late
+        times.add(f"{total // 60 % 24:02}:{total % 60:02}")
+    return times

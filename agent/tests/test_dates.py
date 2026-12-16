@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from agent.dates import to_count, to_date
+from agent.dates import clock_times, to_count, to_date
 
 TODAY = date(2026, 12, 15)  # a Tuesday
 
@@ -59,3 +59,30 @@ def test_a_count_may_have_its_unit():
 def test_a_count_no_booking_site_takes_is_not_read():
     # 3,000,000 nights overflowed the checkout date; "²" passes isdigit() but not int().
     assert [to_count(s) for s in ("99", "100", "3000000", "²")] == [99, None, None, None]
+
+
+@pytest.mark.parametrize(
+    ("said", "times"),
+    [
+        ("19:00", {"19:00"}),
+        ("a table at 7 pm", {"19:00"}),
+        ("7:30pm or 8 p.m.", {"19:30", "20:00"}),
+        ("12:15 PM", {"12:15"}),
+        ("12 am", {"00:00"}),
+        ("evening 4:45", {"16:45"}),
+        ("night 8:45", {"20:45"}),
+        ("8 in the night", {"20:00"}),
+        ("half past 11 in the morning", {"11:30"}),
+        ("a quarter past 12 in the afternoon", {"12:15"}),
+        ("quarter to 2 in the afternoon", {"13:45"}),
+        ("a quarter to 12 in the morning", {"11:45"}),
+        ("quarter to 12 at night, or 12 at night", {"23:45", "00:00"}),
+        ("3 o'clock in the morning", {"03:00"}),
+        ("seven am", {"07:00"}),
+        ("2 people on March 12th for 1 night", set()),  # numbers that are not times
+        ("at 7", set()),  # morning or evening: not known
+        ("25:00 or 7:75", set()),
+    ],
+)
+def test_clock_times(said, times):
+    assert clock_times(said) == times

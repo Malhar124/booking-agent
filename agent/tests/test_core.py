@@ -170,6 +170,14 @@ def test_a_listed_count_needs_its_digit_or_number_word():
     assert ground(SERVICE, {"party_size": "2"}, "a table at 7 pm")[1] == {"party_size": "2"}
 
 
+def test_a_time_may_be_in_another_form_but_not_another_time():
+    said = "Book the first one for 2 people on March 12th at 7 pm"
+    assert ground(SERVICE, {"time": "19:00"}, said)[0] == {"time": "19:00"}
+    for wrong in ("07:00", "20:00", "evening", "kansas city 19:00"):
+        assert ground(SERVICE, {"time": wrong}, said)[1] == {"time": wrong}
+    assert ground(SERVICE, {"time": "19:00"}, "a table at 7")[1] == {"time": "19:00"}
+
+
 def test_a_listed_yes_no_or_price_value_needs_a_topic_word():
     wifi = {"slots": [slot("has_wifi", ["True", "False"])]}
     assert ground(wifi, {"has_wifi": "True"}, "free wifi please")[0] == {"has_wifi": "True"}
