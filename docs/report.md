@@ -33,8 +33,9 @@ schema.
 ### 2.1 Grammar engine
 
 1. `schema_to_cfg.py` compiles a fixed subset of JSON Schema (object, array, string, integer,
-   number, boolean, null, enum, const, required and optional properties, `minItems` and
-   `maxItems`) to grammar nodes. Other keywords get a clear error, not a silent approximation.
+   number, boolean, null, enum, const, required and optional properties, `minItems`, `maxItems`,
+   local `$ref`, and choices that differ in their first byte) to grammar nodes. Other keywords get
+   a clear error, not a silent approximation.
 2. `parser.py` is a pushdown parser over bytes. A state is an immutable tuple, so the masker
    can branch from one state without copies. The parser also gives the shortest valid
    completion of any state.

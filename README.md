@@ -34,7 +34,7 @@ BookingDesk starts without any key. Each key in `.env` adds one part:
 |---|---|---|
 | `TRAVELPAYOUTS_TOKEN` | Travelpayouts partner account, API token | Each flight search uses HasData credits |
 | `HASDATA_API_KEY` | HasData account (free: 1,000 credits a month; a hotel search costs 10, a flight search 15) | A Booking.com search link; no flight options on a day with no recent price |
-| `GEMINI_API_KEY` | Google AI Studio | Rules plan the next step |
+| `GEMINI_API_KEY` | Google AI Studio | A question that needs no search gets a fixed answer |
 
 With neither travel key, a flight or hotel search gives one link to the same search on Aviasales or
 Booking.com. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on. The first
@@ -48,9 +48,12 @@ also shows if the local model is ready (`"model": "ok"`).
    1. Route     which service?                      SchemaGate, local model
    2. Extract   which values?                       SchemaGate, local model
    3. Check     is each value in the conversation?  code
-   4. Plan      which step is next?                 Gemini, or rules
+   4. Plan      which step is next?                 code
    5. Act       ask, search or hand off             Travelpayouts, Google Flights, Google Hotels,
                                                     or SGD sample data for restaurants
+   6. Try again a search that found nothing,        code
+                with one wish less or on other days
+   7. Answer    only when there is no step          Gemini, or a fixed text
 ```
 
 The services and their fields are Restaurants_1, Hotels_1 and Flights_1 of the Schema-Guided
@@ -76,9 +79,11 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
    digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
    booking, books the current search; a search word searches; anything else keeps the intent.
-4. **Plan.** `gemini-3.1-flash-lite` (Gemini API; `GEMMA_MODEL` can name another model, see
-   [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) picks a tool by name or answers in text. With no
-   `GEMINI_API_KEY`, or when the model fails or needs more than 5 s, rules from the SGD schema decide.
+4. **Plan.** Rules from the SGD schema pick the step
+   ([ADR-010](docs/decisions/010-rules-pick-each-step.md)). When a message changes nothing,
+   `gemini-3.1-flash-lite` (Gemini API; `GEMMA_MODEL` can name another model, see
+   [ADR-008](docs/decisions/008-gemini-as-the-cloud.md)) writes a short answer. It cannot start a search
+   or a booking. With no `GEMINI_API_KEY`, or when the model fails, the answer is a fixed text.
 5. **Act.** Code builds the tool arguments from the state and checks them with jsonschema.
    - Flights and hotels: a search asks for prices and shows up to 3 options, each with an
      `Open on <site>` link. Flights come from Travelpayouts (recent prices); only when it has none,
@@ -94,8 +99,8 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 - SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
   model, never from the cloud path.
 - Sessions and turns are stored in SQLite (`data/agent.db`).
-- The planner sees the last six messages. The Gemini free tier lets Google use them to improve its
-  products, so send test conversations only.
+- When Gemini answers a question, it sees the last six messages. The free tier lets Google use them
+  to improve its products, so send test conversations only.
 - Live search sends the search values (places, dates, travellers, filters) to Travelpayouts or
   HasData, never the conversation.
 
@@ -106,7 +111,7 @@ services (train split).
 
 | Question | Result | Source |
 |---|---|---|
-| How much real-world JSON Schema does the grammar compile? | 2,334 of 9,542 JSONSchemaBench schemas (24.5%). Function-call schemas (Glaiveai2K): 87.1%. Kubernetes, Snowplow and Github-ultra: 0%. The compiler stops at the first unsupported keyword; the most common are `definitions` (2,545 schemas), `id` (593), `self` (398) and `pattern` (366). | `jsonschemabench_summary.json` |
+| How much real-world JSON Schema does the grammar compile? | 3,058 of 9,542 JSONSchemaBench schemas (32.0%). Function-call schemas (Glaiveai2K): 87.1%. Kubernetes: 28.9%. Snowplow: 0%. The compiler stops at the first keyword that it does not know; the most common are `pattern` (732 schemas), `format` (529) and a schema in `additionalProperties` (509). | `jsonschemabench_summary.json` |
 | Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
 | Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
@@ -135,7 +140,7 @@ services (train split).
   fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
   checked by hand. Hotel and flight search were tested with real keys.
 - **Paid searches:** the same hotel or Google Flights search is paid once in 30 minutes, so a price
-  can be 30 minutes old. There is no daily budget: each new search costs credits.
+  can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day, a search gives a link only.
 - **Google Flights:** the second source costs 15 HasData credits a search, from the credits that
   hotels use too. One real round trip took 48 s, and the agent stops waiting after 60 s. For a round
   trip it gives the way out and the price of both ways; the user chooses the return flight on Google
@@ -148,8 +153,10 @@ services (train split).
   answer took 40 s.
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
 - **No login:** each program accepts requests from this computer only. Do not put one on a network
-  without a login in front of it.
-- **Saved conversations:** `data/agent.db` keeps each conversation until you delete it.
+  without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for a public
+  address; they are prepared and not yet used.
+- **Saved conversations:** `data/agent.db` keeps each conversation for `KEEP_DAYS` (30) days after its
+  last message. The Delete key on the page deletes it at once.
 
 ## SchemaGate, the gateway under BookingDesk
 
@@ -313,8 +320,9 @@ ends with valid output.
 - **EOS:** in an accept state, EOS is allowed together with any token that can still extend
   the document. "EOS only" would cut a top-level `12` to `1`.
 - **Numbers:** no exponent, at most 15 digits in each part, so floats stay finite.
-- **Schema subset:** `anyOf` (planned for v1.1) is not built. Benchmark schemas use optional
-  fields instead.
+- **Schema subset:** `anyOf`, `oneOf` and a list of types compile only when the first byte tells
+  the choices apart, as for a string and `null`. `$ref` must point into the same schema, and no
+  schema may contain itself ([ADR-011](docs/decisions/011-local-references-and-choices.md)).
 - **Benchmark scale:** 20 schemas × 3 prompts × 3 repeats, not 50 to 100 schemas × 5 prompts.
   75 schemas × 5 prompts would take about 6 hours on this Mac (this run took 54 minutes).
 - **Unconstrained condition:** the prompt asks for JSON but does not show the schema. The
@@ -345,13 +353,11 @@ ends with valid output.
 
 ### Future work on the gateway
 
-Spec section 18: `$ref` and recursive schemas, `pattern` through a regex compiler,
+Spec section 18: recursive schemas, `pattern` through a regex compiler,
 speculative decoding with a 0.5B draft model, a complexity router, WebGPU in the browser, and
 an NLI check on near-threshold cache hits (ADR-002 names it as the way to make semantic hits
-safe). On JSONSchemaBench, skipping the annotation keywords `id`, `readOnly`, `writeOnly` and
-`deprecated` compiles 140 more schemas (2,474, 25.9%; a one-off check, not in the repo).
-`$ref` is the larger gap. Optional properties in any order would remove the property-order
-issue above.
+safe). On JSONSchemaBench, `pattern` and `format` are the largest gaps. Optional properties in any
+order would remove the property-order issue above.
 
 ## Commands
 
