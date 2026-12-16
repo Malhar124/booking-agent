@@ -40,11 +40,13 @@ TICKETS = [
     },
 ]
 HOTELS = [
+    {"name": "Canyon Studio", "type": "vacation rental", "link": "https://rent.example/"},
     {
         "name": "Bahia Resort Hotel",
+        "type": "hotel",
         "link": "https://www.bahiahotel.com/",
         "ratePerNight": {"lowest": "$270", "extractedLowest": 270},
-        "overallRating": 4.3,
+        "overallRating": 4.2778506,  # as the API sends it
         "reviews": 2140,
     },
     {

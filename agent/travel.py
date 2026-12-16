@@ -71,6 +71,7 @@ class Rate(BaseModel):
 
 class Property(BaseModel):
     name: str = Field(min_length=1)
+    type: str = ""  # "hotel" or "vacation rental"
     link: str | None = None
     rate: Rate | None = Field(None, alias="ratePerNight")
     rating: float | None = Field(None, alias="overallRating")
@@ -249,14 +250,14 @@ class Travel:
             return replace(base, note="The hotel price service did not answer.")
         properties = _valid(Property, body.get("properties") if isinstance(body, dict) else None)
         options = []
-        for p in properties[:SHOWN]:
+        for p in [p for p in properties if p.type != "vacation rental"][:SHOWN]:
             link = safe_link(p.link or "")
             host = urlsplit(link).hostname if link else None
             option = {"hotel_name": p.name}
             if p.rate and p.rate.lowest:
                 option["price_per_night"] = p.rate.lowest
             if p.rating:
-                option["rating"] = f"{p.rating:g} of 5" + (
+                option["rating"] = f"{round(p.rating, 1):g} of 5" + (
                     f", {p.reviews:,} reviews" if p.reviews else ""
                 )
             option["link"] = link or booking(f"{p.name}, {place}")
