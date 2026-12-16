@@ -128,12 +128,21 @@ async def test_an_airline_the_user_names_keeps_only_its_flights():
     assert [o["airlines"] for o in found.options] == ["Delta Air Lines"]
     found = await travel([]).search("SearchOnewayFlight", ONE_WAY | {"airlines": "dontcare"})
     assert len(found.options) == 2
+    found = await travel([]).search("SearchOnewayFlight", ONE_WAY | {"airlines": "Alaska Airlines"})
+    assert found.note == "Aviasales has no recent Alaska Airlines price for this trip."
 
 
 async def test_a_failed_price_call_gives_the_search_link_and_says_why():
     found = await travel([], prices=httpx.Response(500)).search("SearchOnewayFlight", ONE_WAY)
     assert found.options == []
     assert found.note == "The flight price service did not answer."
+    assert found.link == "https://www.aviasales.com/search/NYC0503CHI1"
+
+
+async def test_a_refused_token_is_named():
+    refused = httpx.Response(401, text="Unauthorized")  # as the API sends it
+    found = await travel([], prices=refused).search("SearchOnewayFlight", ONE_WAY)
+    assert found.note == "The flight price service refused the token."
     assert found.link == "https://www.aviasales.com/search/NYC0503CHI1"
 
 

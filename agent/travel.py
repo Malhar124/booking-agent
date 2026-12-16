@@ -152,6 +152,8 @@ class Travel:
         params |= {"limit": "30"} | ({"return_at": back} if back else {})
         try:
             r = await http.get(PRICES, params=params, headers={"X-Access-Token": self.token})
+            if r.status_code == 401:
+                return replace(base, note="The flight price service refused the token.")
             r.raise_for_status()
             body = r.json()
         except (httpx.HTTPError, ValueError) as e:
@@ -175,7 +177,8 @@ class Travel:
                 {k: v.strip() for k, v in option.items()} | {"link": link, "site": "Aviasales"}
             )
         if not options:
-            return replace(base, note="Aviasales has no recent price for this trip.")
+            whose = f"{airline} " if want else ""
+            return replace(base, note=f"Aviasales has no recent {whose}price for this trip.")
         return replace(base, options=options[:SHOWN])
 
     async def _iata(self, http: httpx.AsyncClient, city: str) -> str | None:
