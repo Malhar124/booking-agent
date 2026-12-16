@@ -10,6 +10,7 @@ is the same search on Aviasales or Booking.com, with no options.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -22,7 +23,7 @@ import httpx
 import structlog
 from pydantic import BaseModel, Field, ValidationError
 
-from agent.dates import to_count, to_date
+from agent.dates import say_date, to_count, to_date
 from agent.words import split_wish, wish_words
 
 log = structlog.get_logger()
@@ -48,11 +49,13 @@ CABINS = {"Premium Economy": "premiumEconomy", "Business": "business", "First Cl
 # the place, both dates and the rooms. Upgrade: Booking.com's affiliate links, once approved.
 BOOKING = "https://www.booking.com/searchresults.html"
 SHOWN = 3
+NEAR = 3  # how many days before or after a date are "other days"
 KEEP_S, KEPT = 30 * 60, 50  # how long, and how many, paid answers are used again
 LIVE = ("SearchHotel", "SearchOnewayFlight", "SearchRoundtripFlights")
 # Slots a live search needs that SGD does not require: HasData needs both dates of a stay.
 NEEDS = {"SearchHotel": ["check_in_date", "number_of_days"]}
 CREDITS = {HOTELS: 10, GOOGLE_FLIGHTS: 15}  # what HasData takes for a search
+NO_FLIGHT = "found no flight"
 HASDATA_ERRORS = {  # https://docs.hasdata.com/api-codes
     401: "refused the key",
     403: "has no credits left this month",
@@ -66,6 +69,7 @@ class Found:
     site: str = ""  # the site that `link` searches
     link: str = ""  # the same search on that site
     unchecked: list[str] = field(default_factory=list)  # wishes that the options may not meet
+    answered: bool = False  # a service answered: no option fits, so another search can help
 
 
 class Ticket(BaseModel):
@@ -178,6 +182,18 @@ def _valid(model: type[M], items: Any) -> list[M]:
     return out
 
 
+def _near(at: datetime, day: str) -> bool:
+    return abs((at.date() - date.fromisoformat(day)).days) <= NEAR
+
+
+def _months(day: str | None) -> list[str | None]:
+    """The months (YYYY-MM) of the days near a date."""
+    if day is None:
+        return [None]
+    ends = [date.fromisoformat(day) + timedelta(days=n) for n in (-NEAR, NEAR)]
+    return [f"{m:%Y-%m}" for m in dict.fromkeys(d.replace(day=1) for d in ends)]
+
+
 async def no_limit(credits: int) -> bool:
     return True
 
@@ -200,28 +216,40 @@ class Travel:
         self.airlines: dict[str, str] | None = None  # IATA code -> name
 
     async def search(
-        self, intent: str, args: dict[str, str], avoid: dict[str, list[str]] | None = None
+        self,
+        intent: str,
+        args: dict[str, str],
+        avoid: dict[str, list[str]] | None = None,
+        other_days: bool = False,
+        free: bool = False,
     ) -> Found:
-        """`avoid`: the values that the user does not want, for each slot."""
+        """`avoid`: the values that the user does not want, for each slot. `other_days`: flights
+        near the date, not on it. `free`: use only paid answers that are kept."""
         avoid = avoid or {}
         async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
             try:
                 if intent == "SearchHotel":
                     return await self._hotels(args, avoid.get("hotel_name", []))
+                args = args if intent == "SearchRoundtripFlights" else args | {"return_date": ""}
                 return await self._flights(
-                    http, args, avoid.get("airlines", []), intent == "SearchRoundtripFlights"
+                    http, args, avoid.get("airlines", []), other_days, free or other_days
                 )
             except (httpx.HTTPError, ValueError) as e:  # the airport lookup
                 log.warning("travel_failed", intent=intent, error=type(e).__name__)
                 return Found(note="The airport lookup did not answer. Please try again.")
 
     async def _flights(
-        self, http: httpx.AsyncClient, args: dict[str, str], avoid: list[str], round_trip: bool
+        self,
+        http: httpx.AsyncClient,
+        args: dict[str, str],
+        avoid: list[str],
+        other_days: bool,
+        free: bool,
     ) -> Found:
         today = self.today()
         depart = to_date(args.get("departure_date", ""), today)
-        back = to_date(args.get("return_date", ""), today) if round_trip else None
-        if not depart or (round_trip and not back):
+        back = to_date(args.get("return_date", ""), today)
+        if not depart or (args.get("return_date") and not back):
             return Found(note="I could not read the date. Please say it like March 5th.")
         if back and back < depart:
             return Found(note="The return date is before the departure date.")
@@ -259,11 +287,12 @@ class Travel:
             )
             found = replace(base, note=note)
         else:
-            params = {"origin": origin, "destination": dest, "departure_at": depart}
-            params |= {"return_at": back} if back else {}
+            params = {"origin": origin, "destination": dest}
             params |= {"direct": "true"} if most == 0 else {}
-            found = await self._aviasales(http, base, params, people, fits, wanted)
-        if found.options or not self.key:
+            found = await self._aviasales(
+                http, base, params, (depart, back), other_days, people, fits, wanted
+            )
+        if found.options or not self.key or other_days:
             return found
         params = {
             "departureId": await self._airports(http, args["origin_city"], origin),
@@ -273,10 +302,11 @@ class Travel:
             "travelClass": cabin or "economy",
             "adults": str(people),
         } | ({"returnDate": back} if back else {})
-        options, link, why = await self._google(params, fits)
+        options, link, why = await self._google(params, fits, free)
         if not options:
             first = f"{found.note} " if self.token else ""
-            return replace(found, note=f"{first}The live price service {why}.")
+            answered = found.answered or why == NO_FLIGHT
+            return replace(found, note=f"{first}The live price service {why}.", answered=answered)
         back_stops = ["the stops on the way back"] if back and most is not None else []
         unchecked = [*back_stops, *base.unchecked]
         return Found(options, site="Google Flights", link=link, unchecked=unchecked)
@@ -286,6 +316,8 @@ class Travel:
         http: httpx.AsyncClient,
         base: Found,
         trip: dict[str, str],
+        dates: tuple[str, str | None],
+        other_days: bool,
         people: int,
         fits: Fits,
         wanted: str,
@@ -294,27 +326,40 @@ class Travel:
         `fits` checks, for the note when no ticket meets them."""
         if not self.token:
             return replace(base, note="Live flight prices are off.")
-        one_way = str("return_at" not in trip).lower()
-        params = trip | {"one_way": one_way, "currency": "usd", "sorting": "price", "limit": "30"}
+        depart, back = dates
+        params = trip | {"one_way": str(not back).lower(), "currency": "usd", "sorting": "price"}
+        params["limit"] = "1000" if other_days else "30"
+        tickets: list[Ticket] = []
+        # A month gives about one price a day: the near days are in one answer or in two.
+        outs, homes = ([depart], [back]) if not other_days else (_months(depart), _months(back))
         try:
-            r = await http.get(PRICES, params=params, headers={"X-Access-Token": self.token})
-            if r.status_code == 401:
-                return replace(base, note="The flight price service refused the token.")
-            r.raise_for_status()
-            body = r.json()
+            for out, home in itertools.product(outs, homes):
+                asked = params | {"departure_at": out} | ({"return_at": home} if home else {})
+                r = await http.get(PRICES, params=asked, headers={"X-Access-Token": self.token})
+                if r.status_code == 401:
+                    return replace(base, note="The flight price service refused the token.")
+                r.raise_for_status()
+                body = r.json()
+                tickets += _valid(Ticket, body.get("data") if isinstance(body, dict) else None)
         except (httpx.HTTPError, ValueError) as e:
             log.warning("flights_failed", error=type(e).__name__)
             return replace(base, note="The flight price service did not answer.")
-        body = body if isinstance(body, dict) else {}
-        names, currency = await self._airline_names(http), str(body.get("currency", "")).upper()
+        names, today = await self._airline_names(http), self.today()
         options = []
-        for t in _valid(Ticket, body.get("data")):
+        for t in sorted(tickets, key=lambda t: t.price):
             name = names.get(t.airline, t.airline)
             link = safe_link(AVIASALES + t.link, "www.aviasales.com")
             stops = max(t.transfers, t.return_transfers or 0)
             if not fits(name, stops, t.price * people) or not link:
                 continue
+            if t.departure_at.date() < today or not _near(t.departure_at, depart):
+                continue
+            if back and not (t.return_at and _near(t.return_at, back)):
+                continue
             option = {"airlines": name, "outbound_departure_time": f"{t.departure_at:%H:%M}"}
+            if other_days:
+                option["departure_date"] = say_date(t.departure_at.date())
+                option |= {"return_date": say_date(t.return_at.date())} if t.return_at else {}
             if t.origin_airport and t.destination_airport:
                 option["origin_airport"] = t.origin_airport
                 option["destination_airport"] = t.destination_airport
@@ -322,23 +367,23 @@ class Travel:
                 option["inbound_departure_time"] = f"{t.return_at:%H:%M}"
                 if t.return_transfers is not None:
                     option["return_stops"] = str(t.return_transfers)
-            price = f"{round(t.price):,} {currency}".strip()
-            option |= {"number_stops": str(t.transfers), "price": price}
+            option |= {"number_stops": str(t.transfers), "price": f"{round(t.price):,} USD"}
             if people > 1:
                 option["price"] += " for 1 adult"
             options.append(
                 {k: v.strip() for k, v in option.items()} | {"link": link, "site": "Aviasales"}
             )
         if not options:
-            return replace(base, note=f"Aviasales has no recent {wanted} for this trip.")
+            note = f"Aviasales has no recent {wanted} for this trip."
+            return replace(base, note=note, answered=True)
         return replace(base, options=options[:SHOWN])
 
     async def _google(
-        self, trip: dict[str, str], fits: Fits
+        self, trip: dict[str, str], fits: Fits, free: bool
     ) -> tuple[list[dict[str, str]], str, str]:
         """The options, the same search on Google Flights, and why there are no options."""
         params = trip | {"currency": "USD", "gl": "us", "hl": "en", "sortBy": "price"}
-        body, why = await self._hasdata(GOOGLE_FLIGHTS, params)
+        body, why = await self._hasdata(GOOGLE_FLIGHTS, params, free)
         meta = body.get("requestMetadata")
         url = str(meta.get("url", "")) if isinstance(meta, dict) else ""
         link = safe_link(url, "www.google.com")
@@ -364,15 +409,17 @@ class Travel:
                 # shortcut: the return flights need a second search (15 more credits).
                 option["return_flight"] = "choose it on Google Flights"
             options.append(option | {"link": link, "site": "Google Flights"})
-        return options[:SHOWN], link, "found no flight"
+        return options[:SHOWN], link, NO_FLIGHT
 
-    async def _hasdata(self, url: str, params: dict[str, str]) -> Answer:
+    async def _hasdata(self, url: str, params: dict[str, str], free: bool = False) -> Answer:
         """The answer, or {} and why there is none. A search costs credits. So an answer is used
         again for 30 minutes, the same search at the same time waits for the first one, and a
         search goes on when its user leaves."""
         search, now = f"{url}?{urlencode(sorted(params.items()))}".lower(), self.clock()
         self.paid = {k: v for k, v in self.paid.items() if now - v[0] < KEEP_S}
         if search not in self.paid:
+            if free:
+                return {}, "was not asked again"
             if len(self.paid) >= KEPT:
                 del self.paid[next(iter(self.paid))]  # the oldest
             self.paid[search] = now, asyncio.create_task(self._pay(search, url, params))
@@ -514,7 +561,6 @@ class Travel:
         if not options:
             kind = f"{stars} star hotel" if stars else "hotel"
             under = f" under ${limit} a night" if limit else ""
-            return replace(
-                base, note=f"The hotel price service found no {kind}{under} for this stay."
-            )
+            note = f"The hotel price service found no {kind}{under} for this stay."
+            return replace(base, note=note, answered=True)
         return replace(base, options=options)

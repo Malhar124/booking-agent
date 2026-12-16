@@ -620,3 +620,76 @@ async def test_the_price_of_more_rooms_and_a_hotel_to_avoid():
     )
     assert [o["hotel_name"] for o in found.options] == ["H2"]
     assert found.unchecked == ["a price for 2 rooms"]
+
+
+# --- Another try in the same turn ------------------------------------------------------------
+def ticket(day, price, back=None, **more):
+    home = {"return_at": f"{back}T18:00:00-05:00", "return_transfers": 0} if back else {}
+    row = {"airline": "DL", "price": price, "departure_at": f"{day}T09:00:00-05:00", "link": "/t/1"}
+    return row | home | more
+
+
+def tickets(*rows):
+    return httpx.Response(200, json={"success": True, "currency": "usd", "data": list(rows)})
+
+
+async def test_other_days_are_one_free_month_search_and_each_option_has_its_day():
+    seen = []
+    prices = tickets(
+        ticket("2027-03-20", 50), ticket("2027-03-08", 90), ticket("2027-03-04", 70, transfers=2)
+    )
+    service = travel(seen, prices=prices)
+    found = await service.search("SearchOnewayFlight", ONE_WAY, other_days=True)
+    assert [(o["departure_date"], o["price"]) for o in found.options] == [
+        ("March 4th", "70 USD"),
+        ("March 8th", "90 USD"),
+    ]
+    (call,) = asked(seen, "/prices_for_dates")
+    assert call["departure_at"] == "2027-03" and asked(seen, "/google/flights") == []
+    nonstop = ONE_WAY | {"number_stops": "0"}
+    found = await service.search("SearchOnewayFlight", nonstop, other_days=True)
+    assert [o["departure_date"] for o in found.options] == ["March 8th"]
+
+
+async def test_other_days_at_the_end_of_a_month_ask_for_both_months_and_no_past_day():
+    seen = []
+    late = ONE_WAY | {"departure_date": "March 30th"}
+    await travel(seen, prices=tickets()).search("SearchOnewayFlight", late, other_days=True)
+    assert [c["departure_at"] for c in asked(seen, "/prices_for_dates")] == ["2027-03", "2027-04"]
+    soon = ONE_WAY | {"departure_date": "tomorrow"}  # today is December 15th
+    prices = tickets(ticket("2026-12-14", 10), ticket("2026-12-17", 80))
+    found = await travel([], prices=prices).search("SearchOnewayFlight", soon, other_days=True)
+    assert [o["departure_date"] for o in found.options] == ["December 17th"]
+
+
+async def test_other_days_of_a_round_trip_move_both_days():
+    trip = ONE_WAY | {"return_date": "March 9th"}
+    prices = tickets(
+        ticket("2027-03-06", 150, "2027-03-10"), ticket("2027-03-05", 90, "2027-03-25")
+    )
+    found = await travel([], prices=prices).search("SearchRoundtripFlights", trip, other_days=True)
+    assert [(o["departure_date"], o["return_date"]) for o in found.options] == [
+        ("March 6th", "March 10th")
+    ]
+
+
+async def test_another_try_pays_nothing_new_but_reads_the_answer_that_was_paid():
+    seen = []
+    service = travel(seen, prices=NO_PRICES)
+    strict = ONE_WAY | {"max_price": "100"}
+    found = await service.search("SearchOnewayFlight", strict)
+    assert found.options == [] and found.answered
+    found = await service.search("SearchOnewayFlight", ONE_WAY, free=True)
+    assert len(found.options) == 2 and len(asked(seen, "/google/flights")) == 1
+    seen.clear()
+    found = await travel(seen, prices=NO_PRICES).search("SearchOnewayFlight", ONE_WAY, free=True)
+    assert found.options == [] and asked(seen, "/google/flights") == []
+
+
+async def test_a_service_that_failed_is_no_answer():
+    broken = httpx.Response(500)
+    found = await travel([], prices=broken, google=broken).search("SearchOnewayFlight", ONE_WAY)
+    assert not found.answered
+    assert not (await travel([], hotels=broken).search("SearchHotel", STAY)).answered
+    empty = httpx.Response(200, json={"properties": []})
+    assert (await travel([], hotels=empty).search("SearchHotel", STAY)).answered

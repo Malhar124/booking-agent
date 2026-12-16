@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from agent.dates import clock_times, month_days, to_count, to_date
+from agent.dates import clock_times, month_days, say_date, to_count, to_date
 
 TODAY = date(2026, 12, 15)  # a Tuesday
 
@@ -101,3 +101,19 @@ def test_month_days_gives_the_words_of_each_day():
 def test_a_month_with_a_letter_like_a_latin_one_is_no_month(said):
     assert month_days(said) == {}
     to_date(said, TODAY)  # raises nothing
+
+
+@pytest.mark.parametrize(
+    ("day", "said"),
+    [
+        (1, "May 1st"),
+        (2, "May 2nd"),
+        (3, "May 3rd"),
+        (11, "May 11th"),
+        (13, "May 13th"),
+        (22, "May 22nd"),
+    ],
+)
+def test_a_date_is_written_in_the_form_that_is_read(day, said):
+    assert say_date(date(2027, 5, day)) == said
+    assert to_date(said, date(2027, 2, 1)) == f"2027-05-{day:02}"

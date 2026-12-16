@@ -80,6 +80,12 @@ def to_date(said: str, today: date) -> str | None:
     return d.isoformat() if d else None
 
 
+def say_date(day: date) -> str:
+    """A date as the user says it and as `to_date` reads it: "March 6th"."""
+    end = {1: "st", 2: "nd", 3: "rd"}.get(day.day % 10 if day.day not in (11, 12, 13) else 0, "th")
+    return f"{calendar.month_name[day.month]} {day.day}{end}"
+
+
 def month_days(said: str) -> dict[tuple[int, int], str]:
     """Each (month, day) in a text, with the words that say it: (1, 12) -> "January 12th"."""
     days = {(int(m[2]), int(m[3])): m[0] for m in ISO.finditer(said)}
