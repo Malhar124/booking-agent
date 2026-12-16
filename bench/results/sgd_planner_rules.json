@@ -7,6 +7,12 @@
     "call": 0.9921,
     "confirm": 0.9104
   },
+  "own_intent": {
+    "accuracy": 0.9229,
+    "search_or_booking_turns": 0.8102,
+    "dialogues_all_correct": 0.6466,
+    "dialogues": 1446
+  },
   "gold_steps": {
     "respond": 7668,
     "call": 1782,
