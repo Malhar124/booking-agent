@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from agent.api import AgentSettings, create_app
 from agent.core import Gate
 from agent.llm import Reply
-from agent.tests.fixtures import DATASET, FakeGate, FakeGemma
+from agent.tests.fixtures import DATASET, TRAVEL_DATASET, FakeGate, FakeGemma
 
 FIND = {"cuisine": "Italian", "city": "San Jose"}
 
@@ -175,6 +175,46 @@ def test_a_program_that_reads_the_database_does_not_stop_a_save(client):
         reader.execute("SELECT * FROM sessions").fetchone()
         r = client.post(f"/v1/agent/sessions/{sid}/select", json={"index": 0})
     assert r.status_code == 200
+
+
+def hotel_app(tmp_path, calls, **settings):
+    """An app with a HasData key; `calls` gets every request to HasData."""
+
+    def hasdata(request):
+        calls.append(request.url.params["q"])
+        return httpx.Response(200, json={"properties": [{"name": "Bahia", "type": "hotel"}]})
+
+    stay = {"check_in_date": "March 10th", "number_of_days": "3"}
+    cities = ("Boston", "Chicago", "Denver", "Austin")
+    said = {f"{c} March 10th 3 nights": stay | {"destination": c} for c in cities}
+    cfg = AgentSettings(
+        _env_file=None, agent_db_path=tmp_path / "agent.db", hasdata_api_key="k", **settings
+    )
+    app = create_app(cfg, TRAVEL_DATASET, FakeGate(said, domain="hotel"), FakeGemma())
+    client = TestClient(app, base_url="http://localhost")
+
+    def ask(city):
+        app.state.agent.travel.transport = httpx.MockTransport(hasdata)
+        return chat(client, f"{city} March 10th 3 nights")[-1]["text"]
+
+    return client, ask
+
+
+def test_paid_searches_have_a_daily_limit_that_a_restart_does_not_reset(tmp_path):
+    calls: list[str] = []
+    client, ask = hotel_app(tmp_path, calls, hasdata_daily_credits=20)
+    with client:
+        assert "Bahia" in ask("Boston") and "Bahia" in ask("Chicago")
+        assert "no searches left for today" in ask("Denver")
+    client, ask = hotel_app(tmp_path, calls, hasdata_daily_credits=20)
+    with client:
+        assert "no searches left for today" in ask("Denver")
+        with sqlite3.connect(tmp_path / "agent.db") as db:
+            db.execute("UPDATE used SET day = '2026-01-01'")  # a day goes by
+        assert "Bahia" in ask("Denver")
+    assert calls == ["Boston", "Chicago", "Denver"]
+    with sqlite3.connect(tmp_path / "agent.db") as db:
+        assert db.execute("SELECT count(*) FROM used").fetchone() == (1,)  # no old days
 
 
 def test_requests_for_unknown_sessions_leave_no_lock_in_memory(client):

@@ -465,6 +465,34 @@ async def test_a_failed_paid_search_is_tried_again(failure):
     assert await paid.search() and paid.calls == 2
 
 
+async def test_a_search_over_the_daily_limit_is_not_paid_and_says_so():
+    paid, asked = PaidService(), []
+
+    async def spend(credits):
+        asked.append(credits)
+        return len(asked) < 2
+
+    paid.travel.spend = spend
+    assert await paid.search() and await paid.search()  # the second one costs nothing
+    over = await paid.travel.search("SearchHotel", STAY | {"destination": "Boston"})
+    assert over.note == "The hotel price service has no searches left for today."
+    assert over.link.startswith("https://www.booking.com/") and over.options == []
+    assert (asked, paid.calls) == ([10, 10], 1)
+
+
+async def test_a_google_flights_search_costs_15_credits():
+    asked = []
+
+    async def spend(credits):
+        asked.append(credits)
+        return True
+
+    t = travel([], token="")
+    t.spend = spend
+    await t.search("SearchOnewayFlight", ONE_WAY)
+    assert asked == [15]
+
+
 async def test_the_kept_paid_answers_have_a_limit():
     paid = PaidService()
     for n in range(60):

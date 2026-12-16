@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, TypeVar
@@ -50,6 +50,7 @@ KEEP_S, KEPT = 30 * 60, 50  # how long, and how many, paid answers are used agai
 LIVE = ("SearchHotel", "SearchOnewayFlight", "SearchRoundtripFlights")
 # Slots a live search needs that SGD does not require: HasData needs both dates of a stay.
 NEEDS = {"SearchHotel": ["check_in_date", "number_of_days"]}
+CREDITS = {HOTELS: 10, GOOGLE_FLIGHTS: 15}  # what HasData takes for a search
 HASDATA_ERRORS = {  # https://docs.hasdata.com/api-codes
     401: "refused the key",
     403: "has no credits left this month",
@@ -141,6 +142,10 @@ def _valid(model: type[M], items: Any) -> list[M]:
     return out
 
 
+async def no_limit(credits: int) -> bool:
+    return True
+
+
 class Travel:
     def __init__(
         self,
@@ -150,9 +155,10 @@ class Travel:
         today: Callable[[], date] = date.today,
         timeout_s: float = 60,  # shortcut: HasData advises 300 s; a chat cannot wait that long
         clock: Callable[[], float] = time.time,  # not monotonic: that stops while a Mac sleeps
+        spend: Callable[[int], Awaitable[bool]] = no_limit,  # False: no credits left for today
     ) -> None:
         self.token, self.key, self.transport = travelpayouts_token, hasdata_key, transport
-        self.today, self.timeout_s, self.clock = today, timeout_s, clock
+        self.today, self.timeout_s, self.clock, self.spend = today, timeout_s, clock, spend
         self.paid: dict[str, tuple[float, asyncio.Task[Answer]]] = {}  # search -> start, answer
         self.codes: dict[str, str] = {}  # city -> IATA code
         self.airlines: dict[str, str] | None = None  # IATA code -> name
@@ -302,8 +308,13 @@ class Travel:
 
     async def _pay(self, search: str, url: str, params: dict[str, str]) -> Answer:
         why = "did not answer"
-        log.info("paid_search", url=url)
         try:
+            # Counted before the call, also if it fails: a late answer can cost credits too.
+            if not await self.spend(CREDITS[url]):
+                why = "has no searches left for today"
+                log.warning("paid_search_refused", url=url)
+                return {}, why
+            log.info("paid_search", url=url)
             async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
                 r = await http.get(url, params=params, headers={"x-api-key": self.key})
             if r.status_code in HASDATA_ERRORS:

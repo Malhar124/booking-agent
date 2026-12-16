@@ -11,7 +11,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from weakref import WeakValueDictionary
@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS turns (
   id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, ts TEXT NOT NULL,
   kind TEXT NOT NULL, input TEXT NOT NULL, events TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS used (
+  day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what)
+);
 """
 SessionId = Annotated[str, PathParam(pattern=SESSION_ID)]
 
@@ -51,6 +54,7 @@ class AgentSettings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     travelpayouts_token: SecretStr = SecretStr("")  # recent flight prices, asked first
     hasdata_api_key: SecretStr = SecretStr("")  # hotels, and flights with no recent price
+    hasdata_daily_credits: int = 100  # a hotel search takes 10 credits, a flight search 15
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
@@ -107,7 +111,9 @@ def create_app(
             llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
             travel
             or Travel(
-                cfg.travelpayouts_token.get_secret_value(), cfg.hasdata_api_key.get_secret_value()
+                cfg.travelpayouts_token.get_secret_value(),
+                cfg.hasdata_api_key.get_secret_value(),
+                spend=lambda credits: claim("credits", credits, cfg.hasdata_daily_credits),
             ),
         )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,26 +141,41 @@ def create_app(
             raise _error(404, "session_not_found", "no such session: start a new chat")
         return state
 
+    @asynccontextmanager
+    async def transaction() -> AsyncIterator[aiosqlite.Connection]:
+        """All of it is saved, or nothing. All sessions share one connection, so one at a time."""
+        async with writing:
+            try:
+                yield app.state.db
+                await app.state.db.commit()
+            except BaseException:  # also when the client leaves: no half of a turn
+                await app.state.db.rollback()
+                raise
+
+    async def claim(what: str, n: int, limit: int) -> bool:
+        """Count n uses of `what` today. False, and nothing is counted, when they pass the limit."""
+        day = date.today().isoformat()
+        async with transaction() as db:
+            await db.execute("DELETE FROM used WHERE day <> ?", (day,))
+            await db.execute("INSERT OR IGNORE INTO used VALUES (?, ?, 0)", (day, what))
+            done = await db.execute(
+                "UPDATE used SET n = n + ? WHERE what = ? AND n + ? <= ?", (n, what, n, limit)
+            )
+        return done.rowcount == 1
+
     async def save(sid: str, state: State, kind: str, given: str, events: list[Event]) -> None:
         state.history = state.history[-MAX_HISTORY:]
         now = datetime.now(UTC).isoformat()
-        db = app.state.db
-        async with writing:  # all sessions share one connection, so also one transaction
-            try:
-                await db.execute(
-                    "INSERT INTO sessions VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
-                    "SET state = excluded.state, updated = excluded.updated",
-                    (sid, state.model_dump_json(), now),
-                )
-                await db.execute(
-                    "INSERT INTO turns (session_id, ts, kind, input, events)"
-                    " VALUES (?, ?, ?, ?, ?)",
-                    (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
-                )
-                await db.commit()
-            except BaseException:  # also when the client leaves: no half of a turn
-                await db.rollback()
-                raise
+        async with transaction() as db:
+            await db.execute(
+                "INSERT INTO sessions VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
+                "SET state = excluded.state, updated = excluded.updated",
+                (sid, state.model_dump_json(), now),
+            )
+            await db.execute(
+                "INSERT INTO turns (session_id, ts, kind, input, events) VALUES (?, ?, ?, ?, ?)",
+                (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
+            )
 
     @app.post(
         "/v1/agent/chat",
