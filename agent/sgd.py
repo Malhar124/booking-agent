@@ -28,6 +28,42 @@ SERVICES: dict[Domain, str] = {
 }
 DOMAIN_OF = {service: domain for domain, service in SERVICES.items()}
 DONTCARE = "dontcare"
+# search intent -> (booking intent, fields shown for each result; the first one names it)
+SEARCHES = {
+    "FindRestaurants": (
+        "ReserveRestaurant",
+        ["restaurant_name", "cuisine", "price_range", "street_address"],
+    ),
+    "SearchHotel": (
+        "ReserveHotel",
+        ["hotel_name", "star_rating", "price_per_night", "rating", "street_address"],
+    ),
+    "SearchOnewayFlight": (
+        "ReserveOnewayFlight",
+        [
+            "airlines",
+            "origin_airport",
+            "destination_airport",
+            "outbound_departure_time",
+            "number_stops",
+            "price",
+        ],
+    ),
+    "SearchRoundtripFlights": (
+        "ReserveRoundtripFlights",
+        [
+            "airlines",
+            "origin_airport",
+            "destination_airport",
+            "outbound_departure_time",
+            "number_stops",
+            "inbound_departure_time",
+            "return_stops",
+            "return_flight",
+            "price",
+        ],
+    ),
+}
 
 Json = dict[str, Any]
 

@@ -27,7 +27,8 @@ from common import RESULTS, header
 from run_grammar import is_valid, local_runners, timed
 
 from agent import sgd
-from agent.core import extract_prompt, ground
+from agent.core import extract_prompt
+from agent.words import ground
 from gateway.worker.mlx_backend import MLXBackend
 
 CONDITIONS = ("prompt_only", "ours")

@@ -1,10 +1,10 @@
-"""Intent accuracy on SGD: does the agent's word rule (agent/core.py next_intent) reach the
+"""Intent accuracy on SGD: does the agent's word rule (agent/words.py next_intent) reach the
 same intent as SGD's dialogue state after each user turn? No model runs.
 
 Each turn starts from SGD's intent before it (oracle), so only one step is measured. Turns
 where SGD's intent becomes NONE (the user is done) are left out: the agent picks no tool then.
   keep_current  the intent before the turn; a first turn takes the service's first search.
-  rule          agent.core.next_intent.
+  rule          agent.words.next_intent.
 Writes bench/results/sgd_intent_summary.json.
 """
 
@@ -15,7 +15,7 @@ import json
 from common import RESULTS, header
 
 from agent import sgd
-from agent.core import next_intent
+from agent.words import next_intent
 
 
 def main() -> None:

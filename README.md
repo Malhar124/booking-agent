@@ -116,11 +116,11 @@ services (train split).
 ## Limits
 
 - **Enum values:** an enum value needs a sign in the text. Yes/no and price slots
-  use a short topic-word list (`TOPIC` in `agent/core.py`) for the three SGD services only; a
+  use a short topic-word list (`TOPIC` in `agent/words.py`) for the three SGD services only; a
   yes/no slot of a new service never passes until it has an entry. Over all 12,485 SGD turns
   the check drops 56 of 7,894 correct values (0.7%), for example "Delta" for Delta Airlines.
 - **Intent:** the intent comes from English words chosen for SGD's three services
-  (`next_intent` in `agent/core.py`). It is wrong after 5.8% of SGD turns. A new service or
+  (`next_intent` in `agent/words.py`). It is wrong after 5.8% of SGD turns. A new service or
   language needs its own words.
 - **Named options:** a typed booking takes an option's values only if it names the
   option's full name as whole words ("Delta" does not name "Delta Airlines") or its place ("the
