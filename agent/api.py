@@ -49,7 +49,7 @@ class AgentSettings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     travelpayouts_token: SecretStr = SecretStr("")  # empty: flights give an Aviasales link
     hasdata_api_key: SecretStr = SecretStr("")  # empty: hotels give a Booking.com link
-    gemma_model: str = "gemma-4-31b-it"
+    gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
     sgd_path: Path = sgd.DATA_PATH

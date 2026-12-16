@@ -1,4 +1,4 @@
-"""Gemma 4 31B on the Gemini API (`generateContent`), with the free tier's limits kept locally.
+"""The planner model on the Gemini API (`generateContent`), with the free tier's limits kept here.
 
 Request format from Google's Gemma page (https://gemma.ai/deployment/gemini-api/):
 `systemInstruction`, `contents`, `tools[].functionDeclarations` and `thinkingConfig.thinkingLevel`.
@@ -73,11 +73,11 @@ class Gemma:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemma-4-31b-it",
+        model: str = "gemini-3.1-flash-lite",
         base: str = BASE,
         transport: httpx.AsyncBaseTransport | None = None,
         limiter: Limiter | None = None,
-        timeout_s: float = 30.0,
+        timeout_s: float = 5.0,  # for the whole call; after it the agent's rules pick the step
         max_wait_s: float = 0.0,  # chat fails fast; benchmarks may wait for the next slot
     ) -> None:
         self.api_key, self.model, self.base = api_key, model, base
@@ -107,9 +107,12 @@ class Gemma:
 
         url = f"{self.base}/models/{self.model}:generateContent"
         try:
-            async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
+            async with (
+                asyncio.timeout(self.timeout_s),
+                httpx.AsyncClient(transport=self.transport, timeout=None) as http,
+            ):
                 r = await http.post(url, json=body, headers={"x-goog-api-key": self.api_key})
-        except httpx.TransportError as e:  # timeouts and connection errors
+        except (httpx.TransportError, TimeoutError) as e:
             self.limiter.record(estimate)
             raise LLMError("unavailable", type(e).__name__) from e
         try:

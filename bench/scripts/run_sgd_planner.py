@@ -5,7 +5,7 @@ agent's step maps to SGD's labels: a search runs -> call:<intent>; a booking wai
 confirm card -> confirm:<intent>; an ask or a reply -> respond. Turns where the user affirms a
 confirmation are left out: in BookingDesk the Confirm button books, not the planner.
   --planner rules   the rule fallback, all turns, no network.
-  --planner gemma   Gemma 4 31B on a fixed sample (needs GEMINI_API_KEY; free-tier paced).
+  --planner gemma   GEMMA_MODEL on a fixed sample (needs GEMINI_API_KEY; free-tier paced).
 Writes bench/results/sgd_planner_<planner>.json.
 """
 
@@ -68,7 +68,9 @@ async def main() -> None:
         cfg = AgentSettings()
         if not cfg.gemini_api_key.get_secret_value():
             ap.error("--planner gemma needs GEMINI_API_KEY in .env")
-        llm = Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model, max_wait_s=90)
+        key = cfg.gemini_api_key.get_secret_value()
+        # 30 s: this grades the model's choice, not its speed.
+        llm = Gemma(key, cfg.gemma_model, timeout_s=30, max_wait_s=90)
         cases = random.Random(7).sample(cases, args.sample)
     agent = Agent(ds, NoGate(), llm)
 

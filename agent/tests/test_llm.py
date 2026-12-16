@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -29,7 +30,7 @@ async def test_sends_the_documented_request_and_reads_a_function_call():
 
     out = await client(handler).chat("Be brief.", [("user", "Italian in San Jose")], TOOLS)
     assert (out.tool, out.text, out.tokens) == ("FindRestaurants", "", 321)
-    assert seen["url"].endswith("/models/gemma-4-31b-it:generateContent")
+    assert seen["url"].endswith("/models/gemini-3.1-flash-lite:generateContent")
     assert seen["key"] == "test-key"
     body = seen["body"]
     assert body["systemInstruction"] == {"parts": [{"text": "Be brief."}]}
@@ -70,6 +71,18 @@ async def test_timeout_is_unavailable():
     with pytest.raises(LLMError) as e:
         await client(handler).chat("s", [("user", "hi")], TOOLS)
     assert e.value.reason == "unavailable"
+
+
+async def test_the_wait_has_one_limit_for_the_whole_call():
+    async def handler(_):
+        await asyncio.sleep(5)  # a mock transport ignores the limits of httpx for each step
+        return reply({"text": "late"})
+
+    gemma = client(handler, timeout_s=0.01)
+    with pytest.raises(LLMError) as e:
+        await asyncio.wait_for(gemma.chat("s", [("user", "hi")], TOOLS), 1)
+    assert e.value.reason == "unavailable"
+    assert len(gemma.limiter.calls) == 1  # Google counts a late call too
 
 
 async def test_no_key_fails_without_a_request():
