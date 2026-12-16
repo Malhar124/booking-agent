@@ -305,8 +305,9 @@ ends with valid output.
   size. It returns SGD's recorded options with the user's values filled in.
 - **BookingDesk live search:** flight prices come from searches that Travelpayouts users made
   in the last 48 hours, so a rare route has none. The live search ignores seat class,
-  refundable fares and the passenger count. The search links, two Travelpayouts endpoints and
-  the HasData response shape are not documented; ADR-005 lists what was checked by hand.
+  refundable fares and the passenger count. The search links and two Travelpayouts
+  endpoints are not documented; ADR-005 lists what was checked by hand. Hotel search was tested with
+  a real key, flight search was not.
 - **BookingDesk dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
   "next Friday"). The local model can miss a value in a follow-up message; the agent then
   asks for it again.

@@ -56,8 +56,12 @@ first two designs, airport wayfinding and a seat by the window, are gone.
     browser on 2026-12-15, it read the place, both dates and the rooms.
   - `autocomplete.travelpayouts.com/places2` and `api.travelpayouts.com/data/en/airlines.json`
     are not in the API docs. They answered without a token.
-  - The HasData response shape comes from its product page, not the API reference. A
-    property that does not parse is skipped, so a changed shape gives the search link.
+  - The HasData response shape came from its product page, not the API reference. Real searches on
+    2026-12-16 (San Diego, 3 nights) had this shape, in 3 to 11 s. The star and wifi filters
+    worked: all 18 hotels had 4 stars and wifi. A property that does not parse is skipped, so a
+    changed shape gives the search link.
+- Google Hotels also returns vacation rentals (5 of 20 in the first search). The agent leaves them
+  out, because the user asks for a hotel.
 - Not done: the Travelpayouts partner marker (its link format is not documented where we
   could read it), the `market` parameter (left at its default), seat class and refundable
   fares, and the passenger count in the live search.
