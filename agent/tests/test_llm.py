@@ -85,6 +85,32 @@ async def test_the_wait_has_one_limit_for_the_whole_call():
     assert len(gemma.limiter.calls) == 1  # Google counts a late call too
 
 
+async def test_calls_at_the_same_time_stay_in_the_limit():
+    sent = 0
+
+    async def handler(_):
+        nonlocal sent
+        sent += 1
+        await asyncio.sleep(0.01)
+        return reply({"text": "Hi"}, usage=10)
+
+    gemma = client(handler, limiter=Limiter(rpm=3, tpm=100_000, rpd=100))
+    calls = [gemma.chat("s", [("user", "hi")], []) for _ in range(8)]
+    answers = await asyncio.gather(*calls, return_exceptions=True)
+    assert (
+        sent == 3 and [a.reason for a in answers if isinstance(a, LLMError)] == ["rate_limited"] * 5
+    )
+    assert [tokens for _, tokens in gemma.limiter.calls] == [10] * 3  # what Google counted
+
+
+@pytest.mark.parametrize("usage", [None, "many", {"totalTokenCount": "many"}, {}])
+async def test_an_answer_with_odd_usage_data_is_still_an_answer(usage):
+    body = {"candidates": [{"content": {"parts": [{"text": "Hi"}]}}], "usageMetadata": usage}
+    gemma = client(lambda _: httpx.Response(200, json=body))
+    out = await gemma.chat("s", [("user", "hi")], [])
+    assert out.text == "Hi" and out.tokens > 0
+
+
 async def test_no_key_fails_without_a_request():
     def handler(_):
         raise AssertionError("no request without a key")

@@ -50,7 +50,7 @@ class Limiter:
         self, rpm: int, tpm: int, rpd: int, clock: Callable[[], float] = time.monotonic
     ) -> None:
         self.rpm, self.tpm, self.rpd, self.clock = rpm, tpm, rpd, clock
-        self.calls: deque[tuple[float, int]] = deque()
+        self.calls: deque[list[float]] = deque()  # [time, tokens]
 
     def wait_s(self, tokens: int) -> float:
         """Seconds until a call of this size fits; infinity if it cannot fit today."""
@@ -65,8 +65,11 @@ class Limiter:
             return minute[0][0] + 60 - now
         return 0.0
 
-    def record(self, tokens: int) -> None:
-        self.calls.append((self.clock(), tokens))
+    def record(self, tokens: int) -> list[float]:
+        """Call it before the request, so that calls at the same time count each other. The
+        caller sets the real number of tokens in the returned entry."""
+        self.calls.append([self.clock(), tokens])
+        return self.calls[-1]
 
 
 class Gemma:
@@ -104,6 +107,7 @@ class Gemma:
             if wait > self.max_wait_s:
                 raise LLMError("rate_limited", f"free-tier limit, next slot in {wait:.0f} s")
             await asyncio.sleep(wait)
+        call = self.limiter.record(estimate)
 
         url = f"{self.base}/models/{self.model}:generateContent"
         try:
@@ -113,14 +117,15 @@ class Gemma:
             ):
                 r = await http.post(url, json=body, headers={"x-goog-api-key": self.api_key})
         except (httpx.TransportError, TimeoutError) as e:
-            self.limiter.record(estimate)
             raise LLMError("unavailable", type(e).__name__) from e
         try:
             data = r.json()
         except ValueError:
             data = None
-        usage = data.get("usageMetadata", {}) if isinstance(data, dict) else {}
-        self.limiter.record(int(usage.get("totalTokenCount") or estimate))
+        usage = data.get("usageMetadata") if isinstance(data, dict) else None
+        total = usage.get("totalTokenCount") if isinstance(usage, dict) else None
+        tokens = total if isinstance(total, int) and total > 0 else estimate
+        call[1] = tokens
         if r.status_code == 429:
             raise LLMError("rate_limited", "429 from the API")
         if r.status_code >= 500:
@@ -128,7 +133,7 @@ class Gemma:
         if r.status_code != 200:
             raise LLMError("rejected", f"{r.status_code}: {_message(data)}")
         text, tool = _parse(data, {t.name for t in tools})
-        return Reply(text, tool, int(usage.get("totalTokenCount") or estimate))
+        return Reply(text, tool, tokens)
 
 
 def _message(data: Any) -> str:
