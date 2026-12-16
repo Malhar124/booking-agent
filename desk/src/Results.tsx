@@ -72,7 +72,7 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
           <label
             key={n}
             style={{ "--delay": `${n * 60}ms` } as CSSProperties}
-            className="flex min-h-16 animate-wipe flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2.5 hover:shadow-[inset_0_0_0_2px_var(--color-white)] has-checked:bg-white has-checked:text-blue has-focus-visible:outline-3 has-focus-visible:outline-offset-2"
+            className="flex min-h-16 animate-wipe flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2.5 hover:shadow-[inset_0_0_0_2px_var(--color-white)] has-checked:bg-white has-checked:text-blue has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-white"
           >
             <input
               type="radio"
