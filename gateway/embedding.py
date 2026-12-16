@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import zlib
+from functools import cached_property
 from typing import Any
 
 import numpy as np
@@ -27,13 +28,21 @@ class HashEmbedder:
 
 
 class STEmbedder:
-    """sentence-transformers model, loaded one time (spec: bge-small-en-v1.5)."""
+    """sentence-transformers model (spec: bge-small-en-v1.5). Its first use loads it: it takes
+    350 MB and at least 7 s, and the exact cache mode never needs it."""
 
     def __init__(self, model: str, device: str) -> None:
+        self.name, self.device = model, device
+
+    @cached_property
+    def model(self) -> Any:
         from sentence_transformers import SentenceTransformer  # macOS-only dependency
 
-        self.model: Any = SentenceTransformer(model, device=device)
-        self.dim = int(self.encode("dimension probe").shape[0])
+        return SentenceTransformer(self.name, device=self.device)
+
+    @cached_property
+    def dim(self) -> int:
+        return int(self.encode("dimension probe").shape[0])
 
     def encode(self, text: str) -> NDArray[np.float32]:
         return np.asarray(self.model.encode(text, normalize_embeddings=True), dtype=np.float32)

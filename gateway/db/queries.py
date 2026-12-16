@@ -111,12 +111,26 @@ async def clear_cache(db: aiosqlite.Connection) -> int:
     return cur.rowcount
 
 
-async def cache_prompts(db: aiosqlite.Connection) -> dict[str, list[tuple[int, str]]]:
-    cur = await db.execute("SELECT schema_hash, id, prompt FROM cache_entries ORDER BY id")
-    out: dict[str, list[tuple[int, str]]] = {}
-    for h, entry_id, prompt in await cur.fetchall():
-        out.setdefault(h, []).append((entry_id, prompt))
-    return out
+async def delete_expired(db: aiosqlite.Connection) -> list[tuple[int, str]]:
+    """Returns the (id, schema_hash) of each deleted entry."""
+    cur = await db.execute(
+        "DELETE FROM cache_entries WHERE expires_at <= ? RETURNING id, schema_hash", (now_iso(),)
+    )
+    gone = [(int(r[0]), str(r[1])) for r in await cur.fetchall()]
+    await db.commit()
+    return gone
+
+
+async def semantic_schemas(db: aiosqlite.Connection) -> list[str]:
+    cur = await db.execute("SELECT schema_hash FROM schemas WHERE threshold < 1.0")
+    return [str(r[0]) for r in await cur.fetchall()]
+
+
+async def cache_prompts(db: aiosqlite.Connection, schema_hash: str) -> list[tuple[int, str]]:
+    cur = await db.execute(
+        "SELECT id, prompt FROM cache_entries WHERE schema_hash = ? ORDER BY id", (schema_hash,)
+    )
+    return [(int(r[0]), str(r[1])) for r in await cur.fetchall()]
 
 
 async def cache_listing(db: aiosqlite.Connection) -> list[dict[str, Any]]:

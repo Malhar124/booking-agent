@@ -1,4 +1,6 @@
 import sqlite3
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -143,6 +145,54 @@ async def test_exact_mode_lookup_does_not_embed_the_prompt(tmp_path):
     cache = SemanticCache(db, embedder, tmp_path / "index", 1.0, 24)
     await cache.store("h", "{}", "the prompt", {"a": 1}, None)
     hit, vec = await cache.lookup("h", "the prompt", "{}")
+    await cache.load()
     await db.close()
     assert hit is not None and hit.output == {"a": 1} and vec is None
-    assert embedder.calls == 1  # the store only
+    assert embedder.calls == 0  # so the embedding model (350 MB) is never loaded
+
+
+def test_the_embedding_model_is_loaded_by_its_first_use_only(monkeypatch):
+    from gateway.config import Settings
+    from gateway.embedding import make_embedder
+
+    loaded = []
+
+    class Model:
+        def __init__(self, name, device):
+            loaded.append(name)
+
+        def encode(self, text, normalize_embeddings):
+            return [1.0, 0.0]
+
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=Model)
+    )
+    embedder = make_embedder(Settings(_env_file=None, embed_model="some-model"))
+    assert loaded == []
+    assert embedder.encode("a").tolist() == [1.0, 0.0] and embedder.dim == 2
+    assert loaded == ["some-model"]
+
+
+def test_semantic_hits_include_entries_stored_after_the_index_was_built(tmp_path):
+    with make_client(tmp_path, cache_default_threshold=0.9) as c:
+        gen(c, prompt="ship from Pune to Delhi")
+        assert gen(c, prompt="ship from Delhi to Pune").json()["path"] == "cache"
+        gen(c, prompt="a blue shirt in size M", force_path="cloud")  # stored with no lookup before
+        assert gen(c, prompt="in size M a blue shirt").json()["path"] == "cache"
+
+
+@pytest.mark.parametrize("threshold", [1.0, 0.9])
+def test_expired_entries_are_deleted(tmp_path, threshold):
+    """They hold the user's words, and only the same prompt deleted them."""
+    with make_client(tmp_path, cache_default_threshold=threshold) as c:
+        gen(c, prompt="old one")
+        gen(c, prompt="old two")
+        with sqlite3.connect(tmp_path / "t.db") as db:
+            db.execute("UPDATE cache_entries SET expires_at = '2020-01-01'")
+        gen(c, prompt="new")
+        assert [e["prompt"] for e in c.get("/v1/cache").json()[0]["entries"]] == ["new"]
+        assert all(len(i.ids) == 1 for i in c.app.state.cache.indexes.values())
+        with sqlite3.connect(tmp_path / "t.db") as db:
+            db.execute("UPDATE cache_entries SET expires_at = '2020-01-01'")
+    with make_client(tmp_path) as c:  # also at the start
+        assert c.get("/v1/cache").json() == []

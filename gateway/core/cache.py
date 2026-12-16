@@ -25,7 +25,8 @@ Vector = NDArray[np.float32]
 
 
 class Embedder(Protocol):
-    dim: int
+    @property
+    def dim(self) -> int: ...
 
     def encode(self, text: str) -> Vector: ...
 
@@ -82,14 +83,29 @@ class SemanticCache:
         return await asyncio.to_thread(self.embedder.encode, text)
 
     async def load(self) -> None:
-        """Loads saved indexes. Rebuilds any that do not match the database (after a crash)."""
-        for schema_hash, rows in (await queries.cache_prompts(self.db)).items():
+        await self._purge()
+        for schema_hash in await queries.semantic_schemas(self.db):
+            await self._index(schema_hash)
+
+    async def _index(self, schema_hash: str) -> FlatIndex:
+        """The index of a semantic schema: from memory, from its file, or from the prompts when
+        the file does not match the database (after a crash). Exact mode has no index."""
+        if schema_hash not in self.indexes:
+            rows = await queries.cache_prompts(self.db, schema_hash)
             ids = np.array([entry_id for entry_id, _ in rows], dtype=np.int64)
             index = self._read(self.index_dir / f"{schema_hash}.npz")
             if index is None or not np.array_equal(np.sort(index.ids), ids):
                 index = FlatIndex(self.embedder.dim)
-                index.add(ids, np.stack([await self.embed(prompt) for _, prompt in rows]))
+                if rows:
+                    index.add(ids, np.stack([await self.embed(prompt) for _, prompt in rows]))
             self.indexes[schema_hash] = index
+        return self.indexes[schema_hash]
+
+    async def _purge(self) -> None:
+        """Deletes the expired entries. They can never be a hit, and they hold the user's words."""
+        for entry_id, schema_hash in await queries.delete_expired(self.db):
+            if schema_hash in self.indexes:
+                self.indexes[schema_hash].remove(entry_id)
 
     def save(self) -> None:
         self.index_dir.mkdir(parents=True, exist_ok=True)
@@ -110,8 +126,7 @@ class SemanticCache:
             candidates = [(1.0, entry_id) for entry_id in ids]
         else:
             vec = await self.embed(prompt)
-            index = self.indexes.get(schema_hash)
-            found = index.search(vec, 4) if index is not None else []
+            found = (await self._index(schema_hash)).search(vec, 4)
             candidates = [(sim, i) for sim, i in found if sim >= threshold - 1e-6]  # float noise
         now = now_iso()
         for sim, entry_id in candidates:
@@ -128,14 +143,16 @@ class SemanticCache:
         self, schema_hash: str, canonical: str, prompt: str, output: Any, vec: Vector | None
     ) -> None:
         """Callers store only validated outputs (FR7)."""
-        if vec is None:
+        index = self.indexes.get(schema_hash)
+        if index is not None and vec is None:
             vec = await self.embed(prompt)
+        await self._purge()
         await queries.upsert_schema(self.db, schema_hash, canonical, self.default_threshold)
         entry_id = await queries.insert_cache_entry(
             self.db, schema_hash, prompt, sha256(prompt), json.dumps(output), self.ttl_s
         )
-        index = self.indexes.setdefault(schema_hash, FlatIndex(self.embedder.dim))
-        index.add(np.array([entry_id], dtype=np.int64), vec[None, :])
+        if index is not None and vec is not None:
+            index.add(np.array([entry_id], dtype=np.int64), vec[None, :])
 
     async def delete(self, entry_id: int, schema_hash: str | None = None) -> bool:
         if schema_hash is None:
