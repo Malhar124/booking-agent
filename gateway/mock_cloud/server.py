@@ -107,11 +107,12 @@ async def _forward(
     if r.status_code != 200:  # keep 429 and 503 so the gateway sees the real failure kind
         status = r.status_code if r.status_code in (429, 503) else 502
         return JSONResponse({"error": f"provider returned {r.status_code}"}, status)
-    data = r.json()
-    return {
-        "text": data["choices"][0]["message"]["content"],
-        "tokens": data.get("usage", {}).get("completion_tokens"),
-    }
+    try:  # a model that stops early sends a message with no content
+        data = r.json()
+        text = data["choices"][0]["message"]["content"]
+        return {"text": text, "tokens": data.get("usage", {}).get("completion_tokens")}
+    except (ValueError, KeyError, IndexError, TypeError):
+        return JSONResponse({"error": "provider sent no answer"}, 502)
 
 
 app = create_app()

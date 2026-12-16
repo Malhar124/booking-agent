@@ -226,6 +226,22 @@ def test_only_the_cloud_timeout_setting_limits_a_cloud_call(tmp_path):
     assert seen["read"] is None  # httpx stops at 5 s by default, also when the setting is longer
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"choices": [{"finish_reason": "length", "message": {"role": "assistant"}}]},  # no text
+        {"choices": []},
+        [{"error": "a list"}],
+    ],
+)
+def test_a_provider_answer_without_text_is_a_502(answer):
+    settings = Settings(_env_file=None, cloud_mode="real", cloud_api_base="https://llm.test/v1")
+    provider = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
+    with TestClient(create_cloud(settings, http=httpx.AsyncClient(transport=provider))) as c:
+        r = c.post("/v1/generate", json={"prompt": PROMPT, "schema": ORDER})
+    assert r.status_code == 502 and r.json() == {"error": "provider sent no answer"}
+
+
 def test_bench_is_404_until_the_benchmarks_ran_then_served(tmp_path):
     with make_client(tmp_path) as c:
         r = c.get("/v1/bench")
