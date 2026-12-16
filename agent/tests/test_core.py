@@ -619,6 +619,21 @@ async def test_another_topic_takes_no_value_from_the_list_of_the_last_one():
     assert steps(events, "extract")[0]["dropped"] == {"destination": "SAN"}
 
 
+@pytest.mark.parametrize(
+    ("message", "city"),
+    [
+        ("Italian food in San Jose", "San Jose"),  # the local model gave only the food
+        ("Italian food, San Jose or Napa", None),  # two cities: the agent asks
+        ("Italian food in San Josefina", None),
+    ],
+)
+async def test_a_city_of_the_sample_data_is_read_when_the_model_misses_it(message, city):
+    agent, state = Agent(DATASET, FakeGate({message: {"cuisine": "Italian"}}), None), State()
+    agent.cities = {"San Jose", "Napa"}
+    await say(agent, state, message)
+    assert state.slots["restaurant"].get("city") == city
+
+
 async def test_a_message_that_names_the_topic_needs_no_model_for_it():
     message = "And a hotel"
     gate = FakeGate({message: {}}, domain="restaurant")  # the model would say "restaurant"

@@ -206,7 +206,8 @@ def _name(value: str) -> str:
     return re.sub(r" (airlines|airways)$", "", value.lower())
 
 
-def _says(value: str, text: str) -> bool:
+def says(value: str, text: str) -> bool:
+    """Whether a lower-case text has this name as whole words."""
     return re.search(rf"(?<!\w){re.escape(_name(value))}(?!\w)", text) is not None
 
 
@@ -224,7 +225,7 @@ def denied(service: Json, values: Json, message: str, known: Json | None = None)
         }
         if re.search(NO_NEED, clause):
             out.cleared |= {k for k, words in wishes.items() if re.search(words, clause)}
-            out.cleared |= {k for k in wishes if k in known and _says(known[k], clause)}
+            out.cleared |= {k for k in wishes if k in known and says(known[k], clause)}
             said = wish_words(clause)
             out.wish = "; ".join(w for w in split_wish(out.wish) if not wish_words(w) & said)
             continue
@@ -240,7 +241,7 @@ def denied(service: Json, values: Json, message: str, known: Json | None = None)
             for v in dict.fromkeys([*listed, values.get(k)]):
                 if not isinstance(v, str) or v.isdigit() or "date" in k or "time" in k:
                     continue  # "I'm not back until the 11th" gives a date
-                if _says(v, after):
+                if says(v, after):
                     out.dropped.add(k)
                     if k in AVOIDABLE:
                         out.avoid.setdefault(k, []).append(v)
@@ -279,7 +280,8 @@ WISH_SAID = re.compile(
     r"|near(?! future)|close to|next to|beside|overlooking|walking distance"
     r"|that (?:has|have|allows?|accepts?|offers?)|where (?:we|i|you) can"
     r"|(?:arriv|land|leav|depart)(?:e|es|s|ing) (?:before|after|by|around|early|late|in the))\b"
-    r"(?: [^\s,.;!?]+)*?(?= (?:in|from|on|for|to|and|but|or|so|with|please|at|of|under|below)\b|[,.;!?\n]|$)"
+    r"(?: [^\s,.;!?]+)*?"
+    r"(?= (?:in|from|on|for|to|and|but|or|so|with|please|at|of|under|below)\b|[,.;!?\n]|$)"
     rf"|(?:\w+[- ])?friendly\b|(?:{STYLE})\b)",
     re.I,
 )

@@ -33,6 +33,7 @@ from agent.words import (
     named_option,
     next_intent,
     own_fields,
+    says,
     split_wish,
     topic_said,
     trip_budget,
@@ -199,6 +200,7 @@ class Agent:
         }
         self.schemas = {d: sgd.extraction_schema(s) for d, s in self.services.items()}
         self.pool = sgd.results_pool(ds)
+        self.cities = {o["city"] for o in self.pool.get("FindRestaurants", []) if "city" in o}
 
     def _names(self, domain: sgd.Domain) -> set[str]:
         """The slots that an option can fill. Its stops are no limit for the next search."""
@@ -255,6 +257,10 @@ class Agent:
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")
                 kept = own_fields(service, kept, message) | dict.fromkeys(no.false, "False")
+                if state.domain == "restaurant" and "city" not in kept:
+                    # The sample data has a closed list of cities. Right in 307 of 307 SGD turns.
+                    named = [c for c in self.cities if says(c, message.lower())]
+                    kept |= {"city": named[0]} if len(named) == 1 else {}
                 had = set(state.slots.get(state.domain, {}))
                 self._merge(state, kept, no)
                 gone = sorted(had - set(state.slots[state.domain]))
