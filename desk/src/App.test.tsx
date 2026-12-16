@@ -100,7 +100,7 @@ describe("App", () => {
     expect(within(conversation).getByText("Il Forno")).toHaveClass("text-small"); // the closed list: its names
 
     const confirm = within(card).getByRole("button", { name: "Confirm booking" });
-    expect(confirm).toHaveClass("bg-dark"); // the next action
+    expect(confirm).toHaveClass("bg-white"); // the next action
     await userEvent.click(confirm);
     expect(await screen.findByText(/BD-ABC123\./)).toBeInTheDocument();
     expect(screen.getByText("BD-ABC123", { ignore: "details *" })).toHaveClass("text-data");
@@ -131,7 +131,7 @@ describe("App", () => {
     expect(open()).toHaveAttribute("href", CHEAPER.link);
     expect(open()).toHaveAttribute("target", "_blank");
     expect(open()).toHaveAttribute("rel", "noopener noreferrer");
-    expect(open()).toHaveClass("bg-dark");
+    expect(open()).toHaveClass("bg-white");
 
     delta.focus();
     await userEvent.keyboard("{ArrowUp}");
@@ -183,15 +183,15 @@ describe("App", () => {
     await say("Flights from New York to Chicago on March 5th");
     const site = await screen.findByRole("link", { name: /^Open on Aviasales/ });
     const send = screen.getByRole("button", { name: "Send" });
-    expect(site).toHaveClass("bg-dark");
-    expect(send).not.toHaveClass("bg-dark");
+    expect(site).toHaveClass("bg-white");
+    expect(send).not.toHaveClass("bg-white");
 
     await userEvent.click(send); // Send is never disabled: an empty box gets the cursor
     expect(screen.getByLabelText("Message")).toHaveFocus();
     expect(calls()).toHaveLength(1);
     await userEvent.type(screen.getByLabelText("Message"), "and back on the 9th");
-    expect(send).toHaveClass("bg-dark");
-    expect(site).not.toHaveClass("bg-dark");
+    expect(send).toHaveClass("bg-white");
+    expect(site).not.toHaveClass("bg-white");
   });
 
   it("hides the options once the user has moved on from the search", async () => {
@@ -210,6 +210,27 @@ describe("App", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The agent failed on this message.");
     expect(screen.getByLabelText("Message")).toHaveValue("hi"); // ready to send again
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(); // not stuck in a busy state
+  });
+
+  it("shows the trip on the map as soon as the details are read, and changes one from a press", async () => {
+    const slots = { flight: { origin_city: "Delhi", destination_city: "Goa" } };
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const out = writable.getWriter();
+    const put = (event: string, data: unknown) =>
+      out.write(new TextEncoder().encode(`event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`));
+    stubFetch(new Response(readable, { headers: { "Content-Type": "text/event-stream" } }));
+    render(<App />);
+    expect(screen.getByRole("img", { name: "Map of the world" })).toBeInTheDocument();
+    await say("Delhi to Goa");
+    void put("step", { type: "step", step: "route", domain: "flight" });
+    void put("step", { type: "step", step: "extract", values: slots.flight, dropped: {} });
+    expect(await screen.findByRole("img", { name: "Map: Delhi to Goa" })).toBeInTheDocument(); // before the reply
+    void put("reply", reply("When?", { domain: "flight", slots, intents: { flight: "SearchOnewayFlight" } }));
+    void out.close();
+    await screen.findByText("When?");
+    await userEvent.click(screen.getByRole("button", { name: "Change To: Goa" }));
+    expect(screen.getByLabelText("Message")).toHaveValue("Go to ");
+    expect(screen.getByLabelText("Message")).toHaveFocus();
   });
 
   it("says which searches have live prices", async () => {
@@ -234,7 +255,7 @@ describe("App", () => {
     render(<App />);
     await say("book Il Forno in San Jose");
     expect(await screen.findByText("What time should the table be for?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Send" })).not.toHaveClass("bg-dark"); // the answers are equal
+    expect(screen.getByRole("button", { name: "Send" })).not.toHaveClass("bg-white"); // the answers are equal
     await userEvent.click(screen.getByRole("button", { name: "7 pm" }));
     expect(await screen.findByRole("region", { name: "Confirm this booking" })).toBeInTheDocument();
     expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ message: "7 pm", session_id: SID });

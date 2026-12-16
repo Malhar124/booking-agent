@@ -1,7 +1,7 @@
 # ADR-006: BookingDesk is one panel in two tones, with one solid key
 
 ## Status
-Accepted. Replaces the window design of [ADR-005](005-search-and-hand-off.md). Its other decisions stay.
+Accepted; its layout and colours are replaced by [ADR-007](007-trip-on-a-map.md). Replaces the window design of [ADR-005](005-search-and-hand-off.md). Its other decisions stay.
 
 ## Date
 2026-12-16

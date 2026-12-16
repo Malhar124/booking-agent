@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { Details, OpenLink, Results, cheapest } from "./Results";
 import { Trace, doing } from "./Trace";
+import { WorldMap } from "./map/Map";
 import { QuickAnswers, Trip, ask, gaps } from "./Trip";
 import { Dot, OUTLINE, key, nameOf, solidKey } from "./ui";
 
@@ -24,10 +25,19 @@ interface Line {
   options?: Fields[]; // what this answer found
 }
 
-const EXAMPLES = [
-  "Flights from New York to Chicago on March 5th",
-  "A hotel in San Diego from March 10th for 3 nights",
-  "Italian food in San Jose",
+// Each example also has its place: the map shows it before the user presses.
+const EXAMPLES: { text: string; domain: Domain; known: Fields }[] = [
+  {
+    text: "Flights from New York to Chicago on March 5th",
+    domain: "flight",
+    known: { origin_city: "New York", destination_city: "Chicago" },
+  },
+  {
+    text: "A hotel in San Diego from March 10th for 3 nights",
+    domain: "hotel",
+    known: { destination: "San Diego" },
+  },
+  { text: "Italian food in San Jose", domain: "restaurant", known: { city: "San Jose" } },
 ];
 const OFFLINE = "The agent is not reachable. Start it with make dev.";
 const FLIGHT_PRICES = "Prices that Aviasales users found in the last 48 hours. The site shows the price now.";
@@ -83,7 +93,9 @@ export default function App() {
   const [health, setHealth] = useState<Health | null | undefined>(undefined); // undefined: asking
   const sid = useRef<string | null>(null);
   const turn = useRef<HTMLLIElement>(null); // the user's last message
+  const [preview, setPreview] = useState<(typeof EXAMPLES)[number] | null>(null); // the example under the pointer
   const box = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     agentApi.health().then(setHealth, () => setHealth(null));
@@ -113,6 +125,7 @@ export default function App() {
     setSteps([]);
     setError(null);
     setPicked(null);
+    setPreview(null);
     setBusy(true);
     try {
       await work(apply);
@@ -157,6 +170,12 @@ export default function App() {
     setPicked(null);
   }
 
+  /** A press on a detail starts the message that changes it. */
+  function change(start: string) {
+    setDraft(start);
+    box.current?.focus();
+  }
+
   const started = lines.length > 0;
   // The details show as soon as they are read: the reply can take many seconds more.
   const routed = busy ? steps.find((s) => s.step === "route")?.domain : undefined;
@@ -184,58 +203,76 @@ export default function App() {
   const lastUser = lines.findLastIndex((l) => l.role === "user");
 
   return (
-    <div className="mx-auto flex h-dvh max-w-260 flex-col px-4 pt-[env(safe-area-inset-top)] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <header className="flex min-h-16 items-center justify-between gap-4 py-2">
-        <h1 className="font-semibold">BookingDesk</h1>
+    <>
+      <WorldMap
+        domain={started ? domain : (preview?.domain ?? null)}
+        known={started ? known : (preview?.known ?? {})}
+        searching={busy && doing(steps) === "Searching"}
+        panel={panel}
+      />
+      <div
+        ref={panel}
+        className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0 [@media(max-height:30rem)]:max-lg:h-dvh ${started ? "h-[75dvh]" : "h-[66dvh]"}`}
+      >
+        <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
+          <h1 className="font-bold">BookingDesk</h1>
+          {started && (
+            <button
+              type="button"
+              className="min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4"
+              disabled={busy}
+              onClick={startOver}
+            >
+              New request
+            </button>
+          )}
+        </header>
         {started && (
-          <button type="button" className={OUTLINE} disabled={busy} onClick={startOver}>
-            New request
-          </button>
+          <div className="px-5 pt-1 pb-4 lg:px-6 lg:pt-3">
+            <Trip domain={domain} known={known} intent={intent} onChange={change} />
+          </div>
         )}
-      </header>
-
-      <div className="flex min-h-0 grow flex-col rounded-lg border border-dark lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-1">
-        <div
-          className={`min-h-0 overflow-y-auto border-dark max-lg:max-h-[50dvh] max-lg:shrink-0 max-lg:border-b lg:border-r ${started ? "" : "max-lg:hidden"}`}
-        >
-          <Trip domain={domain} known={known} intent={intent} />
-        </div>
 
         <main className="flex min-h-0 grow flex-col">
-          <div className="min-h-0 grow overflow-y-auto overscroll-contain px-4 pt-4 lg:px-6 lg:pt-6">
-            <div className="pb-4 max-lg:flex max-lg:min-h-full max-lg:flex-col lg:pb-6">
+          <div
+            className={`min-h-0 grow overflow-y-auto overscroll-contain border-white px-5 lg:px-6 ${started ? "border-t-2 pt-4" : ""}`}
+          >
+            <div className="pb-5">
               {!started && (
-                <div className="space-y-6">
-                  <h2 className="text-title font-semibold text-balance">What do you want to book?</h2>
-                  <ul aria-label="Examples">
-                    {EXAMPLES.map((text) => (
-                      <li key={text}>
+                <div className="space-y-5 pt-2 lg:space-y-7 lg:pt-8">
+                  <h2 className="animate-wipe text-display font-bold tracking-tighter">Where to?</h2>
+                  <p className="text-pretty">
+                    Ask for a flight, a hotel or a table in your own words. You book flights and hotels on the site that
+                    sells them.
+                  </p>
+                  <ul aria-label="Examples" className="-mx-3 space-y-1">
+                    {EXAMPLES.map((x) => (
+                      <li key={x.text}>
                         <button
                           type="button"
-                          className="min-h-12 py-2 text-left underline underline-offset-4"
-                          onClick={() => void say(text)}
+                          className="min-h-13 w-full rounded-xl px-3 py-2 text-left font-semibold hover:bg-white hover:text-blue active:bg-white active:text-blue"
+                          onPointerEnter={(e) => e.pointerType === "mouse" && setPreview(x)}
+                          onFocus={() => setPreview(x)}
+                          onClick={() => void say(x.text)}
                         >
-                          {text}
+                          {x.text}
                         </button>
                       </li>
                     ))}
                   </ul>
                   <Status health={health} />
+                  <p className="text-small">Map: Natural Earth. City positions: GeoNames, CC BY 4.0.</p>
                 </div>
               )}
 
-              <ol
-                className="space-y-6 max-lg:flex max-lg:grow max-lg:flex-col"
-                aria-live="polite"
-                aria-label="Conversation"
-              >
+              <ol className="space-y-5" aria-live="polite" aria-label="Conversation">
                 {lines.map((l, i) => {
                   if (l.role === "user")
                     return (
                       <li
                         key={i}
                         ref={i === lastUser ? turn : undefined}
-                        className="scroll-mt-4 font-semibold lg:scroll-mt-6"
+                        className="scroll-mt-4 animate-wipe font-semibold"
                       >
                         <span className="sr-only">You: </span>
                         {l.text}
@@ -244,8 +281,8 @@ export default function App() {
                   const open = i === listing;
                   const booked = l.steps?.find((s) => s.step === "book")?.confirmation;
                   return (
-                    <li key={i} className={`space-y-4 ${open ? "max-lg:flex max-lg:flex-col max-lg:last:grow" : ""}`}>
-                      <p className="text-pretty whitespace-pre-line">
+                    <li key={i} className="space-y-4">
+                      <p className="animate-wipe text-pretty whitespace-pre-line">
                         <span className="sr-only">BookingDesk: </span>
                         {wording(l, open)}
                       </p>
@@ -253,9 +290,8 @@ export default function App() {
                       {open && chosen && (
                         <>
                           <Results options={options} picked={pick} onPick={setPicked} />
-                          <p className="text-small">{SOURCES[state!.searched!]}</p>
-                          {/* On a phone the key stays directly above the message box, also when the list is short. */}
-                          <div className="flex justify-end py-4 max-lg:sticky max-lg:bottom-0 max-lg:order-last max-lg:mt-auto max-lg:-mb-4 max-lg:bg-light">
+                          {/* The key stays in view above the message box when the list is long. */}
+                          <div className="sticky bottom-0 -mx-5 bg-blue px-5 py-2 lg:-mx-6 lg:px-6">
                             {chosen.link && chosen.site ? (
                               <OpenLink
                                 link={{ site: chosen.site, url: chosen.link }}
@@ -265,7 +301,7 @@ export default function App() {
                             ) : (
                               <button
                                 type="button"
-                                className={key(solid === "result" && !handoff)}
+                                className={`${key(solid === "result" && !handoff)} w-full`}
                                 disabled={busy}
                                 aria-label={`Choose ${nameOf(chosen)}`}
                                 onClick={() => choose(chosen, pick)}
@@ -274,6 +310,7 @@ export default function App() {
                               </button>
                             )}
                           </div>
+                          <p className="text-small">{SOURCES[state!.searched!]}</p>
                         </>
                       )}
                       {l.options && !open && <p className="text-small">{l.options.map(nameOf).join(", ")}</p>}
@@ -290,11 +327,21 @@ export default function App() {
                     </li>
                   );
                 })}
-                {busy && <li>{doing(steps)}</li>}
+                {busy && (
+                  <li className="space-y-3">
+                    <p>{doing(steps)}</p>
+                    <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full">
+                      <span className="block h-full w-1/4 animate-run rounded-full bg-white" />
+                    </span>
+                  </li>
+                )}
               </ol>
 
               {state?.pending && (
-                <section aria-labelledby="confirm-heading" className="mt-6 space-y-4 border-t border-dark pt-4">
+                <section
+                  aria-labelledby="confirm-heading"
+                  className="mt-5 animate-wipe space-y-4 border-t-2 border-white pt-4"
+                >
                   <h2 id="confirm-heading" className="font-semibold">
                     Confirm this booking
                   </h2>
@@ -322,7 +369,7 @@ export default function App() {
               )}
 
               {error && (
-                <div role="alert" className="mt-6 space-y-1">
+                <div role="alert" className="mt-5 animate-wipe space-y-1 rounded-xl bg-white p-4 text-blue">
                   <p className="flex items-center gap-2 font-semibold text-error">
                     <Dot error />
                     No answer
@@ -333,29 +380,27 @@ export default function App() {
             </div>
           </div>
 
-          <form
-            onSubmit={send}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-t border-dark p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] lg:px-6"
-          >
-            <label htmlFor="message" className="col-span-2 max-sm:text-small sm:col-span-1 sm:font-semibold">
-              Message
-            </label>
-            <input
-              id="message"
-              ref={box}
-              value={draft}
-              maxLength={2000}
-              onChange={(e) => setDraft(e.target.value)}
-              autoComplete="off"
-              enterKeyHint="send"
-              className="min-h-12 min-w-0 rounded-lg border border-dark bg-light px-4"
-            />
-            <button type="submit" className={key(solid === "send")}>
-              Send
-            </button>
+          <form onSubmit={send} className="px-4 pt-2 pb-4 lg:px-5 lg:pb-5">
+            <div className="flex items-center gap-2 rounded-2xl border-2 border-white p-1.5 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-0">
+              <input
+                id="message"
+                ref={box}
+                aria-label="Message"
+                placeholder={started ? "Change a detail" : "Fly from Delhi to Goa"}
+                value={draft}
+                maxLength={2000}
+                onChange={(e) => setDraft(e.target.value)}
+                autoComplete="off"
+                enterKeyHint="send"
+                className="min-h-12 min-w-0 grow bg-blue px-3 outline-none placeholder:text-white"
+              />
+              <button type="submit" className={key(solid === "send")}>
+                Send
+              </button>
+            </div>
           </form>
         </main>
       </div>
-    </div>
+    </>
   );
 }

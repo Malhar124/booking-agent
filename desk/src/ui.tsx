@@ -2,12 +2,12 @@
 import type { Fields } from "./api";
 
 // A key is solid for the next action, outlined for any other, dashed when it is not available.
-// Hover adds a second pixel of line; a press swaps the two tones. Only the press fades: a fade when a
-// key changes from solid to outline would flash a third tone.
+// Hover adds more line; a press swaps the two tones and sinks the key. The tones never fade: a fade
+// makes a third tone.
 const KEY =
-  "inline-flex min-h-12 items-center justify-center rounded-full border border-dark px-6 text-center font-semibold select-none active:transition-colors active:duration-120 disabled:cursor-not-allowed disabled:border-dashed disabled:bg-light disabled:text-dark disabled:shadow-none";
-export const SOLID = `${KEY} bg-dark text-light hover:shadow-[inset_0_0_0_2px_var(--color-light)] active:bg-light active:text-dark`;
-export const OUTLINE = `${KEY} bg-light text-dark hover:shadow-[inset_0_0_0_1px_var(--color-dark)] active:bg-dark active:text-light`;
+  "inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-white px-5 text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
+export const SOLID = `${KEY} bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
+export const OUTLINE = `${KEY} bg-blue text-white hover:shadow-[inset_0_0_0_1px_var(--color-white)] active:bg-white active:text-blue`;
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);
 
 /** Which key is solid: the first rule that applies. At most one at a time. */
@@ -27,8 +27,13 @@ export function solidKey(now: {
 
 /** Filled: known. Hollow: still missing. Red: an error. */
 export function Dot({ filled = false, error = false }: { filled?: boolean; error?: boolean }) {
-  const tone = error ? "border-error bg-error" : filled ? "border-dark bg-dark" : "border-dark";
-  return <span aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full border ${tone}`} />;
+  const tone = error ? "border-error bg-error" : filled ? "border-white bg-white" : "border-white";
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block size-2.5 shrink-0 rounded-full border-2 ${tone} ${filled ? "animate-pop" : ""}`}
+    />
+  );
 }
 
 // Also the order in which the page lists them.

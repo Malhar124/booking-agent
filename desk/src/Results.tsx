@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { type CSSProperties, Fragment } from "react";
 import { type Fields, type Link, isSafe } from "./api";
 import { inOrder, key, label, nameOf, shown } from "./ui";
 
@@ -26,7 +26,9 @@ export function OpenLink(props: { link: Link; name?: string; solid?: boolean; qu
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${text}${name ? `: ${name}` : ""}, opens in a new tab`}
-      className={quiet ? "inline-flex min-h-12 items-center self-start underline underline-offset-4" : key(solid)}
+      className={
+        quiet ? "inline-flex min-h-12 items-center self-start underline underline-offset-4" : `${key(solid)} w-full`
+      }
     >
       {text}
     </a>
@@ -60,7 +62,7 @@ function about(o: Fields): string {
 export function Results(props: { options: Fields[]; picked: number; onPick: (n: number) => void }) {
   const { options, picked, onPick } = props;
   return (
-    <fieldset className="min-w-0 border-y border-dark">
+    <fieldset className="-mx-3 min-w-0 space-y-1">
       <legend className="sr-only">Options</legend>
       {options.map((o, n) => {
         const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean);
@@ -69,17 +71,18 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
         return (
           <label
             key={n}
-            className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 border-b border-dark py-2 last:border-b-0"
+            style={{ "--delay": `${n * 60}ms` } as CSSProperties}
+            className="flex min-h-16 animate-wipe flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2.5 hover:shadow-[inset_0_0_0_2px_var(--color-white)] has-checked:bg-white has-checked:text-blue has-focus-visible:outline-3 has-focus-visible:outline-offset-2"
           >
             <input
               type="radio"
               name="options"
               checked={n === picked}
               onChange={() => onPick(n)}
-              className="peer size-4 shrink-0 appearance-none rounded-full border border-dark bg-light checked:bg-dark checked:shadow-[inset_0_0_0_3px_var(--color-light)]"
+              className="peer size-4 shrink-0 appearance-none rounded-full border-2 border-current outline-none checked:border-5"
             />
             {times.length > 0 && (
-              <span className="flex shrink-0 flex-col text-data tabular-nums peer-checked:font-semibold">
+              <span className="flex shrink-0 flex-col text-data font-semibold">
                 {times.map((t, i) => (
                   <span key={i}>{t}</span>
                 ))}
@@ -87,13 +90,13 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
             )}
             {/* Under 6rem of room, the price moves to its own line and the name keeps the width. */}
             <span className="min-w-0 grow basis-24 break-words">
-              {nameOf(o)}
+              <span className="font-semibold">{nameOf(o)}</span>
               {small && <span className="block text-small">{small}</span>}
             </span>
             {(price ?? o.price_range) && (
-              <span className="ml-auto shrink-0 text-right peer-checked:font-semibold">
+              <span className="ml-auto shrink-0 text-right font-semibold">
                 {price ? (
-                  <span className="block text-data tabular-nums">{price}</span>
+                  <span className="block text-data">{price}</span>
                 ) : (
                   <span className="block first-letter:uppercase">{o.price_range}</span>
                 )}

@@ -23,4 +23,4 @@ repos:
         entry: web/node_modules/.bin/prettier --write --ignore-unknown
         language: system
         files: ^(web|desk)/
-        exclude: ^(web/(openapi\.json|src/api/schema\.ts)|(web|desk)/pnpm-lock\.yaml)$
+        exclude: ^(web/(openapi\.json|src/api/schema\.ts)|(web|desk)/pnpm-lock\.yaml|desk/src/map/.*\.json)$

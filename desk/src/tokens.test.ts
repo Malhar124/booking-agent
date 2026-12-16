@@ -13,13 +13,13 @@ files.push(["index.html", readFileSync(join(src, "..", "index.html"), "utf8")]);
 describe("colours", () => {
   it("uses only the three tones of the design", () => {
     const hex = files.flatMap(([, text]) => [...text.matchAll(/(?:#|%23)([0-9a-f]{3,8})\b/gi)].map((m) => m[1]!));
-    expect(new Set(hex.map((h) => h.toLowerCase()))).toEqual(new Set(["e6e8e5", "1d1e1c", "b3261e"]));
+    expect(new Set(hex.map((h) => h.toLowerCase()))).toEqual(new Set(["1d2fd0", "ffffff", "b3261e"]));
   });
 
   it("makes no third tone with a colour function or opacity", () => {
     for (const [path, text] of files) {
       expect(text, path).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab|color-mix)\(|\bopacity-|opacity:\s*[\d.]/);
-      expect(text, path).not.toMatch(/-(?:light|dark|error)\/\d/); // Tailwind's alpha suffix: a slash and a number after a colour name
+      expect(text, path).not.toMatch(/-(?:blue|white|error)\/\d/); // Tailwind's alpha suffix: a slash and a number after a colour name
     }
   });
 });

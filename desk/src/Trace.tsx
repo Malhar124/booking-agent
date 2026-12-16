@@ -46,7 +46,7 @@ export function Trace({ steps }: { steps: StepEvent[] }) {
       <summary className="inline-flex min-h-12 items-center underline underline-offset-4">
         How this answer was made
       </summary>
-      <ol className="space-y-2 border-l border-dark pl-4">
+      <ol className="space-y-2 border-l-2 border-white pl-4">
         {steps.map((s, i) => {
           const [label, detail] = describe(s);
           const path = typeof s.path === "string" ? PATHS[s.path] : undefined;

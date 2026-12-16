@@ -23,52 +23,71 @@ function title(domain: Domain | null, f: Fields): string {
   if (domain === "restaurant") return f.restaurant_name ?? (f.city ? `A table in ${f.city}` : "Your table");
   return "Your request";
 }
-/** The request in one line, for a phone: "New York to Chicago, March 5th". */
-export const oneLine = (domain: Domain | null, f: Fields) =>
-  [title(domain, f), f.departure_date ?? f.check_in_date ?? f.time].filter(Boolean).join(", ");
+
+// The start of a message that changes one detail. The user types the rest.
+const CHANGE: Record<string, string> = {
+  origin_city: "Leave from ",
+  destination_city: "Go to ",
+  departure_date: "Leave on ",
+  return_date: "Return on ",
+  destination: "Stay in ",
+  check_in_date: "Check in on ",
+  number_of_days: "Number of days: ",
+  cuisine: "Food: ",
+  city: "In ",
+  date: "On ",
+  time: "At ",
+  party_size: "Guests: ",
+};
 
 // Choosing a restaurant also copies its own facts into the state: those are on its row.
 const OWN_FACTS = ["phone_number", "street_address", "has_live_music", "serves_alcohol", "price_range"];
 
-/** What the agent has understood so far. Each dot fills as a detail is read, before the reply. */
-export function Trip({ domain, known, intent }: { domain: Domain | null; known: Fields; intent?: string }) {
-  const [open, setOpen] = useState(false); // on a phone: the details under the one line
+/** What the agent has understood so far. Each detail shows as it is read, before the reply; press one to change it. */
+export function Trip(props: {
+  domain: Domain | null;
+  known: Fields;
+  intent?: string;
+  onChange: (start: string) => void;
+}) {
+  const { domain, known, intent, onChange } = props;
   const given = Object.keys(known).filter((k) => !(known.restaurant_name && OWN_FACTS.includes(k)));
   const rows = inOrder([...(NEEDED[intent ?? ""] ?? []), ...given]);
+  const name = title(domain, known);
+  const long = name.split(" ").some((w) => w.length > 14); // "Thiruvananthapuram" must not break
   return (
-    <section aria-labelledby="trip-heading" className="px-4 py-2 lg:p-6">
-      <h2 id="trip-heading" className="font-semibold max-lg:sr-only">
-        Request
-      </h2>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="trip-details"
-        onClick={() => setOpen(!open)}
-        className="flex min-h-12 w-full items-center justify-between gap-4 text-left lg:hidden"
+    <section aria-label="Request">
+      <h2
+        key={name}
+        className={`animate-wipe font-bold tracking-tight text-balance break-words ${long ? "text-heading" : "text-title"}`}
       >
-        <span className="min-w-0 truncate font-semibold">{oneLine(domain, known)}</span>
-        <span className="shrink-0 text-small underline underline-offset-4">
-          {open ? "Hide details" : "All details"}
-        </span>
-      </button>
-      <div id="trip-details" className={open ? "" : "max-lg:hidden"}>
-        {rows.length === 0 ? (
-          <p className="mt-2">The details you give show here. You can change any of them in a message.</p>
-        ) : (
-          <dl className="mt-2 space-y-2">
-            {rows.map((k) => (
-              <div key={k}>
-                <dt className="flex items-center gap-2 text-small">
-                  <Dot filled={k in known} />
+        {name}
+      </h2>
+      {rows.length > 0 && (
+        <ul
+          aria-label="Details"
+          className="-mx-5 mt-3 flex gap-x-5 gap-y-2 overflow-x-auto px-5 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
+        >
+          {rows.map((k) => (
+            <li key={k} className="shrink-0">
+              <button
+                type="button"
+                aria-label={`Change ${label(k)}: ${k in known ? shown(k, known[k]!) : "Not given yet"}`}
+                className="group min-h-12 text-left"
+                onClick={() => onChange(CHANGE[k] ?? `${label(k)}: `)}
+              >
+                <span className="flex items-center gap-1.5 text-small">
+                  <Dot key={String(k in known)} filled={k in known} />
                   {label(k)}
-                </dt>
-                <dd className="pl-4 break-words">{k in known ? shown(k, known[k]!) : "Not given yet"}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
+                </span>
+                <span className="block font-semibold underline decoration-2 underline-offset-4 group-hover:decoration-4">
+                  {k in known ? shown(k, known[k]!) : "Not given yet"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -128,7 +147,7 @@ export function QuickAnswers({ slot, onSay }: { slot: string; onSay: (shown: str
           min={isoDay(0)}
           max={isoDay(364)}
           onChange={(e) => setDay(e.target.value)}
-          className="min-h-12 rounded-lg border border-dark bg-light px-4"
+          className="min-h-12 rounded-xl border-2 border-white bg-blue px-4 scheme-dark"
         />
         <button type="submit" className={OUTLINE} disabled={!day}>
           Use this date

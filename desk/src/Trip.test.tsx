@@ -1,29 +1,30 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { QuickAnswers, Trip, gaps, oneLine, sayDate } from "./Trip";
+import { QuickAnswers, Trip, gaps, sayDate } from "./Trip";
 
 describe("Trip", () => {
   it("shows what is known and what the search still needs", () => {
-    render(<Trip domain="hotel" known={{ destination: "San Diego" }} intent="SearchHotel" />);
-    expect(screen.getByRole("heading", { name: "Request" })).toBeInTheDocument();
+    render(<Trip domain="hotel" known={{ destination: "San Diego" }} intent="SearchHotel" onChange={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Stay in San Diego" })).toBeInTheDocument();
     expect(screen.getByText("City").nextSibling).toHaveTextContent("San Diego");
     expect(screen.getByText("Check-in").nextSibling).toHaveTextContent("Not given yet");
     expect(gaps("SearchHotel", { destination: "San Diego" })).toEqual(["check_in_date", "number_of_days"]);
   });
 
-  it("shows the request in one line on a phone, and all details when pressed", async () => {
+  it("starts a message that changes the pressed detail", async () => {
+    const change = vi.fn();
     const known = { origin_city: "New York", destination_city: "Chicago", departure_date: "March 5th" };
-    expect(oneLine("flight", known)).toBe("New York to Chicago, March 5th");
-    render(<Trip domain="flight" known={known} intent="SearchOnewayFlight" />);
-    const line = screen.getByRole("button", { name: /New York to Chicago, March 5th/ });
-    expect(line).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(line);
-    expect(line).toHaveAttribute("aria-expanded", "true");
+    render(<Trip domain="flight" known={known} intent="SearchOnewayFlight" onChange={change} />);
+    expect(screen.getByRole("heading", { name: "New York to Chicago" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change Leaving: March 5th" }));
+    expect(change).toHaveBeenCalledWith("Leave on ");
   });
 
   it("leaves out the facts that came with a chosen restaurant", () => {
-    render(<Trip domain="restaurant" known={{ restaurant_name: "Il Forno", phone_number: "408" }} />);
+    render(
+      <Trip domain="restaurant" known={{ restaurant_name: "Il Forno", phone_number: "408" }} onChange={vi.fn()} />,
+    );
     expect(screen.queryByText("408")).not.toBeInTheDocument();
   });
 });
