@@ -197,7 +197,9 @@ make dev     # worker :8002, mock cloud :8001, gateway :8000, agent :8003, conso
 ```
 
 The first `make dev` downloads the local model (1.7 GB), the embedding model and the SGD
-booking data. The default `CLOUD_MODE=canned` needs no API key. BookingDesk plans with Gemma
+booking data. The default `CLOUD_MODE=canned` needs no API key. To use Gemini as the cloud, copy the
+`CLOUD_*` values from the comment in `.env.example` and add your key. Your prompts then go to Google
+([ADR-008](docs/decisions/008-gemini-as-the-cloud.md)). BookingDesk plans with Gemma
 when `GEMINI_API_KEY` is set in `.env`, and with rules when it is not. Open http://localhost:5173, then use the Chaos page to
 simulate an outage. Open http://localhost:5174 for BookingDesk.
 
