@@ -44,8 +44,9 @@ bench:
 	uv run python bench/scripts/run_failover.py
 	uv run python bench/scripts/plots.py
 
-# BookingDesk on real data: SGD values, cache and planner, and JSONSchemaBench coverage.
+# BookingDesk: full conversations, SGD values, cache and planner, and JSONSchemaBench coverage.
 bench-sgd: data/sgd/booking.json
+	uv run python bench/scripts/run_conversations.py
 	uv run python bench/scripts/run_sgd_extract.py --seed 8
 	uv run python bench/scripts/run_sgd_intent.py
 	uv run python bench/scripts/run_sgd_cache.py

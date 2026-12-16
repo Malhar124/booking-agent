@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     worker_port: int = 8002
     allowed_hosts: list[str] = [*LOCAL_HOSTS]  # names that clients may use for the gateway
 
-    local_model: str = "mlx-community/Qwen2.5-3B-Instruct-4bit"
+    local_model: str = "mlx-community/granite-4.1-3b-4bit"
     embed_model: str = "BAAI/bge-small-en-v1.5"  # "fake": hashing embedder for tests and CI
     embed_device: str = "cpu"  # CPU leaves unified memory to the LLM on 8 GB Macs
     inference_backend: Literal["mlx", "fake"] = "mlx"

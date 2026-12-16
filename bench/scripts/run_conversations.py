@@ -1,4 +1,4 @@
-"""Does the user get the right result? 60 full conversations (bench/conversations/talks.py).
+"""Does the user get the right result? 70 full conversations (bench/conversations/talks.py).
 
 All of the agent runs: the local model through the same prompts and grammar as SchemaGate, the
 rules, the searches and the replies. Only the network is made up (bench/conversations/world.py),
@@ -219,7 +219,7 @@ async def run(agent_of: Any, talks: list[Talk], show: bool) -> list[Json]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="mlx-community/Qwen2.5-3B-Instruct-4bit")
+    ap.add_argument("--model", default="mlx-community/granite-4.1-3b-4bit")
     ap.add_argument("--set", choices=["dev", "held"], help="one half only")
     ap.add_argument("--skill", help="only skills with this text")
     ap.add_argument("--show", action="store_true", help="print the talks that fail")

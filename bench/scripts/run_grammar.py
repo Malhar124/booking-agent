@@ -145,7 +145,7 @@ def summarize(rows: list[dict[str, Any]], masks: dict[int, list[float]]) -> list
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="mlx-community/Qwen2.5-3B-Instruct-4bit")
+    ap.add_argument("--model", default="mlx-community/granite-4.1-3b-4bit")
     ap.add_argument("--max-tokens", type=int, default=256)
     ap.add_argument("--limit", type=int, default=None, help="use only the first N schemas")
     ap.add_argument("--repeats", type=int, default=3)

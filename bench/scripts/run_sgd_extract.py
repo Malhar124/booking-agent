@@ -84,7 +84,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="mlx-community/Qwen2.5-3B-Instruct-4bit")
+    ap.add_argument("--model", default="mlx-community/granite-4.1-3b-4bit")
     ap.add_argument("--per-service", type=int, default=40)
     ap.add_argument("--seed", type=int, default=7, help="another seed draws other turns")
     args = ap.parse_args()
