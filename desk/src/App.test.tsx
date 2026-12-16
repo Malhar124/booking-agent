@@ -92,7 +92,7 @@ describe("App", () => {
     const trace = screen.getByText("How this answer was made").closest("details")!;
     expect(within(trace).getByText("by the local model")).toBeInTheDocument();
     expect(within(trace).getByText(/Dropped, not in the message: date: today/)).toBeInTheDocument();
-    expect(within(trace).getByText(/Rules \(Gemma: no_key\)/)).toBeInTheDocument();
+    expect(within(trace).getByText(/Rules \(Gemini API: no_key\)/)).toBeInTheDocument();
     expect(screen.getByText(/Sample restaurants from the SGD dataset/)).toBeInTheDocument();
 
     const scrolled: Element[] = [];

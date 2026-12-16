@@ -18,7 +18,7 @@ function describe(s: StepEvent): [string, string] {
       return ["Fields", (dropped ? `${kept}. Dropped, not in the message: ${dropped}` : kept) + option];
     }
     case "plan": {
-      const who = s.by === "gemma" ? "Gemma" : `Rules (Gemma: ${String(s.error)})`;
+      const who = s.by === "gemma" ? "Gemini API" : `Rules (Gemini API: ${String(s.error)})`;
       return ["Plan", `${who} chose ${s.tool ? String(s.tool) : "a reply"}`];
     }
     case "tool": {
