@@ -143,8 +143,9 @@ services (train split).
 - **Dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
   "next Friday"). The local model can miss a value, also in a first message ("from New York to
   London" gave no departure city); the agent then asks for it.
-- **Speed:** the local extract step took 5.9 to 10.8 s in our last check, more than any
-  other step. An answer can take 15 s. On a busy computer (load average 32) one answer took 40 s.
+- **Speed:** the local extract step took 3.4 to 7.4 s in our last check (5 messages), the
+  longest step in 4 of them. The answers took 5 to 10 s. On a busy computer (load average 32) one
+  answer took 40 s.
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
 - **No login:** each program accepts requests from this computer only. Do not put one on a network
   without a login in front of it.
