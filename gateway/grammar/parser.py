@@ -15,6 +15,9 @@ Frame = tuple[Any, ...]
 State = tuple[Frame, ...]
 
 STR, NUM, LIT, ARR, OBJ, ALT, _PUSH = range(7)
+# One space may follow ':' and ',', as json.dumps writes it. With no space allowed, a model that
+# wants to write ` [{"` takes the best token that is left, and that can be `[]` (ADR-014).
+SPACE = 0x20
 _DONE: Frame = ("done",)  # the frame consumed the byte and is complete
 _PASS: Frame = ("pass",)  # the frame is complete; the byte belongs to the parent
 
@@ -120,7 +123,7 @@ def _lit(f: Frame, b: int) -> Frame | None:
 
 
 # Array frame: (ARR, node, count, st). st: -1 before '[', 0 after '[', 1 after an item,
-# 2 after ',' (or while an item is open above this frame).
+# 2 after ',' (or while an item is open above this frame), 3 after ', '.
 def _arr(f: Frame, b: int) -> Frame | None:
     _, node, count, st = f
     if st == -1:
@@ -134,12 +137,15 @@ def _arr(f: Frame, b: int) -> Frame | None:
         return _DONE if node.min_items == 0 else None
     if st == 0 and node.max_items == 0:
         return None
+    if st == 2 and b == SPACE:
+        return (ARR, node, count, 3)
     return (_PUSH, (ARR, node, count, 2), _start(node.item))
 
 
 # Object frame: (OBJ, node, idx, st, cands, pos). idx: first property not yet used.
 # st: -1 before '{', 0 after '{', 1 in a key (cands match key bytes [:pos]),
 # 2 after ':' (or while the value is open above this frame), 3 after a value, 4 after ','.
+# In 2 and 4, pos is 1 when the one space is written.
 def _obj(f: Frame, b: int) -> Frame | None:
     _, node, idx, st, cands, pos = f
     if st == 1:
@@ -150,6 +156,8 @@ def _obj(f: Frame, b: int) -> Frame | None:
         if len(nxt) == 1 and len(keys[nxt[0]]) == pos + 1:
             return (OBJ, node, nxt[0] + 1, 2, (), 0)
         return (OBJ, node, idx, 1, nxt, pos + 1)
+    if st in (2, 4) and b == SPACE and not pos:
+        return (OBJ, node, idx, st, (), 1)
     if st == 2:
         return (_PUSH, f, _start(node.children[idx - 1]))
     if st == 3:

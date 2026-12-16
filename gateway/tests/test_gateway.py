@@ -187,9 +187,8 @@ def test_stream_sends_path_tokens_and_done(client):
     assert names[0] == "path" and names[-1] == "done" and "token" in names
     assert events[0][1] == {"path": "local", "reason": "cloud_503"}
     done = events[-1][1]
-    assert "".join(d["text"] for n, d in events if n == "token") == json.dumps(
-        done["output"], separators=(",", ":"), ensure_ascii=False
-    )
+    text = "".join(d["text"] for n, d in events if n == "token")
+    assert json.loads(text) == done["output"]
 
 
 def test_requests_are_logged_and_summarized(client):

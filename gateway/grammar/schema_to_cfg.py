@@ -1,6 +1,6 @@
 """Compile the supported JSON Schema subset (spec section 8.1) to grammar nodes.
 
-The grammar describes one output form only: compact JSON, properties in schema order,
+The grammar describes one output form only: JSON on one line, properties in schema order,
 optional properties present or absent, and no additional properties.
 
 A "$ref" points into the same schema and is not recursive. The choices of "anyOf", "oneOf" and a

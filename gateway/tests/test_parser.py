@@ -25,6 +25,16 @@ def test_accepts_valid_compact_json(text):
     assert accepts(ORDER, text)
 
 
+def test_accepts_one_space_after_a_colon_or_a_comma():
+    """Qwen3-4B writes ` [{"` after a colon. With no space allowed, its best token was `[]`."""
+    s = {"type": "object", "properties": {"a": {"type": "array", "items": {"type": "integer"}}}}
+    s["properties"]["b"] = {"type": "string"}
+    for ok in ('{"a": [1, 2], "b": "x"}', '{"a":[1, 2],"b": "x"}', '{"a": []}'):
+        assert accepts(s, ok)
+    for bad in ('{"a":  []}', '{"a": [1,  2]}', '{"a": [1 ]}', '{ "a": []}', '{"a" : []}', " {}"):
+        assert not accepts(s, bad)
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -33,7 +43,7 @@ def test_accepts_valid_compact_json(text):
         '{"item":"x","quantity":2.5,"size":"M","city":"P"}',
         '{"item":"x","quantity":02,"size":"M","city":"P"}',
         '{"item":"x","quantity":2,"size":"XXL","city":"P"}',
-        '{"item":"x", "quantity":2,"size":"M","city":"P"}',
+        '{"item":"x",  "quantity":2,"size":"M","city":"P"}',
         '{"item":"x","quantity":2,"size":"M","city":"P","extra":1}',
         '{"item":"x","quantity":2,"size":"M","city":"P"}}',
         '{"item":"\\ud800","quantity":2,"size":"M","city":"P"}',
@@ -118,15 +128,15 @@ def test_top_level_number_accepts_and_can_still_continue():
     ],
 )
 def test_shortest_completion_finishes_every_prefix_with_a_valid_document(schema, doc):
-    data = doc.encode()
     node = compile_schema(schema)
     assert shortest_completion(initial(node)) == node.shortest
-    for i in range(len(data) + 1):
-        state = advance_bytes(initial(node), data[:i])
-        assert state is not None
-        full = data[:i] + shortest_completion(state)
-        assert accepts(schema, full), full
-        jsonschema.validate(json.loads(full), schema)
+    for data in (doc.encode(), json.dumps(json.loads(doc), ensure_ascii=False).encode()):
+        for i in range(len(data) + 1):
+            state = advance_bytes(initial(node), data[:i])
+            assert state is not None
+            full = data[:i] + shortest_completion(state)
+            assert accepts(schema, full), full
+            jsonschema.validate(json.loads(full), schema)
 
 
 def test_objects_with_many_optional_properties_compile_and_parse():
