@@ -114,15 +114,18 @@ export class Atlas {
       this.view = to;
     }
     this.moved = true;
-    this.run();
+    // Now, not in the next frame: a new size clears the canvas, and the screen would show it empty.
+    cancelAnimationFrame(this.frame);
+    this.tick(performance.now());
   }
 
   show(trip: Trip) {
     const [a, b] = trip.places;
     const places = a && b ? (a.x === b.x && a.y === b.y ? [a] : [a, shortWay(a, b)]) : trip.places;
-    const key = (t: Trip) => t.places.map((p) => `${p.name}@${p.x}`).join() + t.back;
+    const key = (t: Trip) => t.places.map((p) => `${p.name}@${p.x}`).join();
     const next = { places, back: trip.back };
-    if (key(next) === key(this.trip)) return;
+    const same = key(next) === key(this.trip);
+    if (same && next.back === this.trip.back) return;
     const now = performance.now();
     const old = new Set(this.trip.places.map((p) => p.name));
     this.trip = next;
@@ -136,10 +139,11 @@ export class Atlas {
     const land = now + time * 0.62;
     if (a) this.born.set(a.name, old.has(a.name) ? (from.get(a.name) ?? now) : land);
     if (a && b && places.length > 1) {
-      const leaves = (old.has(a.name) ? now + time * 0.5 : land) + 120;
+      // Only the way back is new: the first line stays as it is.
+      const leaves = same ? (from.get("line") ?? 0) : (old.has(a.name) ? now + time * 0.5 : land) + 120;
       this.born.set("line", leaves);
       this.born.set(b.name, leaves + DRAW * 0.8);
-      if (trip.back) this.born.set("back", leaves + DRAW);
+      if (trip.back) this.born.set("back", Math.max(now, leaves + DRAW));
     }
     this.run();
   }
