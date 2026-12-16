@@ -15,6 +15,7 @@ MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m} | {
 }
 WEEKDAYS = [d.lower() for d in calendar.day_name]
 COUNTS = "one two three four five six seven eight nine ten".split()
+UNIT = r"\s+(?:nights?|days?|rooms?|people|persons?|adults?|passengers?|tickets?)$"
 MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
 DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
 YEAR = r"(?:,?\s+(\d{4}))?"
@@ -71,10 +72,10 @@ def to_date(said: str, today: date) -> str | None:
 
 
 def to_count(said: str) -> int | None:
-    """A count from 1 to 99, from digits or a number word up to ten, or None.
+    """A count from 1 to 99, from digits or a number word up to ten, or None. "3 nights" is 3.
 
     No booking site takes 100 nights, rooms or passengers; a bound also keeps dates in range.
     """
-    s = said.lower().strip()
+    s = re.sub(UNIT, "", said.lower().strip())
     n = int(s) if s.isdecimal() else COUNTS.index(s) + 1 if s in COUNTS else 0
     return n if 0 < n < 100 else None

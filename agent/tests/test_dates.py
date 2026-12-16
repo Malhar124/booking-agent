@@ -50,6 +50,12 @@ def test_a_count_may_be_digits_or_a_number_word():
     ]
 
 
+def test_a_count_may_have_its_unit():
+    # The extractor keeps the user's words, so an answer "3 nights" arrives with the unit.
+    said = ("3 nights", "1 night", "two days", "4 people", "2 weeks", "100 nights", "3 March")
+    assert [to_count(s) for s in said] == [3, 1, 2, 4, None, None, None]
+
+
 def test_a_count_no_booking_site_takes_is_not_read():
     # 3,000,000 nights overflowed the checkout date; "²" passes isdigit() but not int().
     assert [to_count(s) for s in ("99", "100", "3000000", "²")] == [99, None, None, None]
