@@ -19,7 +19,8 @@ export interface Box {
   w: number;
   h: number;
 }
-export type CityRow = [name: string, x: number, y: number, state?: string];
+/** The region is a country, or a US state or Canadian province: "ES", "US-ME", "CA-ON". */
+export type CityRow = [name: string, x: number, y: number, region: string];
 
 export const SIZE = 65536;
 const BAY_AREA = { x: 10480, y: 25340 }; // San Francisco
@@ -46,6 +47,7 @@ const ALIASES: Record<string, string> = {
   bangalore: "bengaluru",
   bombay: "mumbai",
   calcutta: "kolkata",
+  kiev: "kyiv",
   madras: "chennai",
   prayagraj: "allahabad",
   gurugram: "gurgaon",
@@ -53,22 +55,58 @@ const ALIASES: Record<string, string> = {
   goa: "panaji",
   bali: "denpasar",
 };
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+// The browser knows the names of countries, but not of states and provinces.
+const PARTS: Record<string, string> = Object.fromEntries(
+  (
+    "US-AL Alabama,US-AK Alaska,US-AZ Arizona,US-AR Arkansas,US-CA California,US-CO Colorado,US-CT Connecticut," +
+    "US-DE Delaware,US-DC District of Columbia,US-FL Florida,US-GA Georgia,US-HI Hawaii,US-ID Idaho,US-IL Illinois," +
+    "US-IN Indiana,US-IA Iowa,US-KS Kansas,US-KY Kentucky,US-LA Louisiana,US-ME Maine,US-MD Maryland," +
+    "US-MA Massachusetts,US-MI Michigan,US-MN Minnesota,US-MS Mississippi,US-MO Missouri,US-MT Montana," +
+    "US-NE Nebraska,US-NV Nevada,US-NH New Hampshire,US-NJ New Jersey,US-NM New Mexico,US-NY New York," +
+    "US-NC North Carolina,US-ND North Dakota,US-OH Ohio,US-OK Oklahoma,US-OR Oregon,US-PA Pennsylvania," +
+    "US-RI Rhode Island,US-SC South Carolina,US-SD South Dakota,US-TN Tennessee,US-TX Texas,US-UT Utah," +
+    "US-VT Vermont,US-VA Virginia,US-WA Washington,US-WV West Virginia,US-WI Wisconsin,US-WY Wyoming," +
+    "CA-AB Alberta,CA-BC British Columbia,CA-MB Manitoba,CA-NB New Brunswick,CA-NL Newfoundland and Labrador," +
+    "CA-NS Nova Scotia,CA-NT Northwest Territories,CA-NU Nunavut,CA-ON Ontario,CA-PE Prince Edward Island," +
+    "CA-QC Quebec,CA-SK Saskatchewan,CA-YT Yukon"
+  )
+    .split(",")
+    .map((s) => [s.slice(0, 5), s.slice(6)]),
+);
+const ALSO: Record<string, string[]> = { US: ["usa"], GB: ["uk", "england", "scotland", "wales"], AE: ["uae"] };
+const COUNTRIES = new Intl.DisplayNames("en", { type: "region" });
+
+/** Lower case with no accents. "Saint", "St." and "St" at the start are the same word. */
+const plain = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(saint|st\.?) /, "st ");
+
+/** True for "ME", "Maine", "US", "USA" and "United States" with the region "US-ME". */
+function isIn(region: string, said: string): boolean {
+  const [country = "", part] = region.split("-");
+  const names = [country, part, PARTS[region], COUNTRIES.of(country), ...(ALSO[country] ?? [])];
+  return names.some((n) => n && plain(n) === said);
+}
 
 /**
  * The city that the user means, or null. Rows come with the largest city first, so a shared name is
- * the largest one, unless the user gives a US state ("Portland, ME"). The sample restaurants are
+ * the largest one, unless the user gives its region ("Portland, Maine"). The sample restaurants are
  * all near San Francisco, so `local` takes the nearest one: their Dublin is not in Ireland.
  */
 export function findCity(rows: CityRow[], said: string, local = false): Place | null {
-  const [town = "", state] = said.split(",").map((s) => s.trim());
-  const full = plain(said);
-  const name = ALIASES[full] ?? ALIASES[plain(town)] ?? plain(town);
+  const [town = "", ...after] = said.split(",").map((s) => s.trim());
+  const name = ALIASES[plain(said)] ?? ALIASES[plain(town)] ?? plain(town);
   const same = rows.filter((r) => plain(r[0]) === name);
   const away = (r: CityRow) => Math.hypot(r[1] - BAY_AREA.x, r[2] - BAY_AREA.y);
-  const row = local
-    ? same.sort((a, b) => away(a) - away(b))[0]
-    : (same.find((r) => r[3] && r[3] === state?.toUpperCase()) ?? same[0]);
+  // A region that no city has ("Île-de-France") does not count.
+  const regions = after.length ? [...new Set(rows.map((r) => r[3]))] : [];
+  const given = after.map(plain).filter((p) => regions.some((r) => isIn(r, p)));
+  const row = local ? same.sort((a, b) => away(a) - away(b))[0] : same.find((r) => given.every((p) => isIn(r[3], p)));
   return row ? { name: town, x: row[1], y: row[2] } : null;
 }
 

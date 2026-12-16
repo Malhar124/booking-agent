@@ -75,11 +75,16 @@ const world = {
   states: await layer("ne_50m_admin_1_states_provinces_lines", lines, 2),
 };
 
-// The largest first: a name that many cities share means the largest one. US rows also have the state.
+// GeoNames gives a number to each Canadian province: here are their usual codes.
+const CANADA = "01 AB 02 BC 03 MB 04 NB 05 NL 07 NS 08 ON 09 PE 10 QC 11 SK 12 YT 13 NT 14 NU".split(" ");
+const region = ({ country, adminCode }) =>
+  country === "US" ? `US-${adminCode}` : country === "CA" ? `CA-${CANADA[CANADA.indexOf(adminCode) + 1]}` : country;
+
+// The largest first: a name that many cities share means the largest one, unless the user names a region.
 const cities = createRequire(`${process.argv[2]}/`)("all-the-cities")
   .filter((c) => c.population >= (c.country === "US" ? 5000 : 30000) && !/[(/]/.test(c.name)) // no city districts
   .sort((a, b) => b.population - a.population)
-  .map((c) => [c.name, ...project(c.loc.coordinates).map(Math.round), ...(c.country === "US" ? [c.adminCode] : [])]);
+  .map((c) => [c.name, ...project(c.loc.coordinates).map(Math.round), region(c)]);
 
 const out = new URL("../src/map/", import.meta.url);
 mkdirSync(out, { recursive: true });

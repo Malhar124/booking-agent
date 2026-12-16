@@ -28,6 +28,26 @@ describe("findCity", () => {
     expect(degrees(findCity(rows, "Portland, ME"))).toEqual([44, -70]);
   });
 
+  it("takes the city in the state or country that the user gives", () => {
+    expect(degrees(findCity(rows, "Portland, Maine"))).toEqual([44, -70]);
+    expect(degrees(findCity(rows, "Portland, Maine, USA"))).toEqual([44, -70]);
+    expect(degrees(findCity(rows, "Paris, Texas"))).toEqual([34, -96]);
+    expect(degrees(findCity(rows, "London, Ontario"))).toEqual([43, -81]);
+    expect(degrees(findCity(rows, "Valencia"))).toEqual([10, -68]); // the one in Venezuela is larger
+    expect(degrees(findCity(rows, "Valencia, Spain"))).toEqual([39, 0]);
+    expect(degrees(findCity(rows, "Birmingham, UK"))).toEqual([52, -2]);
+    expect(degrees(findCity(rows, "Athens, Georgia"))).toEqual([34, -83]);
+    expect(degrees(findCity(rows, "Tbilisi, Georgia"))).toEqual([42, 45]);
+    expect(degrees(findCity(rows, "New York, NY"))).toEqual([41, -74]);
+    expect(degrees(findCity(rows, "Paris, Île-de-France"))).toEqual([49, 2]); // a place it does not know
+    expect(findCity(rows, "Paris, Ontario")).toBeNull(); // too small for the map: not the one in France
+  });
+
+  it("reads Saint and St. as the same word", () => {
+    for (const said of ["Saint Louis", "St. Louis", "St Louis"])
+      expect(degrees(findCity(rows, said))).toEqual([39, -90]);
+  });
+
   it("takes the city near San Francisco for a sample restaurant", () => {
     expect(degrees(findCity(rows, "Dublin"))).toEqual([53, -6]);
     expect(degrees(findCity(rows, "Dublin", true))).toEqual([38, -122]);
