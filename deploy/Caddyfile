@@ -1,0 +1,33 @@
+# The web server in front of BookingDesk on a public address: HTTPS, login, and the page.
+# Read deploy/README.md first. Run from the repository root:
+#   DESK_HOST=desk.example.com caddy run --config deploy/Caddyfile
+{$DESK_HOST} {
+	encode zstd gzip
+	request_body {
+		max_size 64KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	# One line for each user: name, space, the output of `caddy hash-password`. Not in git.
+	basic_auth {
+		import users.caddy
+	}
+
+	@agent path /v1/agent/* /healthz
+	handle @agent {
+		reverse_proxy 127.0.0.1:8003 {
+			# Sets the name from the login, also over one that the client sent.
+			header_up X-Desk-User {http.auth.user.id}
+		}
+	}
+	handle {
+		root * desk/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

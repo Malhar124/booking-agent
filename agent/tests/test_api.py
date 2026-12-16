@@ -353,3 +353,74 @@ def test_each_turn_leaves_one_log_line_with_the_time_of_each_step(client):
     assert list(turn["ms"]) == ["route", "extract", "plan", "tool"]
     assert turn["by"] == "rules" and turn["outcome"] == "FindRestaurants"
     assert "San Jose" not in str(logs)  # the log holds no words of the user
+
+
+# --- A public address: the web server does the login and names the user ------------------------
+ANNA, BEN = {"x-desk-user": "anna"}, {"x-desk-user": "ben"}
+
+
+def public(tmp_path, **settings) -> TestClient:
+    return desk(tmp_path, user_header="x-desk-user", **settings)
+
+
+def as_user(client, header) -> TestClient:
+    client.headers.update(header)
+    return client
+
+
+def test_with_a_login_a_request_with_no_user_is_refused(tmp_path):
+    with public(tmp_path) as c:
+        sid = "0" * 32
+        for method, path, body in [
+            ("POST", "/v1/agent/chat", {"message": "hi"}),
+            ("GET", f"/v1/agent/sessions/{sid}", None),
+            ("DELETE", f"/v1/agent/sessions/{sid}", None),
+            ("POST", f"/v1/agent/sessions/{sid}/select", {"index": 0}),
+            ("POST", f"/v1/agent/sessions/{sid}/confirm", {"accept": True}),
+        ]:
+            r = c.request(method, path, json=body)
+            assert r.status_code == 401 and r.json()["detail"]["code"] == "no_login", path
+        assert c.get("/healthz").status_code == 200  # it says nothing about a user
+
+
+def test_a_user_cannot_read_change_or_delete_the_conversation_of_another(tmp_path):
+    with public(tmp_path) as c:
+        c.headers.update(ANNA)
+        sid = chat(c, "Italian in San Jose")[-1]["session_id"]
+        path = f"/v1/agent/sessions/{sid}"
+        assert c.get(path, headers=BEN).status_code == 404
+        assert c.post(f"{path}/select", json={"index": 0}, headers=BEN).status_code == 404
+        assert c.post(f"{path}/confirm", json={"accept": True}, headers=BEN).status_code == 404
+        body = {"message": "at 7 pm", "session_id": sid}
+        assert c.post("/v1/agent/chat", json=body, headers=BEN).status_code == 404
+        assert c.delete(path, headers=BEN).status_code == 204  # says nothing about the session
+        state = c.get(path).json()["state"]
+        assert state["results"] and len(state["history"]) == 2
+
+
+def test_each_user_has_a_number_of_messages_a_day(tmp_path):
+    with public(tmp_path, user_daily_messages=2) as c:
+        for _ in range(2):
+            chat(as_user(c, ANNA), "hello")
+        r = c.post("/v1/agent/chat", json={"message": "hello"}, headers=ANNA)
+        assert r.status_code == 429 and r.json()["detail"]["code"] == "daily_limit"
+        chat(as_user(c, BEN), "hello")
+
+
+def test_one_user_on_one_computer_has_no_login_and_no_limit(tmp_path):
+    with desk(tmp_path, user_daily_messages=1) as c:
+        for _ in range(3):
+            chat(c, "hello")
+
+
+def test_a_database_from_before_the_users_opens_and_keeps_its_conversations(tmp_path):
+    with desk(tmp_path) as c:
+        sid = chat(c, "hello")[-1]["session_id"]
+        path = c.db_path
+    db = sqlite3.connect(path)
+    db.execute("ALTER TABLE sessions DROP COLUMN user")
+    db.commit()
+    db.close()
+    with desk(tmp_path) as c:
+        assert c.get(f"/v1/agent/sessions/{sid}").status_code == 200
+        chat(c, "hello", sid)
