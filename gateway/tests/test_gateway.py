@@ -321,7 +321,7 @@ async def running():
         return sock.getsockname()[1]
 
     yield start
-    for server, task in servers:
+    for server, task in reversed(servers):  # each puts back the signal handlers that it found
         server.should_exit = True
         await task
 
