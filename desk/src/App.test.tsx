@@ -62,7 +62,10 @@ async function say(text: string) {
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView"); // jsdom has none
+});
 
 describe("App", () => {
   it("shows each step, then books a sample restaurant only after the user confirms", async () => {
@@ -92,8 +95,13 @@ describe("App", () => {
     expect(within(trace).getByText(/Rules \(Gemma: no_key\)/)).toBeInTheDocument();
     expect(screen.getByText(/Sample restaurants from the SGD dataset/)).toBeInTheDocument();
 
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
     await userEvent.click(screen.getByRole("button", { name: "Choose Il Forno" }));
     const card = await screen.findByRole("region", { name: "Confirm this booking" });
+    expect(scrolled.at(-1)).toBe(card); // all the details are in view before the user confirms
     expect(within(card).getByText("7 pm")).toBeInTheDocument();
     expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ index: 0 });
     const conversation = screen.getByRole("list", { name: "Conversation" });
@@ -137,6 +145,7 @@ describe("App", () => {
     await userEvent.keyboard("{ArrowUp}");
     expect(screen.getByRole("radio", { name: /United Airlines/ })).toBeChecked();
     expect(open()).toHaveAttribute("href", FLIGHT.link);
+    expect(open().previousSibling).toHaveTextContent("Selected: United Airlines, 120 USD"); // on a phone the row can be out of view
     expect(open()).toHaveAccessibleName("Open on Aviasales: United Airlines, opens in a new tab");
 
     expect(screen.getByText("Nonstop")).toBeInTheDocument();
@@ -229,8 +238,36 @@ describe("App", () => {
     void out.close();
     await screen.findByText("When?");
     await userEvent.click(screen.getByRole("button", { name: "Change To: Goa" }));
-    expect(screen.getByLabelText("Message")).toHaveValue("Go to ");
-    expect(screen.getByLabelText("Message")).toHaveFocus();
+    const box = screen.getByLabelText("Message");
+    expect(box).toHaveValue("Fly to ");
+    expect(box).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Change From: Delhi" }));
+    expect(box).toHaveValue("Leave from "); // nothing typed yet: the new start replaces the old one
+    await userEvent.type(box, "Pune");
+    await userEvent.click(screen.getByRole("button", { name: "Change To: Goa" }));
+    expect(box).toHaveValue("Leave from Pune"); // typed text stays
+  });
+
+  it("keeps the place of a pressed example on the map until the details are read", async () => {
+    let answer = (_: Response) => {};
+    const fetch = (url: string) =>
+      url === "/healthz" ? Promise.resolve(json(HEALTH)) : new Promise<Response>((done) => (answer = done));
+    vi.stubGlobal("fetch", vi.fn(fetch));
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: /^Flights from New York/ }));
+    expect(screen.getByText("Your request")).toBeInTheDocument(); // the agent has read nothing
+    expect(screen.getByRole("img", { name: "Map: New York to Chicago" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New request" })).toBeDisabled();
+    answer(sse([["reply", reply("Hello.", { domain: null })]]));
+    await screen.findByText("Hello.");
+    expect(screen.getByRole("img", { name: "Map of the world" })).toBeInTheDocument(); // the agent found no city
+  });
+
+  it("shows the name of the message box, and no text that looks typed", () => {
+    stubFetch();
+    render(<App />);
+    expect(screen.getByText("Message")).toBeVisible();
+    expect(screen.getByLabelText("Message")).not.toHaveAttribute("placeholder");
   });
 
   it("says which searches have live prices", async () => {

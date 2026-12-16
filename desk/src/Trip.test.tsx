@@ -18,7 +18,7 @@ describe("Trip", () => {
     render(<Trip domain="flight" known={known} intent="SearchOnewayFlight" onChange={change} />);
     expect(screen.getByRole("heading", { name: "New York to Chicago" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Change Leaving: March 5th" }));
-    expect(change).toHaveBeenCalledWith("Leave on ");
+    expect(change).toHaveBeenCalledWith("Departure date: "); // "Leave on " often changed nothing
   });
 
   it("leaves out the facts that came with a chosen restaurant", () => {

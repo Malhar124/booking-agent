@@ -13,7 +13,7 @@ import {
 } from "./api";
 import { Details, OpenLink, Results, cheapest } from "./Results";
 import { Trace, doing } from "./Trace";
-import { WorldMap } from "./map/Map";
+import { WorldMap, citiesOf } from "./map/Map";
 import { QuickAnswers, Trip, ask, gaps } from "./Trip";
 import { Dot, OUTLINE, key, nameOf, solidKey } from "./ui";
 
@@ -93,16 +93,22 @@ export default function App() {
   const [health, setHealth] = useState<Health | null | undefined>(undefined); // undefined: asking
   const sid = useRef<string | null>(null);
   const turn = useRef<HTMLLIElement>(null); // the user's last message
-  const [preview, setPreview] = useState<(typeof EXAMPLES)[number] | null>(null); // the example under the pointer
+  const confirm = useRef<HTMLElement>(null);
+  // The example under the pointer. A pressed one stays on the map until the agent has read its cities.
+  const [preview, setPreview] = useState<(typeof EXAMPLES)[number] | null>(null);
+  const begun = useRef(""); // the start that the last press on a detail put in the box
   const box = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     agentApi.health().then(setHealth, () => setHealth(null));
   }, []);
-  // Each turn starts at the top of the conversation, so a long answer is read from its start.
+  // Each turn starts at the top of the conversation, so a long answer is read from its start. A booking
+  // to confirm shows its end: every detail is in view above the keys.
   useEffect(() => {
-    turn.current?.scrollIntoView?.({ block: "start" }); // jsdom has none
+    if (confirm.current)
+      confirm.current.scrollIntoView?.({ block: "end" }); // jsdom has none
+    else turn.current?.scrollIntoView?.({ block: "start" });
   }, [lines]);
 
   async function run(said: string, work: (apply: (e: AgentEvent) => void) => Promise<void>) {
@@ -125,7 +131,6 @@ export default function App() {
     setSteps([]);
     setError(null);
     setPicked(null);
-    setPreview(null);
     setBusy(true);
     try {
       await work(apply);
@@ -134,6 +139,7 @@ export default function App() {
       return false;
     } finally {
       setBusy(false);
+      setPreview(null);
     }
     return true;
   }
@@ -153,6 +159,7 @@ export default function App() {
     if (!text) return box.current?.focus(); // Send is never disabled: an empty box gets the cursor
     if (busy) return;
     setDraft("");
+    setPreview(null);
     void say(text);
   }
 
@@ -170,9 +177,12 @@ export default function App() {
     setPicked(null);
   }
 
-  /** A press on a detail starts the message that changes it. */
+  /** A press on a detail starts the message that changes it. It never replaces what the user typed. */
   function change(start: string) {
-    setDraft(start);
+    if (!draft.trim() || draft === begun.current) {
+      setDraft(start);
+      begun.current = start;
+    }
     box.current?.focus();
   }
 
@@ -201,25 +211,26 @@ export default function App() {
     asked: Boolean(asked),
   });
   const lastUser = lines.findLastIndex((l) => l.role === "user");
+  const onMap = preview && !citiesOf(domain, known).length ? preview : { domain, known };
 
   return (
     <>
       <WorldMap
-        domain={started ? domain : (preview?.domain ?? null)}
-        known={started ? known : (preview?.known ?? {})}
+        domain={onMap.domain}
+        known={onMap.known}
         searching={busy && doing(steps) === "Searching"}
         panel={panel}
       />
       <div
         ref={panel}
-        className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0 [@media(max-height:30rem)]:max-lg:h-dvh ${started ? "h-[75dvh]" : "h-[66dvh]"}`}
+        className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0 ${started ? "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh" : "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh"}`}
       >
         <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
           <h1 className="font-bold">BookingDesk</h1>
           {started && (
             <button
               type="button"
-              className="min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4"
+              className="min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed"
               disabled={busy}
               onClick={startOver}
             >
@@ -253,7 +264,10 @@ export default function App() {
                           className="min-h-13 w-full rounded-xl px-3 py-2 text-left font-semibold hover:bg-white hover:text-blue active:bg-white active:text-blue"
                           onPointerEnter={(e) => e.pointerType === "mouse" && setPreview(x)}
                           onFocus={() => setPreview(x)}
-                          onClick={() => void say(x.text)}
+                          onClick={() => {
+                            setPreview(x); // a touch has no hover
+                            void say(x.text);
+                          }}
                         >
                           {x.text}
                         </button>
@@ -292,6 +306,11 @@ export default function App() {
                           <Results options={options} picked={pick} onPick={setPicked} />
                           {/* The key stays in view above the message box when the list is long. */}
                           <div className="sticky bottom-0 -mx-5 bg-blue px-5 py-2 lg:-mx-6 lg:px-6">
+                            {/* On a phone the selected row can be out of view. The key says the name to a screen reader. */}
+                            <p aria-hidden="true" className="truncate pb-1.5 text-small font-semibold lg:hidden">
+                              Selected:{" "}
+                              {[nameOf(chosen), chosen.price ?? chosen.price_per_night].filter(Boolean).join(", ")}
+                            </p>
                             {chosen.link && chosen.site ? (
                               <OpenLink
                                 link={{ site: chosen.site, url: chosen.link }}
@@ -339,6 +358,7 @@ export default function App() {
 
               {state?.pending && (
                 <section
+                  ref={confirm}
                   aria-labelledby="confirm-heading"
                   className="mt-5 animate-wipe space-y-4 border-t-2 border-white pt-4"
                 >
@@ -347,7 +367,8 @@ export default function App() {
                   </h2>
                   <Details values={state.pending.args} />
                   <p className="text-small">Sample data: nothing real is booked.</p>
-                  <div className="flex flex-wrap gap-2">
+                  {/* In view on a phone too, where the details are longer than the room. With a gap of 2 they wrap at 320 px. */}
+                  <div className="sticky bottom-0 -mx-5 flex flex-wrap gap-1.5 bg-blue px-5 py-2 lg:-mx-6 lg:px-6">
                     <button
                       type="button"
                       className={key(solid === "confirm")}
@@ -380,19 +401,20 @@ export default function App() {
             </div>
           </div>
 
-          <form onSubmit={send} className="px-4 pt-2 pb-4 lg:px-5 lg:pb-5">
+          <form onSubmit={send} className="px-4 pt-3 pb-4 lg:px-5 lg:pb-5">
+            <label htmlFor="message" className="block px-1 pb-1.5 text-small font-semibold">
+              Message
+            </label>
             <div className="flex items-center gap-2 rounded-2xl border-2 border-white p-1.5 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-0">
               <input
                 id="message"
                 ref={box}
-                aria-label="Message"
-                placeholder={started ? "Change a detail" : "Fly from Delhi to Goa"}
                 value={draft}
                 maxLength={2000}
                 onChange={(e) => setDraft(e.target.value)}
                 autoComplete="off"
                 enterKeyHint="send"
-                className="min-h-12 min-w-0 grow bg-blue px-3 outline-none placeholder:text-white"
+                className="min-h-12 min-w-0 grow bg-blue px-3 outline-none"
               />
               <button type="submit" className={key(solid === "send")}>
                 Send

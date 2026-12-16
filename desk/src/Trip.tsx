@@ -24,11 +24,12 @@ function title(domain: Domain | null, f: Fields): string {
   return "Your request";
 }
 
-// The start of a message that changes one detail. The user types the rest.
+// The start of a message that changes one detail. The user types the rest. Each one is checked with
+// the local model: it ignored "Leave on ", "At " and, at times, "Go to ".
 const CHANGE: Record<string, string> = {
   origin_city: "Leave from ",
-  destination_city: "Go to ",
-  departure_date: "Leave on ",
+  destination_city: "Fly to ",
+  departure_date: "Departure date: ",
   return_date: "Return on ",
   destination: "Stay in ",
   check_in_date: "Check in on ",
@@ -36,7 +37,7 @@ const CHANGE: Record<string, string> = {
   cuisine: "Food: ",
   city: "In ",
   date: "On ",
-  time: "At ",
+  time: "Time: ",
   party_size: "Guests: ",
 };
 
