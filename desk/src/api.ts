@@ -76,7 +76,7 @@ async function toApiError(r: Response): Promise<ApiError> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { ...init, headers: { "Content-Type": "application/json" } });
   if (!r.ok) throw await toApiError(r);
-  return (await r.json()) as T;
+  return (r.status === 204 ? undefined : await r.json()) as T;
 }
 
 /** Only https links leave the page: the agent checks them too, this is the second check. */
@@ -149,5 +149,6 @@ const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POS
 export const agentApi = {
   health: () => request<Health>("/healthz"),
   select: (sid: string, index: number) => post<AgentEvent[]>(`/v1/agent/sessions/${sid}/select`, { index }),
+  remove: (sid: string) => request<void>(`/v1/agent/sessions/${sid}`, { method: "DELETE" }),
   confirm: (sid: string, accept: boolean) => post<AgentEvent[]>(`/v1/agent/sessions/${sid}/confirm`, { accept }),
 };

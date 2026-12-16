@@ -44,8 +44,19 @@ describe("Trace", () => {
     expect(screen.getByText("asks for check in date")).toBeInTheDocument();
   });
 
+  it("says who chose the step, and who wrote an answer", () => {
+    const plan = { type: "step", step: "plan", tool: null } as const;
+    const { rerender } = render(<Trace steps={[{ ...plan, by: "gemma", tokens: 90 }]} />);
+    expect(screen.getByText("The Gemini API wrote the answer")).toBeInTheDocument();
+    rerender(<Trace steps={[{ ...plan, by: "rules", error: "unavailable" }]} />);
+    expect(screen.getByText("Rules chose a fixed answer (Gemini API: unavailable)")).toBeInTheDocument();
+    rerender(<Trace steps={[{ ...plan, by: "rules", error: "not needed", tool: "SearchHotel" }]} />);
+    expect(screen.getByText("Rules chose SearchHotel")).toBeInTheDocument();
+  });
+
   it("says what the agent does now from the last finished step", () => {
     expect(doing([])).toBe("Reading your message");
+    expect(doing([{ type: "step", step: "extract" }])).toBe("Writing the answer"); // a search starts at once
     expect(doing([{ type: "step", step: "plan", tool: "SearchHotel" }])).toBe("Searching");
     expect(doing([{ type: "step", step: "plan", tool: null }])).toBe("Writing the answer");
   });

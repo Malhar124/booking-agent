@@ -40,6 +40,7 @@ const EXAMPLES: { text: string; domain: Domain; known: Fields }[] = [
   { text: "Italian food in San Jose", domain: "restaurant", known: { city: "San Jose" } },
 ];
 const OFFLINE = "The agent is not reachable. Start it with make dev.";
+const LOADING = "The language model is loading. It takes up to a minute after a start.";
 const FLIGHT_PRICES = "Prices that Aviasales users found in the last 48 hours. The site shows the price now.";
 const SOURCES: Record<string, string> = {
   SearchOnewayFlight: FLIGHT_PRICES,
@@ -51,6 +52,8 @@ const GOOGLE_FLIGHTS = "Prices from Google Flights. The site shows the price now
 const source = (s: AgentState) =>
   s.results[0]?.site === "Google Flights" ? GOOGLE_FLIGHTS : SOURCES[s.searched ?? ""];
 const FLIGHTS = { travelpayouts: "recent prices", hasdata: "live prices", link: "a search on Aviasales" };
+const TEXT_KEY =
+  "min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed";
 const DOMAINS: unknown[] = ["flight", "hotel", "restaurant"] satisfies Domain[];
 
 function Status({ health }: { health: Health | null | undefined }) {
@@ -105,7 +108,19 @@ export default function App() {
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    agentApi.health().then(setHealth, () => setHealth(null));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let here = true;
+    async function check() {
+      const now = await agentApi.health().catch(() => null);
+      if (!here) return;
+      setHealth(now);
+      if (now?.model !== "ok") timer = setTimeout(check, 3000); // until the model can answer
+    }
+    void check();
+    return () => {
+      here = false;
+      clearTimeout(timer);
+    };
   }, []);
   // Each turn starts at the top of the conversation, so a long answer is read from its start. A booking
   // to confirm shows its end: every detail is in view above the keys.
@@ -181,6 +196,19 @@ export default function App() {
     setPicked(null);
   }
 
+  async function remove() {
+    if (!window.confirm("Delete this conversation? You cannot get it back.")) return;
+    setBusy(true);
+    try {
+      await agentApi.remove(sid.current!);
+      startOver();
+    } catch {
+      setError("The conversation was not deleted. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** A press on a detail starts the message that changes it. It never replaces what the user typed. */
   function change(start: string) {
     if (!draft.trim() || draft === begun.current) {
@@ -232,14 +260,16 @@ export default function App() {
         <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
           <h1 className="font-bold">BookingDesk</h1>
           {started && (
-            <button
-              type="button"
-              className="min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed"
-              disabled={busy}
-              onClick={startOver}
-            >
-              New request
-            </button>
+            <div className="flex gap-5">
+              {state && (
+                <button type="button" className={TEXT_KEY} disabled={busy} onClick={() => void remove()}>
+                  Delete
+                </button>
+              )}
+              <button type="button" className={TEXT_KEY} disabled={busy} onClick={startOver}>
+                New request
+              </button>
+            </div>
           )}
         </header>
         {started && (
@@ -406,6 +436,9 @@ export default function App() {
           </div>
 
           <form onSubmit={send} className="px-4 pt-3 pb-4 lg:px-5 lg:pb-5">
+            <p role="status" className="px-1 text-small not-empty:pb-2">
+              {health?.model === "down" && LOADING}
+            </p>
             <label htmlFor="message" className="block px-1 pb-1.5 text-small font-semibold">
               Message
             </label>

@@ -18,8 +18,9 @@ function describe(s: StepEvent): [string, string] {
       return ["Fields", (dropped ? `${kept}. Dropped, not in the message: ${dropped}` : kept) + option];
     }
     case "plan": {
-      const who = s.by === "gemma" ? "Gemini API" : `Rules (Gemini API: ${String(s.error)})`;
-      return ["Plan", `${who} chose ${s.tool ? String(s.tool) : "a reply"}`];
+      if (s.by === "gemma") return ["Plan", "The Gemini API wrote the answer"];
+      const why = s.error === "not needed" ? "" : ` (Gemini API: ${String(s.error)})`;
+      return ["Plan", `Rules chose ${s.tool ? String(s.tool) : "a fixed answer"}${why}`];
     }
     case "tool": {
       const intent = String(s.intent);
@@ -71,6 +72,5 @@ export function doing(steps: StepEvent[]): string {
   const last = steps.at(-1);
   if (!last) return "Reading your message";
   if (last.step === "route") return "Picking out the details";
-  if (last.step === "extract") return "Choosing what to do next";
   return /^(Search|Find)/.test(String(last.tool)) ? "Searching" : "Writing the answer";
 }

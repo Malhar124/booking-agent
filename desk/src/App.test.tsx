@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentState } from "./api";
 import App from "./App";
 
 const SID = "a".repeat(32);
-const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link" };
+const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link", model: "ok" };
 const EMPTY: AgentState = {
   domain: "restaurant",
   intents: {},
@@ -64,6 +64,7 @@ async function say(text: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   Reflect.deleteProperty(Element.prototype, "scrollIntoView"); // jsdom has none
 });
 
@@ -73,7 +74,7 @@ describe("App", () => {
       sse([
         ["step", { type: "step", step: "route", domain: "restaurant", path: "local", latency_ms: 1650 }],
         ["step", { type: "step", step: "extract", values: { city: "San Jose" }, dropped: { date: "today" } }],
-        ["step", { type: "step", step: "plan", by: "rules", error: "no_key", tool: "FindRestaurants" }],
+        ["step", { type: "step", step: "plan", by: "rules", error: "not needed", tool: "FindRestaurants" }],
         ["step", { type: "step", step: "tool", intent: "FindRestaurants", args: {}, found: 1 }],
         ["reply", reply("I found these options:\n1. Il Forno: cuisine Italian\nChoose one to book it.", SEARCHED)],
       ]),
@@ -92,7 +93,7 @@ describe("App", () => {
     const trace = screen.getByText("How this answer was made").closest("details")!;
     expect(within(trace).getByText("by the local model")).toBeInTheDocument();
     expect(within(trace).getByText(/Dropped, not in the message: date: today/)).toBeInTheDocument();
-    expect(within(trace).getByText(/Rules \(Gemini API: no_key\)/)).toBeInTheDocument();
+    expect(within(trace).getByText("Rules chose FindRestaurants")).toBeInTheDocument();
     expect(screen.getByText(/Sample restaurants from the SGD dataset/)).toBeInTheDocument();
 
     const scrolled: Element[] = [];
@@ -312,6 +313,60 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("button", { name: "7 pm" }));
     expect(await screen.findByRole("region", { name: "Confirm this booking" })).toBeInTheDocument();
     expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ message: "7 pm", session_id: SID });
+  });
+
+  it("says that the language model is loading until it is ready", async () => {
+    vi.useFakeTimers();
+    const answers = [{ ...HEALTH, model: "down" }, new TypeError("down"), HEALTH];
+    const fetch = vi.fn(() => {
+      const a = answers.shift()!;
+      return a instanceof Error ? Promise.reject(a) : Promise.resolve(json(a));
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<App />);
+    const loading = () => screen.queryByText(/The language model is loading/);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(loading()).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByText(/The agent is not reachable/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(loading()).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Live prices" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(fetch).toHaveBeenCalledTimes(3); // ready: no more questions
+  });
+
+  it("deletes the conversation after the user agrees", async () => {
+    const calls = stubFetch(
+      sse([["reply", reply("Hello.", {})]]),
+      new Response(null, { status: 204 }),
+      sse([["reply", reply("Hello again.", {})]]),
+    );
+    const agree = vi.fn(() => false);
+    vi.stubGlobal("confirm", agree);
+    render(<App />);
+    await say("hi");
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(calls()).toHaveLength(1); // the user said no
+    expect(screen.getByText("Hello.")).toBeInTheDocument();
+
+    agree.mockReturnValue(true);
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("list", { name: "Examples" })).toBeInTheDocument();
+    expect(calls()[1]).toEqual([`/v1/agent/sessions/${SID}`, expect.objectContaining({ method: "DELETE" })]);
+    await say("hi");
+    await screen.findByText("Hello again.");
+    expect(JSON.parse(String(calls()[2]![1].body)).session_id).toBeNull();
+  });
+
+  it("keeps the conversation on the page when it could not be deleted", async () => {
+    stubFetch(sse([["reply", reply("Hello.", {})]]), new Response("", { status: 500 }));
+    vi.stubGlobal("confirm", () => true);
+    render(<App />);
+    await say("hi");
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The conversation was not deleted.");
+    expect(screen.getByText("Hello.")).toBeInTheDocument();
   });
 
   it("starts a new session on a new request", async () => {
