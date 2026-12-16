@@ -213,6 +213,19 @@ def test_mock_cloud_real_mode_forwards_to_an_openai_compatible_api(tmp_path):
     assert seen["body"]["response_format"] == {"type": "json_object"}
 
 
+def test_only_the_cloud_timeout_setting_limits_a_cloud_call(tmp_path):
+    seen = {}
+
+    def cloud(request: httpx.Request) -> httpx.Response:
+        seen.update(request.extensions["timeout"])
+        text = '{"item":"shirt","quantity":2,"size":"M","city":"Pune"}'
+        return httpx.Response(200, json={"text": text, "tokens": 17})
+
+    with make_client(tmp_path, cloud=httpx.MockTransport(cloud)) as c:
+        assert generate(c).json()["path"] == "cloud"
+    assert seen["read"] is None  # httpx stops at 5 s by default, also when the setting is longer
+
+
 def test_bench_is_404_until_the_benchmarks_ran_then_served(tmp_path):
     with make_client(tmp_path) as c:
         r = c.get("/v1/bench")

@@ -37,8 +37,10 @@ class CloudClient:
             "temperature": temperature,
         }
         try:
-            # wait_for, not httpx timeouts: it also bounds in-process ASGI transports.
-            r = await asyncio.wait_for(self.http.post("/v1/generate", json=body), self.timeout_s)
+            # wait_for, not httpx timeouts: it also bounds in-process ASGI transports. timeout=None:
+            # the httpx default of 5 s would win over a longer timeout_s.
+            call = self.http.post("/v1/generate", json=body, timeout=None)
+            r = await asyncio.wait_for(call, self.timeout_s)
         except TimeoutError as e:
             raise CloudError("cloud_timeout") from e
         except httpx.HTTPError as e:
