@@ -9,9 +9,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import jsonschema
 from jsonschema.exceptions import SchemaError as _JsonSchemaError
 from jsonschema.protocols import Validator
+from jsonschema.validators import Draft202012Validator, validator_for
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 _ANNOTATIONS = {"$schema", "$id", "$comment", "title", "description", "default", "examples"}
 _KEYWORDS = _ANNOTATIONS | {
@@ -105,19 +107,26 @@ class Obj(Node):
         return self.children[i].shortest + self.tail(i + 1)
 
 
+def validator(schema: Any) -> Validator:
+    """The validator of the schema's own draft. The empty registry matters: by default jsonschema
+    sends a request to each external "$ref", so a schema could make the gateway call any address."""
+    cls = validator_for(schema, default=Draft202012Validator)
+    return cls(schema, registry=Registry())
+
+
 def compile_schema(schema: Any) -> Node:
     """Compile a JSON Schema to a grammar node. Raises SchemaError for anything unsupported."""
     if not isinstance(schema, dict):
         raise SchemaError("#: schema must be a JSON object")
-    cls = jsonschema.validators.validator_for(schema, default=jsonschema.Draft202012Validator)
+    root = validator(schema)
     try:
-        cls.check_schema(schema)
+        root.check_schema(schema)
     except _JsonSchemaError as e:
         raise SchemaError(f"invalid JSON Schema: {e.message}") from e
-    return _compile(schema, "#", cls)
+    return _compile(schema, "#", root)
 
 
-def _compile(s: Any, path: str, cls: type[Validator]) -> Node:
+def _compile(s: Any, path: str, root: Validator) -> Node:
     if not isinstance(s, dict):
         raise SchemaError(f"{path}: schema must be a JSON object")
     unsupported = sorted(set(s) - _KEYWORDS)
@@ -129,7 +138,7 @@ def _compile(s: Any, path: str, cls: type[Validator]) -> Node:
     if t is not None and not (isinstance(t, str) and t in _TYPES):
         raise SchemaError(f"{path}: 'type' must be one of {sorted(_TYPES)}; lists are unsupported")
     if "enum" in s or "const" in s:
-        return _literal(s, path, cls)
+        return _literal(s, path, root)
     if t is None:
         raise SchemaError(f"{path}: schema needs 'type', 'enum' or 'const'")
     if t == "string":
@@ -141,40 +150,43 @@ def _compile(s: Any, path: str, cls: type[Validator]) -> Node:
     if t == "null":
         return Lit((b"null",))
     if t == "array":
-        return _array(s, path, cls)
-    return _object(s, path, cls)
+        return _array(s, path, root)
+    return _object(s, path, root)
 
 
-def _literal(s: dict[str, Any], path: str, cls: type[Validator]) -> Lit:
+def _literal(s: dict[str, Any], path: str, root: Validator) -> Lit:
     candidates = s["enum"] if "enum" in s else [s["const"]]
     # Keep only values valid against the whole node, so type + enum + const combine correctly.
-    validator = cls(s)
-    values = dict.fromkeys(_encode(v, path) for v in candidates if validator.is_valid(v))
+    node = root.evolve(schema=s)
+    try:
+        values = dict.fromkeys(_encode(v, path) for v in candidates if node.is_valid(v))
+    except Unresolvable as e:
+        raise SchemaError(f"{path}: a '$ref' cannot be resolved: {e}") from e
     if not values:
         raise SchemaError(f"{path}: no 'enum'/'const' value is valid for this schema")
     return Lit(tuple(values))
 
 
-def _array(s: dict[str, Any], path: str, cls: type[Validator]) -> Arr:
+def _array(s: dict[str, Any], path: str, root: Validator) -> Arr:
     if not isinstance(s.get("items"), dict):
         raise SchemaError(f"{path}: arrays need 'items' as one schema object")
     lo = int(s.get("minItems", 0))
     hi = None if s.get("maxItems") is None else int(s["maxItems"])
     if hi is not None and hi < lo:
         raise SchemaError(f"{path}: maxItems is below minItems")
-    item = _compile(s["items"], f"{path}/items", cls)
+    item = _compile(s["items"], f"{path}/items", root)
     if lo * (len(item.shortest) + 1) > MAX_SHORTEST:  # before it is built: it can fill the memory
         raise SchemaError(f"{path}: the shortest valid output is over {MAX_SHORTEST} bytes")
     return Arr(item, lo, hi)
 
 
-def _object(s: dict[str, Any], path: str, cls: type[Validator]) -> Obj:
+def _object(s: dict[str, Any], path: str, root: Validator) -> Obj:
     props: dict[str, Any] = s.get("properties", {})
     required = set(s.get("required", []))
     missing = sorted(required - set(props))
     if missing:
         raise SchemaError(f"{path}: required properties not in 'properties': {missing}")
-    children = [_compile(v, f"{path}/properties/{k}", cls) for k, v in props.items()]
+    children = [_compile(v, f"{path}/properties/{k}", root) for k, v in props.items()]
     keys = [_encode(k, path) + b":" for k in props]
     return Obj(keys, children, [k in required for k in props])
 

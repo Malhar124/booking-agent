@@ -8,9 +8,9 @@ from functools import lru_cache
 from typing import Any
 
 from jsonschema.protocols import Validator
-from jsonschema.validators import Draft202012Validator, validator_for
+from referencing.exceptions import Unresolvable
 
-from gateway.grammar.schema_to_cfg import Node, compile_schema
+from gateway.grammar.schema_to_cfg import Node, compile_schema, validator
 
 
 def canonical_json(schema: Any) -> str:
@@ -29,10 +29,12 @@ def grammar_for(canonical: str) -> Node:
 
 @lru_cache(maxsize=256)
 def _validator(canonical: str) -> Validator:
-    schema = json.loads(canonical)
-    return validator_for(schema, default=Draft202012Validator)(schema)
+    return validator(json.loads(canonical))
 
 
 def is_valid(output: Any, canonical: str) -> bool:
     """The final check on every path (spec 6.2 step 7), also after constrained decoding."""
-    return bool(_validator(canonical).is_valid(output))
+    try:
+        return bool(_validator(canonical).is_valid(output))
+    except Unresolvable:  # an external "$ref" that no valid answer needs
+        return False

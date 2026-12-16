@@ -1,5 +1,6 @@
 import pytest
 
+from gateway.core.schema_canon import canonical_json, is_valid
 from gateway.grammar.schema_to_cfg import Lit, Obj, SchemaError, compile_schema
 
 ORDER = {
@@ -38,6 +39,20 @@ def test_enum_keeps_only_values_that_are_valid_for_the_node():
     node = compile_schema({"type": "integer", "enum": [1, "a", 2.5, True, 1]})
     assert isinstance(node, Lit)
     assert node.values == (b"1",)
+
+
+def test_a_schema_cannot_make_the_gateway_call_an_address(monkeypatch):
+    calls = []
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: calls.append(a))
+    schema = {
+        "type": "array",
+        "items": {"$ref": "http://127.0.0.1:1/internal"},
+        "enum": [["a"], []],
+    }
+    with pytest.raises(SchemaError, match="cannot be resolved"):
+        compile_schema(schema)
+    assert is_valid(["a"], canonical_json(schema)) is False
+    assert calls == []
 
 
 def test_literals_keep_utf8_and_escape_lone_surrogates():
