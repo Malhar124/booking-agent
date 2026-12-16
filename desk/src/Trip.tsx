@@ -93,7 +93,7 @@ export const ask = (slot: string, said: string) => ASKS[slot] ?? said;
 const CHOICES: Record<string, [string, string][]> = {
   cuisine: ["Italian", "Japanese", "Mexican", "Indian", "Seafood"].map((c) => [c, c]),
   time: ["6 pm", "7 pm", "8 pm", "9 pm"].map((t) => [t, t]),
-  number_of_days: [1, 2, 3, 4, 5, 7].map((n) => [`${n} ${n === 1 ? "night" : "nights"}`, `${n} days`]),
+  number_of_days: [["1 night", "1 day"], ...[2, 3, 4, 5, 7].map((n): [string, string] => [`${n} nights`, `${n} days`])],
 };
 
 /** "2027-03-10" as the agent reads dates: "March 10th". */

@@ -39,5 +39,8 @@ describe("QuickAnswers", () => {
     render(<QuickAnswers slot="number_of_days" onSay={say} />);
     await userEvent.click(screen.getByRole("button", { name: "3 nights" }));
     expect(say).toHaveBeenCalledWith("3 nights", "3 days");
+    // The extractor reads "1 days" as it stands, and the agent then finds no count in it.
+    await userEvent.click(screen.getByRole("button", { name: "1 night" }));
+    expect(say).toHaveBeenCalledWith("1 night", "1 day");
   });
 });
