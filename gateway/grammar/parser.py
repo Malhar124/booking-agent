@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from gateway.grammar.schema_to_cfg import Arr, Lit, Node, Num, Obj, Str
+from gateway.grammar.schema_to_cfg import Alt, Arr, Lit, Node, Num, Obj, Str
 
 Frame = tuple[Any, ...]
 State = tuple[Frame, ...]
 
-STR, NUM, LIT, ARR, OBJ, _PUSH = range(6)
+STR, NUM, LIT, ARR, OBJ, ALT, _PUSH = range(7)
 _DONE: Frame = ("done",)  # the frame consumed the byte and is complete
 _PASS: Frame = ("pass",)  # the frame is complete; the byte belongs to the parent
 
@@ -54,6 +54,8 @@ def _start(node: Node) -> Frame:
         return (LIT, node.values, 0)
     if isinstance(node, Arr):
         return (ARR, node, 0, -1)
+    if isinstance(node, Alt):
+        return (ALT, node)
     return (OBJ, node, 0, -1, (), 0)
 
 
@@ -161,7 +163,17 @@ def _obj(f: Frame, b: int) -> Frame | None:
     return _DONE if b == 0x7D and st == 0 and node.can_close[idx] else None
 
 
-_STEP = (_str, _num, _lit, _arr, _obj)
+# Choice frame: (ALT, node), before the first byte. That byte picks the node, so the frame of the
+# picked node takes its place.
+def _alt(f: Frame, b: int) -> Frame | None:
+    node = f[1].by_byte.get(b)
+    if node is None:
+        return None
+    start = _start(node)
+    return _STEP[start[0]](start, b)
+
+
+_STEP = (_str, _num, _lit, _arr, _obj, _alt)
 
 
 def _after_child(parent: Frame) -> Frame:
@@ -249,6 +261,9 @@ def _finish(f: Frame) -> bytes:
         if f[3] == 0 and arr.min_items == 0:
             return b"]"
         return arr.item.shortest + _finish((ARR, arr, min(count + 1, arr.cap), 1))
+    if tag == ALT:
+        alt: Alt = f[1]
+        return alt.shortest
     obj: Obj = f[1]
     idx: int = f[2]
     ost: int = f[3]

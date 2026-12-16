@@ -92,8 +92,14 @@ def blocker(text: str) -> str:
         msg = str(e).split(": ", 1)[-1]
         if m := re.match(r"unsupported keyword\(s\): ([^,]+)", msg):
             return f"keyword {m[1]}"
-        if "lists are unsupported" in msg:
-            return "type list"
+        if "start the same" in msg:
+            return "choices that start the same"
+        if "cannot be used with" in msg:
+            return f"other keywords with {msg.split()[-1]}"
+        if "is recursive" in msg:
+            return "recursive $ref"
+        if "is supported as '$ref'" in msg or "points to nothing" in msg:
+            return "$ref to another document, or to nothing"
         if "needs 'type'" in msg:
             return "no type (any value)"
         if "additionalProperties" in msg:

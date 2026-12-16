@@ -92,4 +92,21 @@ def _object(child: st.SearchStrategy[dict]) -> st.SearchStrategy[dict]:
     return st.dictionaries(_TEXT, child, max_size=4).flatmap(with_required)
 
 
-SCHEMAS = st.recursive(_LEAF, lambda c: _array(c) | _object(c), max_leaves=8)
+_TYPE_LIST = st.lists(
+    st.sampled_from(["string", "number", "integer", "boolean", "null"]), min_size=1, unique=True
+).map(lambda t: {"type": t})
+
+
+def _nested(child: st.SearchStrategy[dict]) -> st.SearchStrategy[dict]:
+    plain = _array(child) | _object(child)
+    return plain | plain.map(lambda s: {"anyOf": [s, {"type": "null"}, {"type": "string"}]})
+
+
+def _pair_of_refs(schema: dict) -> dict:
+    ref = {"$ref": "#/$defs/x"}
+    two = {"type": "object", "properties": {"a": ref, "b": ref}, "required": ["a"]}
+    return {**two, "$defs": {"x": schema}}
+
+
+_TREES = st.recursive(_LEAF | _TYPE_LIST, _nested, max_leaves=8)
+SCHEMAS = _TREES | _TREES.map(_pair_of_refs)
