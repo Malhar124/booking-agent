@@ -68,3 +68,16 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "planner": "rules", "flights": "link", "hotels": "link"}
     assert client.get("/healthz").json() == health
+
+
+@pytest.mark.parametrize(
+    ("keys", "flights"),
+    [
+        ({"hasdata_api_key": "h"}, "hasdata"),
+        ({"hasdata_api_key": "h", "travelpayouts_token": "t"}, "travelpayouts"),
+    ],
+)
+def test_healthz_names_the_first_source_of_flights(tmp_path, keys, flights):
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **keys)
+    with TestClient(create_app(settings, DATASET, FakeGate({}), FakeGemma())) as c:
+        assert c.get("/healthz").json()["flights"] == flights

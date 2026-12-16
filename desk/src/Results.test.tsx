@@ -35,6 +35,12 @@ describe("cheapest", () => {
   });
 });
 
+describe("cheapest, for a price in total", () => {
+  it("reads the number before the words", () => {
+    expect(cheapest([{ price: "584 USD in total" }, { price: "316 USD in total" }])).toBe(1);
+  });
+});
+
 describe("Results", () => {
   const flight = {
     airlines: "Alaska Airlines",
@@ -56,6 +62,18 @@ describe("Results", () => {
     show({ ...flight, inbound_departure_time: "18:59", return_stops: "0" });
     expect(screen.getByText("Out: EWR to SNA, 1 stop")).toBeVisible();
     expect(screen.getByText("Return: Nonstop")).toBeVisible();
+  });
+
+  it("says where to choose the return flight when the service gives only the way out", () => {
+    show({ ...flight, return_flight: "choose it on Google Flights" });
+    expect(screen.getByText("Out: EWR to SNA, 1 stop")).toBeVisible();
+    expect(screen.getByText("Return: choose it on Google Flights")).toBeVisible();
+  });
+
+  it("puts the words after a price on a small line, so that the name keeps its width", () => {
+    show({ ...flight, price: "316 USD in total" });
+    expect(screen.getByText("316 USD")).toBeVisible();
+    expect(screen.getByText("in total")).toHaveClass("text-small");
   });
 
   it("says where to find the return stops when the service gives none", () => {

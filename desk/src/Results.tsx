@@ -53,6 +53,7 @@ function about(o: Fields): string[] {
   if (o.outbound_departure_time) {
     const airports = o.origin_airport && `${o.origin_airport} to ${o.destination_airport}`;
     const out = list(airports, o.number_stops && stops(o.number_stops));
+    if (o.return_flight) return [`Out: ${out}`, `Return: ${o.return_flight}`];
     if (!o.inbound_departure_time) return [out];
     return [out && `Out: ${out}`, o.return_stops ? `Return: ${stops(o.return_stops)}` : "Return stops: see site"];
   }
@@ -68,7 +69,8 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
       <legend className="sr-only">Options</legend>
       {options.map((o, n) => {
         const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean);
-        const price = o.price ?? o.price_per_night;
+        const [price, total] = (o.price ?? o.price_per_night)?.split(/ (?=in total$)/) ?? [];
+        const per = total ?? (o.price_per_night && "per night");
         return (
           <label
             key={n}
@@ -107,7 +109,7 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
                 ) : (
                   <span className="block first-letter:uppercase">{o.price_range}</span>
                 )}
-                {o.price_per_night && <span className="block text-small font-normal">per night</span>}
+                {per && <span className="block text-small font-normal">{per}</span>}
               </span>
             )}
           </label>

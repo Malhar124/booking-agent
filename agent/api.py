@@ -47,8 +47,8 @@ class AgentSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     gemini_api_key: SecretStr = SecretStr("")
-    travelpayouts_token: SecretStr = SecretStr("")  # empty: flights give an Aviasales link
-    hasdata_api_key: SecretStr = SecretStr("")  # empty: hotels give a Booking.com link
+    travelpayouts_token: SecretStr = SecretStr("")  # recent flight prices, asked first
+    hasdata_api_key: SecretStr = SecretStr("")  # hotels, and flights with no recent price
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
@@ -193,11 +193,12 @@ def create_app(
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
+        hasdata = "hasdata" if cfg.hasdata_api_key.get_secret_value() else "link"
         return {
             "status": "ok",
             "planner": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
-            "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else "link",
-            "hotels": "hasdata" if cfg.hasdata_api_key.get_secret_value() else "link",
+            "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else hasdata,
+            "hotels": hasdata,
         }
 
     return app

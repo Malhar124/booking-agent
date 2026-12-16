@@ -46,7 +46,7 @@ export type AgentEvent = StepEvent | ReplyEvent;
 export interface Health {
   status: string;
   planner: "gemma" | "rules";
-  flights: "travelpayouts" | "link";
+  flights: "travelpayouts" | "hasdata" | "link";
   hotels: "hasdata" | "link";
 }
 

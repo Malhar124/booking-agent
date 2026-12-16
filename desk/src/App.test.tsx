@@ -158,6 +158,22 @@ describe("App", () => {
     expect(screen.getByText(/found in the last 48 hours/)).toBeInTheDocument();
   });
 
+  it("names Google Flights as the source of its prices", async () => {
+    const google = { ...FLIGHT, link: "https://www.google.com/travel/flights/search?tfs=a", site: "Google Flights" };
+    const flights = { results: [google], searched: "SearchOnewayFlight", intents: { flight: "SearchOnewayFlight" } };
+    stubFetch(
+      sse([
+        ["step", { type: "step", step: "tool", intent: "SearchOnewayFlight", args: {}, found: 1 }],
+        ["reply", reply("I found these options:", { ...flights, domain: "flight" })],
+      ]),
+    );
+    render(<App />);
+    await say("a flight from New York to Chicago");
+    expect(await screen.findByRole("link", { name: /^Open on Google Flights/ })).toHaveAttribute("href", google.link);
+    expect(screen.getByText("Prices from Google Flights. The site shows the price now.")).toBeInTheDocument();
+    expect(screen.queryByText(/found in the last 48 hours/)).not.toBeInTheDocument();
+  });
+
   it("chooses the selected restaurant", async () => {
     const two = [OPTION, { restaurant_name: "Zola", city: "San Jose", cuisine: "Italian" }];
     const zola = { ...PENDING, args: { ...ARGS, restaurant_name: "Zola" } };

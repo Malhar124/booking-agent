@@ -60,6 +60,7 @@ SEARCHES = {
             "number_stops",
             "inbound_departure_time",
             "return_stops",
+            "return_flight",
             "price",
         ],
     ),

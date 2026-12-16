@@ -47,6 +47,10 @@ const SOURCES: Record<string, string> = {
   SearchHotel: "Prices from Google Hotels. The site shows the price now.",
   FindRestaurants: "Sample restaurants from the SGD dataset. A booking here is a demo: nothing real is booked.",
 };
+const GOOGLE_FLIGHTS = "Prices from Google Flights. The site shows the price now.";
+const source = (s: AgentState) =>
+  s.results[0]?.site === "Google Flights" ? GOOGLE_FLIGHTS : SOURCES[s.searched ?? ""];
+const FLIGHTS = { travelpayouts: "recent prices", hasdata: "live prices", link: "a search on Aviasales" };
 const DOMAINS: unknown[] = ["flight", "hotel", "restaurant"] satisfies Domain[];
 
 function Status({ health }: { health: Health | null | undefined }) {
@@ -55,7 +59,7 @@ function Status({ health }: { health: Health | null | undefined }) {
     <section aria-label="Live prices">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small">
         {[
-          ["Flights", health.flights === "travelpayouts" ? "recent prices" : "a search on Aviasales"],
+          ["Flights", FLIGHTS[health.flights]],
           ["Hotels", health.hotels === "hasdata" ? "live prices" : "a search on Booking.com"],
           ["Restaurants", "sample data"],
         ].map(([name, what]) => (
@@ -329,7 +333,7 @@ export default function App() {
                               </button>
                             )}
                           </div>
-                          <p className="text-small">{SOURCES[state!.searched!]}</p>
+                          <p className="text-small">{source(state!)}</p>
                         </>
                       )}
                       {l.options && !open && <p className="text-small">{l.options.map(nameOf).join(", ")}</p>}

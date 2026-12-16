@@ -1,7 +1,9 @@
+import json
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import pytest
 
 from agent.travel import Travel, safe_link
 
@@ -58,22 +60,57 @@ HOTELS = [
     },  # not https: a Booking.com search instead
     {"link": "https://no-name.example/"},
 ]
+AIRPORTS = {  # the place lookup, for airports only
+    "New York": [
+        {"type": "airport", "code": "JFK", "city_code": "NYC", "weight": 16358},
+        {"type": "airport", "code": "LGA", "city_code": "NYC", "weight": 3968},
+        {"type": "airport", "code": "JRB", "city_code": "NYC", "weight": 1},  # no airline flights
+        {"type": "airport", "code": "ORF", "city_code": "ORF", "weight": 900},  # another city
+    ]
+}
+
+
+def leg(airline, start, at, end):
+    return {
+        "airline": airline,
+        "departureAirport": {"id": start, "name": "A", "time": f"2027-03-05 {at}"},
+        "arrivalAirport": {"id": end, "name": "B", "time": "2027-03-05 23:10"},
+    }
+
+
+GOOGLE_URL = "https://www.google.com/travel/flights/search?tfs=abc"
+GOOGLE = {  # as HasData sends it: one hour digit, two lists
+    "requestMetadata": {"status": "ok", "url": GOOGLE_URL},
+    "bestFlights": [{"price": 1239, "flights": [leg("Alaska", "JFK", "7:00", "ORD")]}],
+    "otherFlights": [
+        {
+            "price": 180,
+            "flights": [leg("United", "LGA", "18:40", "DEN"), leg("Delta", "DEN", "21:00", "MDW")],
+        },
+        {"flights": [leg("Frontier", "LGA", "9:00", "MDW")]},  # no price
+        {"price": 90, "flights": []},
+    ],
+}
+NO_PRICES = httpx.Response(200, json={"success": True, "data": []})
 ONE_WAY = {"origin_city": "New York", "destination_city": "Chicago", "departure_date": "March 5th"}
 STAY = {"destination": "San Diego", "check_in_date": "March 10th", "number_of_days": "3"}
 
 
-def travel(seen, token="tp-token", key="hd-key", prices=None, hotels=None):
+def travel(seen, token="tp-token", key="hd-key", prices=None, hotels=None, google=None):
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         url = request.url
         if url.host == "autocomplete.travelpayouts.com":
-            return httpx.Response(200, json=PLACES.get(url.params["term"], []))
+            table = AIRPORTS if url.params["types[]"] == "airport" else PLACES
+            return httpx.Response(200, json=table.get(url.params["term"], []))
         if url.path == "/data/en/airlines.json":
             return httpx.Response(200, json=AIRLINES)
         if url.path == "/aviasales/v3/prices_for_dates":
             return prices or httpx.Response(
                 200, json={"success": True, "currency": "usd", "data": TICKETS}
             )
+        if url.path == "/scrape/google/flights":
+            return google or httpx.Response(200, json=GOOGLE)
         if url.host == "api.hasdata.com":
             return hotels or httpx.Response(200, json={"status": "ok", "properties": HOTELS})
         return httpx.Response(404)
@@ -122,7 +159,7 @@ async def test_flights_come_from_travelpayouts_with_airline_names_and_aviasales_
 async def test_a_round_trip_sends_the_return_date_and_the_link_has_both_dates():
     seen = []
     trip = ONE_WAY | {"return_date": "March 10th", "passengers": "two"}
-    found = await travel(seen, token="").search("SearchRoundtripFlights", trip)
+    found = await travel(seen, token="", key="").search("SearchRoundtripFlights", trip)
     assert found.link == "https://www.aviasales.com/search/NYC0503CHI10032"
     assert found.options == [] and found.note == "Live flight prices are off."
     assert not [r for r in seen if r.url.host == "api.travelpayouts.com"]  # no token: no price call
@@ -145,12 +182,14 @@ async def test_an_airline_the_user_names_keeps_only_its_flights():
     assert [o["airlines"] for o in found.options] == ["Delta Air Lines"]
     found = await travel([]).search("SearchOnewayFlight", ONE_WAY | {"airlines": "dontcare"})
     assert len(found.options) == 2
-    found = await travel([]).search("SearchOnewayFlight", ONE_WAY | {"airlines": "Alaska Airlines"})
+    alaska = ONE_WAY | {"airlines": "Alaska Airlines"}
+    found = await travel([], key="").search("SearchOnewayFlight", alaska)
     assert found.note == "Aviasales has no recent Alaska Airlines price for this trip."
 
 
 async def test_a_failed_price_call_gives_the_search_link_and_says_why():
-    found = await travel([], prices=httpx.Response(500)).search("SearchOnewayFlight", ONE_WAY)
+    broken = travel([], key="", prices=httpx.Response(500))
+    found = await broken.search("SearchOnewayFlight", ONE_WAY)
     assert found.options == []
     assert found.note == "The flight price service did not answer."
     assert found.link == "https://www.aviasales.com/search/NYC0503CHI1"
@@ -158,16 +197,125 @@ async def test_a_failed_price_call_gives_the_search_link_and_says_why():
 
 async def test_a_refused_token_is_named():
     refused = httpx.Response(401, text="Unauthorized")  # as the API sends it
-    found = await travel([], prices=refused).search("SearchOnewayFlight", ONE_WAY)
+    found = await travel([], key="", prices=refused).search("SearchOnewayFlight", ONE_WAY)
     assert found.note == "The flight price service refused the token."
     assert found.link == "https://www.aviasales.com/search/NYC0503CHI1"
 
 
 async def test_no_recent_price_still_gives_the_search_link():
-    empty = httpx.Response(200, json={"success": True, "data": []})
-    found = await travel([], prices=empty).search("SearchOnewayFlight", ONE_WAY)
+    found = await travel([], key="", prices=NO_PRICES).search("SearchOnewayFlight", ONE_WAY)
     assert found.note == "Aviasales has no recent price for this trip."
     assert found.link
+
+
+async def test_google_flights_answers_when_travelpayouts_has_no_price():
+    seen = []
+    found = await travel(seen, prices=NO_PRICES).search("SearchOnewayFlight", ONE_WAY)
+    assert found.options == [  # the cheapest first
+        {
+            "airlines": "United, Delta",
+            "origin_airport": "LGA",
+            "destination_airport": "MDW",
+            "outbound_departure_time": "18:40",
+            "number_stops": "1",
+            "price": "180 USD",
+            "link": GOOGLE_URL,
+            "site": "Google Flights",
+        },
+        {
+            "airlines": "Alaska",
+            "origin_airport": "JFK",
+            "destination_airport": "ORD",
+            "outbound_departure_time": "07:00",
+            "number_stops": "0",
+            "price": "1,239 USD",
+            "link": GOOGLE_URL,
+            "site": "Google Flights",
+        },
+    ]
+    assert (found.site, found.link, found.note) == ("Google Flights", GOOGLE_URL, "")
+    call = next(r for r in seen if r.url.path == "/scrape/google/flights")
+    assert call.headers["x-api-key"] == "hd-key" and "hd-key" not in str(call.url)
+    assert dict(call.url.params) == {
+        "departureId": "JFK,LGA",  # Google Flights takes no city code such as NYC
+        "arrivalId": "CHI",  # the lookup knows no airport here: the city code must do
+        "outboundDate": "2027-03-05",
+        "type": "oneWay",
+        "travelClass": "economy",
+        "adults": "1",
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "sortBy": "price",
+    }
+
+
+async def test_a_travelpayouts_price_spends_no_credits():
+    seen = []
+    found = await travel(seen).search("SearchOnewayFlight", ONE_WAY)
+    assert found.site == "Aviasales" and found.options
+    assert not [r for r in seen if r.url.host == "api.hasdata.com"]
+
+
+async def test_google_flights_gets_the_return_date_the_cabin_and_the_travellers():
+    seen = []
+    trip = ONE_WAY | {"return_date": "March 10th", "seating_class": "First Class"}
+    found = await travel(seen, token="").search(
+        "SearchRoundtripFlights", trip | {"passengers": "2"}
+    )
+    sent = next(r for r in seen if r.url.path == "/scrape/google/flights").url.params
+    assert (sent["type"], sent["returnDate"]) == ("roundTrip", "2027-03-10")
+    assert (sent["travelClass"], sent["adults"]) == ("first", "2")
+    option = found.options[0]
+    assert option["price"] == "180 USD in total"  # Google shows the price of all travellers
+    assert option["return_flight"] == "choose it on Google Flights"
+
+
+async def test_a_named_airline_is_compared_by_its_whole_name():
+    def google(airline):
+        row = {"price": 300, "flights": [leg(airline, "JFK", "7:00", "ORD")]}
+        return httpx.Response(200, json=GOOGLE | {"bestFlights": [row], "otherFlights": []})
+
+    trip = ONE_WAY | {"airlines": "Air France"}
+    for airline, count in (("Air France", 1), ("Alaska Airlines", 0)):
+        both = travel([], prices=NO_PRICES, google=google(airline))
+        assert len((await both.search("SearchOnewayFlight", trip)).options) == count
+
+
+async def test_when_google_flights_has_no_answer_the_aviasales_search_stays():
+    no_link = httpx.Response(
+        200, json=GOOGLE | {"requestMetadata": {"url": "https://evil.example/"}}
+    )
+    for google, why in (
+        (httpx.Response(403), "has no credits left this month"),
+        (httpx.Response(401), "refused the key"),
+        (httpx.Response(400), "did not answer"),
+        (no_link, "did not answer"),
+        (
+            httpx.Response(200, json=GOOGLE | {"bestFlights": [], "otherFlights": None}),
+            "found no flight",
+        ),
+    ):
+        both = travel([], prices=NO_PRICES, google=google)
+        found = await both.search("SearchOnewayFlight", ONE_WAY)
+        first = "Aviasales has no recent price for this trip."
+        assert found.note == f"{first} The live price service {why}."
+        assert (found.options, found.site) == ([], "Aviasales")
+        assert found.link == "https://www.aviasales.com/search/NYC0503CHI1"
+
+
+async def test_with_only_the_hasdata_key_the_note_names_one_service():
+    empty = httpx.Response(200, json=GOOGLE | {"bestFlights": [], "otherFlights": []})
+    found = await travel([], token="", google=empty).search("SearchOnewayFlight", ONE_WAY)
+    assert found.note == "The live price service found no flight."
+
+
+@pytest.mark.parametrize("price", ["NaN", "Infinity", "0", "-5"])
+async def test_a_price_that_is_no_price_is_skipped(price):
+    text = json.dumps(GOOGLE).replace('"price": 180', f'"price": {price}')
+    both = travel([], prices=NO_PRICES, google=httpx.Response(200, text=text))
+    found = await both.search("SearchOnewayFlight", ONE_WAY)
+    assert [o["price"] for o in found.options] == ["1,239 USD"]
 
 
 async def test_a_date_that_cannot_be_read_asks_again_and_calls_nothing():
