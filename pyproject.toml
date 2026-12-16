@@ -37,6 +37,12 @@ python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
 
+# macOS only: CI runs on Linux without them, so both platforms read them as Any.
+[[tool.mypy.overrides]]
+module = ["mlx.*", "mlx_lm.*", "sentence_transformers.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["gateway/tests", "agent/tests"]
 asyncio_mode = "auto"

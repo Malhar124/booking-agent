@@ -27,7 +27,7 @@ e2e:
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
-	uv run mypy gateway/grammar gateway/core agent --exclude agent/tests
+	uv run mypy gateway agent --exclude tests
 	pnpm --dir web exec tsc --noEmit
 	pnpm --dir web format:check
 	pnpm --dir desk exec tsc --noEmit

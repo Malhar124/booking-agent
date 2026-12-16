@@ -199,7 +199,7 @@ def create_app(
                 r["schema_hash"],
                 CacheGroup(
                     schema_hash=r["schema_hash"],
-                    schema=json.loads(r["schema_json"]),
+                    schema_=json.loads(r["schema_json"]),
                     threshold=r["threshold"],
                     entries=[],
                 ),

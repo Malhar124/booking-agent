@@ -28,6 +28,7 @@ class FakeBackend:
         rng = np.random.default_rng(zlib.crc32(json.dumps(messages).encode()))
 
         def step(_token: int | None) -> np.ndarray[Any, Any]:
-            return rng.normal(size=len(_TOKENS)) + self._bias
+            logits: np.ndarray[Any, Any] = rng.normal(size=len(_TOKENS)) + self._bias
+            return logits
 
         return step
