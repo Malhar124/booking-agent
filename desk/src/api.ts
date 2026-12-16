@@ -48,6 +48,7 @@ export interface Health {
   planner: "gemma" | "rules";
   flights: "travelpayouts" | "hasdata" | "link";
   hotels: "hasdata" | "link";
+  model: "ok" | "down"; // whether the local model can answer now
 }
 
 export class ApiError extends Error {
