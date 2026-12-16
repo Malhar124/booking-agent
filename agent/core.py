@@ -28,6 +28,7 @@ Event = dict[str, Any]
 HISTORY = 6  # earlier messages Gemma sees (even, so they start with a user message)
 SHOWN = 3  # search results per answer
 LISTING = "I found these options:"  # the first line of an answer that lists results
+CONFIRM = "Please confirm."  # the start of an answer that shows a booking to confirm
 # search intent -> (booking intent, fields shown for each result; the first one names it)
 SEARCHES = {
     "FindRestaurants": (
@@ -148,6 +149,13 @@ BOOK_SAID = r"\b(book|booking|reserve|reservation|buy|purchase|secure)\b"
 BOOK_OFFERED = rf"[^.!?\n]*{BOOK_SAID}[^.!?\n]*\?"  # a question that offers a booking
 YES_SAID = r"\b(yes|yeah|yep|sure|ok|okay|please|go ahead|do it|that works|sounds good)\b"
 SEARCH_SAID = r"\b(find|search|look for|looking for|show me|other|another|different)\b"
+CLOSE_SAID = r"\b(thanks|thank you|bye|goodbye|that'?s (all|it)|that (is|was|will be) (all|it))\b"
+CLOSE_WORDS = set(  # a message with another word can hold a request or a value
+    "thanks thank you so very much a lot again bye goodbye good great nice day night one have "
+    "no nope not now ok okay alright that that's thats is was will be all it for the your help "
+    "i i'm im am done nothing else and just today needed need appreciate assistance helping "
+    "everything perfect".split()
+)
 ROUND_TRIP_SAID, ONE_WAY_SAID = r"round ?-?trip|\breturn", r"one ?-?way"
 
 
@@ -221,6 +229,24 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     return kept, dropped
 
 
+def closes(context: str, message: str) -> bool:
+    """Whether a message only says thanks or goodbye.
+
+    Both models fail on such a message: the local model read a city in "that is all", and the
+    planner repeated the last search or invented results.
+    """
+    said = message.lower().replace("\u2019", "'")
+    if "?" in said or not set(re.findall(r"[^\s.,!;:-]+", said)) <= CLOSE_WORDS:
+        return False
+    if context.startswith(CONFIRM) and not re.search(
+        r"\b(no|nope|not|nothing|bye|goodbye)\b", said
+    ):
+        return False  # "great, thank you" accepts the booking: show it again
+    if "?" in context and "anything else" not in context and re.search(YES_SAID, said):
+        return False  # "ok thanks" accepts the agent's offer
+    return re.search(CLOSE_SAID, said) is not None
+
+
 def named_option(
     results: list[dict[str, str]], searched: str | None, message: str
 ) -> dict[str, str] | None:
@@ -268,7 +294,18 @@ class Agent:
     async def turn(self, state: State, message: str) -> AsyncIterator[Event]:
         context = state.history[-1][1] if state.history else ""
         state.history.append(("user", message))
-        state.pending = None  # a new message replaces a booking that was not confirmed
+        waited, state.pending = state.pending, None  # a new message replaces an open booking
+        if closes(context, message):
+            yield {
+                "type": "step",
+                "step": "plan",
+                "tool": None,
+                "by": "rules",
+                "error": "not needed",
+            }
+            booked = "Nothing was booked. " if waited else ""
+            yield self._say(state, f"{booked}Is there anything else I can help you with?")
+            return
         before = state.model_dump(include={"domain", "intents", "slots"})
         try:
             out, meta = await self.gate.json(
@@ -431,7 +468,7 @@ class Agent:
         if intent["is_transactional"]:
             state.pending = {"domain": state.domain, "intent": name, "args": args}
             fields = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in args.items())
-            return f"Please confirm. {intent['description']}: {fields}.", {"args": args}
+            return f"{CONFIRM} {intent['description']}: {fields}.", {"args": args}
         if self.travel and name in LIVE:
             found = await self.travel.search(
                 name, args | {k: known[k] for k in NEEDS.get(name, [])}

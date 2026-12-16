@@ -3,7 +3,17 @@ import json
 import httpx
 import pytest
 
-from agent.core import Agent, Gate, GateError, State, ground, named_option, next_intent, search
+from agent.core import (
+    Agent,
+    Gate,
+    GateError,
+    State,
+    closes,
+    ground,
+    named_option,
+    next_intent,
+    search,
+)
 from agent.llm import LLMError, Reply
 from agent.tests.fixtures import (
     DATASET,
@@ -139,6 +149,52 @@ async def test_gate_errors_name_the_gateways_error_code():
     )
     with pytest.raises(GateError, match="400: max_tokens_too_small"):
         await gate.json("p", {"type": "object"}, 16)
+
+
+@pytest.mark.parametrize(
+    ("context", "message", "ends"),
+    [
+        ("I found these options:", "Thanks, bye", True),
+        ("Is there anything else?", "No, that is all. Thank you!", True),
+        ("Is there anything else?", "No, that\u2019s all", True),
+        ("I found these options:", "ok thanks, goodbye", True),
+        ("Please confirm. Reserve a table: time: 7 pm.", "No thanks", True),
+        ("Shall I search for hotels?", "ok thanks", False),  # this can mean yes
+        ("Please confirm. Reserve a table: time: 7 pm.", "okay, thank you", False),
+        ("Please confirm. Reserve a table: time: 7 pm.", "Great, thank you", False),
+        ("Is there anything else I can help you with?", "ok thanks", True),
+        ("I found these options:", "Perfect, thanks for everything", True),
+        ("I found these options:", "Thanks, make it 2 rooms", False),
+        ("I found these options:", "Thanks, book the first one", False),
+        ("I found these options:", "Thanks, \u092a\u0941\u0923\u0947", False),  # a city, in Hindi
+        ("Do you need wifi?", "No", False),  # this answers the question
+        ("I found these options:", "Is that all? Thanks", False),
+        ("", "", False),
+    ],
+)
+def test_a_close_is_only_thanks_or_goodbye(context, message, ends):
+    assert closes(context, message) is ends
+
+
+async def test_a_goodbye_calls_no_model_and_keeps_the_known_values():
+    said = "No, that is all. Thanks"
+    gate = FakeGate({said: {"city": "all"}})  # the local model read a city in "that is all"
+    agent = Agent(DATASET, gate, FakeGemma())  # a call would fail: it has no answer
+    state = State(domain="restaurant", intents={"restaurant": "FindRestaurants"})
+    state.slots = {"restaurant": dict(FIND)}
+    events = await say(agent, state, said)
+    assert state.slots["restaurant"] == FIND
+    assert [e["step"] for e in events[:-1]] == ["plan"]
+    assert events[-1]["text"] == "Is there anything else I can help you with?"
+
+
+async def test_a_goodbye_before_the_confirm_says_that_nothing_is_booked():
+    agent, state = Agent(DATASET, FakeGate({}), FakeGemma()), State(domain="restaurant")
+    state.history = [("model", "Please confirm. Reserve a table: time: 7 pm.")]
+    state.pending = {"domain": "restaurant", "intent": "ReserveRestaurant", "args": {}}
+    events = await say(agent, state, "Thanks, bye")
+    assert state.pending is None and state.bookings == []
+    assert events[-1]["text"].startswith("Nothing was booked.")
 
 
 async def test_a_tool_that_was_not_offered_falls_back_to_the_rules():
