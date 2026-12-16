@@ -13,7 +13,8 @@ line of text. The design needed a picture that means something, not a decoration
 
 ## Decision
 **A map fills the screen.** It shows the cities of the request. On a desktop the panel stands beside
-the map; below 1024 px it is a sheet under the map.
+the map; below 1024 px it is a sheet under the map. On a screen under 640 px high, the sheet covers
+the map after the first message: the results need the room.
 
 **Two tones.** Blue `#1D2FD0` is the sea and the panel. White is the land, the text and the keys. Red
 `#B3261E` is only for the dot and the title of an error, on a white block.
@@ -29,7 +30,12 @@ map jumps to each end state. Nothing is drawn while nothing moves: the local mod
 
 **The app finds the cities itself**, in `desk/src/map/cities.json`. The agent and its API do not change.
 
-**A press on a detail** starts a message that changes it ("Leave on ").
+**A press on a detail** starts a message that changes it ("Departure date: "). It never replaces text
+that the user typed. Each start is scored with the local model, five values each. "Leave on " changed
+the date in 3 of 9 tries and "At " changed the time in 2 of 5, so they are not used.
+
+**The next key stays in view.** "Open on ...", "Choose" and "Confirm booking" stick to the bottom of
+the conversation. A booking to confirm scrolls to its end, so every detail shows above the keys.
 
 ## Alternatives considered
 
@@ -47,14 +53,15 @@ map jumps to each end state. Nothing is drawn while nothing moves: the local mod
 - Rejected: the browser would draw about 100,000 points again for each frame of a zoom.
 
 ## Consequences
-- The map data is 1.6 MB (0.6 MB with gzip). It loads after the page; the panel works without it.
+- The map data is 1.7 MB (0.65 MB with gzip). It loads after the page; the panel works without it.
 - `node scripts/build-map.mjs` makes the data from Natural Earth (public domain) and GeoNames
   (CC BY 4.0, named on the first screen). Prettier does not format it.
 - Disputed borders are left out, so some borders have a gap. Check the rules of a country before you
   publish the map there.
 - A city under 30,000 people (5,000 in the US) is not on the map. The booking still works.
-- A shared name means the largest city, unless the user gives a US state. The sample restaurants
-  use the city nearest to San Francisco.
+- A shared name means the largest city, unless the user gives a country, a US state or a Canadian
+  province ("Valencia, Spain", "Portland, Maine"). If that region has no such city in the data, the
+  map shows none. The sample restaurants use the city nearest to San Francisco.
 - The map is a picture: the user cannot move it.
-- Checked in Chromium from 320 to 1440 px, with a fake model and fake prices. Not checked on a real
-  phone, in Safari, or for frame rate on the Mac.
+- Checked in Chromium from 320 to 1440 px, with the local model and, for lists of flights and hotels,
+  made-up prices. Not checked on a real phone, in Safari, or for frame rate on the Mac.
