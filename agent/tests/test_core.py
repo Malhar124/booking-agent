@@ -260,6 +260,18 @@ async def test_a_new_search_takes_no_value_from_the_list_before_it():
     assert steps(events, "extract")[0]["dropped"] == copied
 
 
+async def test_a_list_after_another_line_gives_no_value_either():
+    first, copied = "Cheap Italian in San Jose", {"restaurant_name": "Il Forno"}
+    gate = FakeGate(
+        {first: FIND | {"price_range": "cheap"}, "In Fremont": {"city": "Fremont"} | copied}
+    )
+    agent, state = Agent(DATASET, gate, None), State()
+    events = await say(agent, state, first)
+    assert events[-1]["text"].startswith("Nothing fits all your wishes.")
+    events = await say(agent, state, "In Fremont")
+    assert steps(events, "extract")[0]["dropped"] == copied
+
+
 async def test_a_booking_may_take_the_name_from_the_list():
     gate = FakeGate(
         {"Italian in San Jose": FIND, "book the first one": {"restaurant_name": "Il Forno"}}
@@ -603,15 +615,76 @@ async def test_the_local_model_picks_the_wish_that_goes_first():
     assert (again["by"], again["change"]) == ("rules", "without the price limit")
 
 
+FLIGHT = {
+    "service_name": "Flights_1",
+    "description": "Find flights",
+    "slots": [
+        *map(slot, ("origin_city", "destination_city", "departure_date", "number_stops")),
+        slot("airlines", ["Delta Airlines"]),
+    ],
+    "intents": [
+        {
+            "name": "SearchOnewayFlight",
+            "description": "Search a flight",
+            "is_transactional": False,
+            "required_slots": ["origin_city", "destination_city", "departure_date"],
+            "optional_slots": {"airlines": "dontcare"},
+            "result_slots": ["airlines"],
+        }
+    ],
+}
+
+
+async def test_a_turn_has_at_most_four_searches_and_the_later_ones_are_free():
+    message = "Nonstop with Delta Airlines, under $90"
+    trip = {"origin_city": "Boston", "destination_city": "Rome", "departure_date": "May 1st"}
+    gate = FakeGate({message: {"airlines": "Delta Airlines"}}, domain="flight")
+    travel = Shelf()
+    agent = Agent(Dataset({"Flights_1": FLIGHT}, []), gate, None, travel)
+    await say(agent, State(domain="flight", slots={"flight": trip}), message)
+    assert [free for _, _, free in travel.seen] == [False, True, True, True]
+
+
+async def test_a_hotel_search_is_paid_twice_at_most_in_a_turn():
+    message = "under $90 a night, 3 stars, with wifi"
+    hotel = deepcopy(TRAVEL_DATASET.services["Hotels_1"])
+    hotel["slots"] += [slot("star_rating", ["3"]), slot("has_wifi", ["True", "False"])]
+    hotel["intents"][0]["optional_slots"] |= {"star_rating": "dontcare", "has_wifi": "dontcare"}
+    gate = FakeGate({message: {"star_rating": "3", "has_wifi": "True"}}, domain="hotel")
+    agent = Agent(Dataset({"Hotels_1": hotel}, []), gate, None, Shelf())
+    await say(agent, State(domain="hotel", slots={"hotel": dict(ROME)}), message)
+    assert [free for _, _, free in agent.travel.seen] == [False, False]
+
+
+async def test_the_tries_end_when_the_service_stops_answering():
+    class Breaks(Shelf):
+        async def search(self, *a, **kw):
+            found = await super().search(*a, **kw)
+            return found if len(self.seen) == 1 else Found(note="The service did not answer.")
+
+    message = "Nonstop with Delta Airlines, under $90"
+    trip = {"origin_city": "Boston", "destination_city": "Rome", "departure_date": "May 1st"}
+    gate = FakeGate({message: {"airlines": "Delta Airlines"}}, domain="flight")
+    agent = Agent(Dataset({"Flights_1": FLIGHT}, []), gate, None, Breaks())
+    await say(agent, State(domain="flight", slots={"flight": trip}), message)
+    assert len(agent.travel.seen) == 2
+
+
 async def test_flights_on_other_days_say_their_day():
     flight = {"airlines": "Delta", "price": "90 USD", "departure_date": "May 3rd"}
     flight |= {"return_date": "May 9th", "link": "https://a.example/", "site": "a.example"}
     assert "departure date May 3rd, return date May 9th" in _options("SearchOnewayFlight", [flight])
 
 
-async def test_another_topic_takes_no_value_from_the_list_of_the_last_one():
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "From your trip: May 1st.\nI found these options:\n1. Delta: destination airport SAN",
+        "I do not know an airport in SAN.",
+    ],
+)
+async def test_another_topic_takes_no_value_from_the_answer_to_the_last_one(shown):
     message = "Now a hotel there"
-    shown = "From your trip: May 1st.\nI found these options:\n1. Delta: destination airport SAN"
     gate = FakeGate({message: {"destination": "SAN"}})
     agent = Agent(TRAVEL_DATASET, gate, None, Shelf({}))
     state = State(domain="flight", searched="SearchOnewayFlight", history=[("model", shown)])
@@ -714,13 +787,23 @@ async def test_a_hotel_takes_the_place_and_the_day_of_the_flight():
     assert state.slots["hotel"] == {"number_of_days": "2"}  # read, not copied
 
 
-async def test_a_budget_for_the_trip_is_not_the_limit_of_one_search():
-    message = "My budget for the whole trip is $500"
+@pytest.mark.parametrize(
+    "message", ["My budget for the whole trip is $500", "Keep the whole trip under $500"]
+)
+async def test_a_budget_for_the_trip_is_not_the_limit_of_one_search(message):
     agent, state = trip_agent(Shelf({}), message, {})
     state.fare = 100
     await say(agent, state, message)
     assert state.budget == 500 and "max_price" not in state.slots["hotel"]
     assert agent.travel.seen[0][0]["max_price"] == "200"  # (500 - 100) for 2 nights
+
+
+async def test_the_budget_of_the_trip_can_be_taken_back():
+    message = "Forget the budget"
+    agent, state = trip_agent(Shelf({}), message, {})
+    state.budget = 500
+    await say(agent, state, message)
+    assert state.budget is None and "max_price" not in agent.travel.seen[0][0]
 
 
 async def test_the_sample_hotels_also_obey_a_price_limit():
