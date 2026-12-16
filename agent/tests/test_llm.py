@@ -91,6 +91,14 @@ async def test_a_full_limiter_fails_fast_instead_of_calling():
     assert e.value.reason == "rate_limited"
 
 
+def test_the_default_limit_is_the_free_tiers_15_requests_a_minute():
+    lim = Gemma("k").limiter
+    for _ in range(15):
+        assert lim.wait_s(1) == 0
+        lim.record(1)
+    assert lim.wait_s(1) > 0
+
+
 def test_limiter_counts_requests_tokens_and_days():
     now = [0.0]
     lim = Limiter(rpm=2, tpm=1_000, rpd=3, clock=lambda: now[0])

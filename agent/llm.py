@@ -82,7 +82,7 @@ class Gemma:
     ) -> None:
         self.api_key, self.model, self.base = api_key, model, base
         self.transport, self.timeout_s, self.max_wait_s = transport, timeout_s, max_wait_s
-        self.limiter = limiter or Limiter(rpm=30, tpm=16_000, rpd=14_400)
+        self.limiter = limiter or Limiter(rpm=15, tpm=16_000, rpd=14_400)
 
     async def chat(self, system: str, messages: list[tuple[str, str]], tools: list[Tool]) -> Reply:
         """messages: (role, text) pairs, role "user" or "model"."""
