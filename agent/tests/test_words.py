@@ -554,3 +554,33 @@ def test_a_wish_is_named_when_this_topic_has_no_field_for_it():
 )
 def test_one_clear_day_in_a_message(message, day):
     assert one_day(message) == day
+
+
+@pytest.mark.parametrize(
+    ("message", "open_"),
+    [
+        ("is there anything under 4k?", False),
+        ("Are there any other flights?", False),
+        ("do you have any cheaper ones", False),
+        ("find me anything below 5000", False),
+        ("any airline is fine", True),
+        ("I want any airline", True),
+        ("Anything is ok", True),
+        ("I don't really care about the airline", True),
+        ("We don't have a preference", True),
+    ],
+)
+def test_a_question_with_any_is_no_answer_to_the_open_fields(message, open_):
+    slots = [{"name": "airlines", "is_categorical": True, "possible_values": ["Delta Airlines"]}]
+    service = {"slots": slots}
+    kept, dropped = ground(service, {"airlines": "dontcare"}, message)
+    assert (bool(kept), bool(dropped)) == (open_, not open_)
+
+
+def test_a_search_cannot_go_to_any_city_on_any_day():
+    names = ("origin_city", "departure_date", "airlines")
+    slots = [{"name": n, "is_categorical": n == "airlines", "possible_values": []} for n in names]
+    kept, dropped = ground(
+        {"slots": slots}, dict.fromkeys(names, "dontcare"), "any will do, whatever"
+    )
+    assert (list(kept), list(dropped)) == (["airlines"], ["origin_city", "departure_date"])

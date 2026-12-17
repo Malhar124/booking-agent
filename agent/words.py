@@ -20,7 +20,20 @@ Json = dict[str, Any]
 
 CONFIRM = "Please confirm."  # in each answer while a booking waits
 NUMBERS = "zero one two three four five six seven eight nine ten".split()
-DONTCARE_SAID = r"\bany\b|don'?t care|doesn'?t matter|no preference|anything|whatever|either"
+DONTCARE_SAID = (
+    r"\bany\b|don'?t (?:really )?care|doesn'?t matter|no preference|anything|whatever|either"
+    r"|don'?t have (?:a|any) [^.,\n]*preference"
+)
+# "any" in a question: "is there anything under 4k?". The local model read it as no preference for
+# each field, also the cities. On SGD this closes 1,143 of 1,408 wrong turns and 1 of 56 right ones.
+ASKS_ANY = (
+    r"\b(?:is|are|was|were) there any(?:thing)?\b"
+    r"|\b(?:have|has|find|see|get|got|show|know)(?: me| of)? any(?:thing)?\b"
+    r"|\banything(?= (?:under|below|cheaper|less|else|more|better|with|that|in|on|near|around|for"
+    r"|to|from|at|within|up)\b)"
+)
+# No SGD user leaves the city, the travel day or the nights open: a search cannot run without them.
+NEVER_OPEN = re.compile(r"city|destination|_date$|number_of_days")
 # shortcut: topic words cover the yes/no and price slots of Restaurants_1, Hotels_1 and
 # Flights_1 only; a yes/no slot with no entry never passes. Upgrade: an entry per new service.
 TOPIC = {
@@ -442,18 +455,20 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
     form becomes the words that were said: for "January 12th" the local model wrote "2022-01-12",
     with a year of its own. Words that are no date do not pass as one. A listed (enum) value
     passes the grammar whatever was said, so it needs a sign: the value, its number word, or a
-    topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't matter".
+    topic word ("wifi" for has_wifi). "dontcare" needs a phrase such as "any" or "doesn't matter",
+    and a city or a day that a search needs is never "dontcare".
     """
     said_days, as_said = month_days(said), said
     listed = {s["name"] for s in service["slots"] if s["is_categorical"]}
     said = said.lower()
+    no_ask = re.sub(ASKS_ANY, " ", said)
     kept: Json = {}
     dropped: Json = {}
     for k, v in values.items():
         if not isinstance(v, str):
             ok = True
         elif v.lower() == sgd.DONTCARE:
-            ok = re.search(DONTCARE_SAID, said) is not None
+            ok = not NEVER_OPEN.search(k) and bool(re.search(DONTCARE_SAID, no_ask))
         elif k in listed:
             ok = _listed_value_said(k, v, said)
         else:
