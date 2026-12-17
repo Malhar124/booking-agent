@@ -8,8 +8,6 @@ const NEEDED: Record<string, string[]> = {
   SearchOnewayFlight: ["origin_city", "destination_city", "departure_date"],
   SearchRoundtripFlights: ["origin_city", "destination_city", "departure_date", "return_date"],
   SearchHotel: ["destination", "check_in_date", "number_of_days"],
-  FindRestaurants: ["cuisine", "city"],
-  ReserveRestaurant: ["restaurant_name", "city", "time"],
 };
 export const gaps = (intent: string | undefined, known: Fields) =>
   (NEEDED[intent ?? ""] ?? []).filter((k) => !(k in known));
@@ -20,7 +18,6 @@ function title(domain: Domain | null, f: Fields): string {
     return f.destination_city ? `To ${f.destination_city}` : "Your flight";
   }
   if (domain === "hotel") return f.destination ? `Stay in ${f.destination}` : "Your stay";
-  if (domain === "restaurant") return f.restaurant_name ?? (f.city ? `A table in ${f.city}` : "Your table");
   return "Your request";
 }
 
@@ -34,28 +31,20 @@ const CHANGE: Record<string, string> = {
   destination: "Stay in ",
   check_in_date: "Check in on ",
   number_of_days: "Number of days: ",
-  cuisine: "Food: ",
-  city: "In ",
-  date: "On ",
-  time: "Time: ",
-  party_size: "Guests: ",
-  max_price: "At most $",
   wish: "I also want ",
 };
-
-// Choosing a restaurant also copies its own facts into the state: those are on its row.
-const OWN_FACTS = ["phone_number", "street_address", "has_live_music", "serves_alcohol", "price_range"];
 
 /** What the agent has understood so far. Each detail shows as it is read, before the reply; press one to change it. */
 export function Trip(props: {
   domain: Domain | null;
   known: Fields;
   intent?: string;
+  sign: string; // of the currency
   onChange: (start: string) => void;
 }) {
-  const { domain, known, intent, onChange } = props;
-  const given = Object.keys(known).filter((k) => !(known.restaurant_name && OWN_FACTS.includes(k)));
-  const rows = inOrder([...(NEEDED[intent ?? ""] ?? []), ...given]);
+  const { domain, known, intent, sign, onChange } = props;
+  const rows = inOrder([...(NEEDED[intent ?? ""] ?? []), ...Object.keys(known)]);
+  const start = (k: string) => (k === "max_price" ? `At most ${sign}` : (CHANGE[k] ?? `${label(k)}: `));
   const name = title(domain, known);
   const long = name.split(" ").some((w) => w.length > 14); // "Thiruvananthapuram" must not break
   return (
@@ -75,16 +64,16 @@ export function Trip(props: {
             <li key={k} className="shrink-0">
               <button
                 type="button"
-                aria-label={`Change ${label(k)}: ${k in known ? shown(k, known[k]!) : "Not given yet"}`}
+                aria-label={`Change ${label(k)}: ${k in known ? shown(k, known[k]!, sign) : "Not given yet"}`}
                 className="group min-h-12 text-left"
-                onClick={() => onChange(CHANGE[k] ?? `${label(k)}: `)}
+                onClick={() => onChange(start(k))}
               >
                 <span className="flex items-center gap-1.5 text-small">
                   <Dot key={String(k in known)} filled={k in known} />
                   {label(k)}
                 </span>
                 <span className="block font-semibold underline decoration-2 underline-offset-4 group-hover:decoration-4">
-                  {k in known ? shown(k, known[k]!) : "Not given yet"}
+                  {k in known ? shown(k, known[k]!, sign) : "Not given yet"}
                 </span>
               </button>
             </li>
@@ -103,18 +92,12 @@ const ASKS: Record<string, string> = {
   destination: "Which city do you want to stay in?",
   check_in_date: "What day do you check in?",
   number_of_days: "How many nights?",
-  cuisine: "What kind of food?",
-  city: "In which city?",
-  restaurant_name: "Which restaurant?",
-  time: "What time should the table be for?",
 };
 /** The agent asks with SGD's slot descriptions ("the number of days in the reservation"). */
 export const ask = (slot: string, said: string) => ASKS[slot] ?? said;
 
 // What the button says and what the agent reads. The slot is "number of days" in SGD, so nights go as days.
 const CHOICES: Record<string, [string, string][]> = {
-  cuisine: ["Italian", "Japanese", "Mexican", "Indian", "Seafood"].map((c) => [c, c]),
-  time: ["6 pm", "7 pm", "8 pm", "9 pm"].map((t) => [t, t]),
   number_of_days: [["1 night", "1 day"], ...[2, 3, 4, 5, 7].map((n): [string, string] => [`${n} nights`, `${n} days`])],
 };
 
@@ -125,7 +108,7 @@ export function sayDate(iso: string): string {
   const end = d > 10 && d < 14 ? "th" : (["th", "st", "nd", "rd"][d % 10] ?? "th");
   return `${month} ${d}${end}`;
 }
-const isoDay = (ahead: number) => {
+export const isoDay = (ahead: number) => {
   const d = new Date();
   d.setDate(d.getDate() + ahead);
   return d.toLocaleDateString("en-CA"); // YYYY-MM-DD in local time

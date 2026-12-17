@@ -1,19 +1,6 @@
-import { type CSSProperties, Fragment } from "react";
-import { type Fields, type Link, isSafe } from "./api";
-import { inOrder, key, label, nameOf, shown } from "./ui";
-
-export function Details({ values }: { values: Fields }) {
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2">
-      {inOrder(Object.keys(values)).map((k) => (
-        <Fragment key={k}>
-          <dt className="text-small">{label(k)}</dt>
-          <dd className="font-semibold break-words">{shown(k, values[k]!)}</dd>
-        </Fragment>
-      ))}
-    </dl>
-  );
-}
+import type { CSSProperties } from "react";
+import { type Check, type Fields, type Link, isSafe } from "./api";
+import { Dot, key, nameOf } from "./ui";
 
 /** A link to the site that books. It opens a new tab and tells that page nothing about this one. */
 export function OpenLink(props: { link: Link; name?: string; solid?: boolean; quiet?: boolean }) {
@@ -62,8 +49,27 @@ function about(o: Fields): string[] {
     if (!o.inbound_departure_time) return [out];
     return [out && `Out: ${out}`, o.return_stops ? `Return: ${stops(o.return_stops)}` : "Return stops: see site"];
   }
-  const rated = [o.rating && `Rated ${o.rating}`, o.star_rating && `${o.star_rating} stars`];
-  return [list(...rated, o.cuisine, o.street_address)];
+  return [o.rating ? `Rated ${o.rating}` : ""];
+}
+
+const RESULTS = { "not met": "Not met", "not checked": "Not checked", met: "Met" }; // what to read first
+
+/** Each wish of the user, and whether the options below meet it. The word says it, not only the dot. */
+export function Checks({ checks }: { checks: Check[] }) {
+  const order = Object.keys(RESULTS);
+  return (
+    <ul aria-label="Your wishes" className="space-y-1 text-small">
+      {checks
+        .toSorted((a, b) => order.indexOf(a.result) - order.indexOf(b.result))
+        .map((c) => (
+          <li key={c.wish} className="flex items-baseline gap-2">
+            <Dot filled={c.result === "met"} />
+            <span className="min-w-0 grow break-words first-letter:uppercase">{c.wish}</span>
+            <span className="shrink-0 font-semibold">{RESULTS[c.result]}</span>
+          </li>
+        ))}
+    </ul>
+  );
 }
 
 /** The options of one search, one radio row each: the arrow keys move the choice. */
@@ -107,13 +113,9 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
                   </span>
                 ))}
             </span>
-            {(price ?? o.price_range) && (
+            {price && (
               <span className="ml-auto shrink-0 text-right font-semibold">
-                {price ? (
-                  <span className="block text-data">{price}</span>
-                ) : (
-                  <span className="block first-letter:uppercase">{o.price_range}</span>
-                )}
+                <span className="block text-data">{price}</span>
                 {per && <span className="block text-small font-normal">{per}</span>}
               </span>
             )}

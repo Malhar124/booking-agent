@@ -5,7 +5,7 @@ import { Trace, doing } from "./Trace";
 
 describe("Trace", () => {
   it("opens and closes", async () => {
-    render(<Trace steps={[{ type: "step", step: "book", confirmation: "BD-1EB625" }]} />);
+    render(<Trace steps={[{ type: "step", step: "route", domain: "hotel" }]} />);
     const summary = screen.getByText("How this answer was made");
     const details = summary.closest("details")!;
     expect(details).not.toHaveAttribute("open");
@@ -15,19 +15,21 @@ describe("Trace", () => {
     expect(details).not.toHaveAttribute("open");
   });
 
-  it("names the shown option that a typed booking took its values from", () => {
+  it("names the shown option that a message took its values from", () => {
     const extract = {
       type: "step",
       step: "extract",
-      values: { time: "7 pm" },
+      values: { number_of_rooms: "2" },
       dropped: {},
-      option: "Il Forno",
+      option: "Bahia Resort Hotel",
     } as const;
     render(<Trace steps={[extract]} />);
-    expect(screen.getByText("time: 7 pm. Other values from the shown option: Il Forno")).toBeInTheDocument();
+    expect(
+      screen.getByText("number of rooms: 2. Other values from the shown option: Bahia Resort Hotel"),
+    ).toBeInTheDocument();
   });
 
-  it("tells a hand-off from a booking that waits for a confirm", () => {
+  it("says which link it gives, and why there is none", () => {
     const steps = [
       { type: "step", step: "tool", intent: "ReserveHotel", handoff: "Bahia Resort Hotel" },
       { type: "step", step: "tool", intent: "ReserveHotel", handoff: null },

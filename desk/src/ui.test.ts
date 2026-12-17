@@ -3,16 +3,13 @@ import { solidKey } from "./ui";
 
 describe("solidKey", () => {
   // Each case also sets every later rule, to show that the first rule that applies wins.
-  const none = { busy: false, typed: false, pending: false, open: false, asked: false };
+  const none = { busy: false, typed: false, open: false, asked: false };
 
   it("makes no key solid while the agent works", () => {
-    expect(solidKey({ busy: true, typed: true, pending: true, open: true, asked: true })).toBeNull();
+    expect(solidKey({ busy: true, typed: true, open: true, asked: true })).toBeNull();
   });
   it("makes Send solid once the user types", () => {
-    expect(solidKey({ ...none, typed: true, pending: true, open: true, asked: true })).toBe("send");
-  });
-  it("makes Confirm booking solid while a booking waits", () => {
-    expect(solidKey({ ...none, pending: true, open: true, asked: true })).toBe("confirm");
+    expect(solidKey({ ...none, typed: true, open: true, asked: true })).toBe("send");
   });
   it("makes the results key solid while a list is open", () => {
     expect(solidKey({ ...none, open: true, asked: true })).toBe("result");

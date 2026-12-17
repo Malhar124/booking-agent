@@ -5,20 +5,26 @@ import type { AgentState } from "./api";
 import App from "./App";
 
 const SID = "a".repeat(32);
-const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link", model: "ok" };
+const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link", currency: "INR", model: "ok" };
 const EMPTY: AgentState = {
-  domain: "restaurant",
+  domain: null,
   intents: {},
   slots: {},
   results: [],
   searched: null,
-  pending: null,
-  bookings: [],
+  checks: [],
 };
-const OPTION = { restaurant_name: "Il Forno", city: "San Jose", cuisine: "Italian" };
-const ARGS = { restaurant_name: "Il Forno", city: "San Jose", time: "7 pm" };
-const PENDING = { domain: "restaurant", intent: "ReserveRestaurant", args: ARGS } as const;
-const SEARCHED = { results: [OPTION], searched: "FindRestaurants", intents: { restaurant: "FindRestaurants" } };
+const HOTEL = { hotel_name: "Inn", price_per_night: "\u20b94,500", link: "https://a.example/", site: "a.example" };
+const SEARCHED = {
+  domain: "hotel",
+  results: [HOTEL],
+  searched: "SearchHotel",
+  intents: { hotel: "SearchHotel" },
+} satisfies Partial<AgentState>;
+const SEARCH_STEP: [string, unknown] = [
+  "step",
+  { type: "step", step: "tool", intent: "SearchHotel", args: {}, found: 1 },
+];
 const FLIGHT = {
   airlines: "United Airlines",
   outbound_departure_time: "07:05",
@@ -69,54 +75,64 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("shows each step, then books a sample restaurant only after the user confirms", async () => {
-    const calls = stubFetch(
-      sse([
-        ["step", { type: "step", step: "route", domain: "restaurant", path: "local", latency_ms: 1650 }],
-        ["step", { type: "step", step: "extract", values: { city: "San Jose" }, dropped: { date: "today" } }],
-        ["step", { type: "step", step: "plan", by: "rules", error: "not needed", tool: "FindRestaurants" }],
-        ["step", { type: "step", step: "tool", intent: "FindRestaurants", args: {}, found: 1 }],
-        ["reply", reply("I found these options:\n1. Il Forno: cuisine Italian\nChoose one to book it.", SEARCHED)],
-      ]),
-      json([reply("Please confirm.", { results: [OPTION], pending: PENDING })]),
-      json([
-        { type: "step", step: "book", ...PENDING, confirmation: "BD-ABC123" },
-        reply("Booked. Your confirmation number is BD-ABC123.", {
-          bookings: [{ ...PENDING, confirmation: "BD-ABC123" }],
-        }),
-      ]),
-    );
-    render(<App />);
-
-    await say("Italian in San Jose");
-    expect(await screen.findByText("I found 1 restaurant. Choose one to book it.")).toBeInTheDocument();
-    const trace = screen.getByText("How this answer was made").closest("details")!;
-    expect(within(trace).getByText("by the local model")).toBeInTheDocument();
-    expect(within(trace).getByText(/Dropped, not in the message: date: today/)).toBeInTheDocument();
-    expect(within(trace).getByText("Rules chose FindRestaurants")).toBeInTheDocument();
-    expect(screen.getByText(/Sample restaurants from the SGD dataset/)).toBeInTheDocument();
-
+  it("shows each step, and closes the list when the user goes on", async () => {
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = function () {
       scrolled.push(this);
     };
-    await userEvent.click(screen.getByRole("button", { name: "Choose Il Forno" }));
-    const card = await screen.findByRole("region", { name: "Confirm this booking" });
-    expect(scrolled.at(-1)).toBe(card); // all the details are in view before the user confirms
-    expect(within(card).getByText("7 pm")).toBeInTheDocument();
-    expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ index: 0 });
-    const conversation = screen.getByRole("list", { name: "Conversation" });
-    expect(within(conversation).getByText("Il Forno")).toHaveClass("text-small"); // the closed list: its names
+    stubFetch(
+      sse([
+        ["step", { type: "step", step: "route", domain: "hotel", path: "local", latency_ms: 1650 }],
+        ["step", { type: "step", step: "extract", values: { destination: "Goa" }, dropped: { date: "today" } }],
+        ["step", { type: "step", step: "plan", by: "rules", error: "not needed", tool: "SearchHotel" }],
+        ["step", { type: "step", step: "tool", intent: "SearchHotel", args: {}, found: 1 }],
+        ["reply", reply("I found these options:\n1. Inn: price per night\nOpen one on its site to book it.", SEARCHED)],
+      ]),
+      sse([["reply", reply("Is there anything else?", { domain: "hotel" })]]),
+    );
+    render(<App />);
 
-    const confirm = within(card).getByRole("button", { name: "Confirm booking" });
-    expect(confirm).toHaveClass("bg-white"); // the next action
-    await userEvent.click(confirm);
-    expect(await screen.findByText(/BD-ABC123\./)).toBeInTheDocument();
-    expect(screen.getByText("BD-ABC123", { ignore: "details *" })).toHaveClass("text-data");
-    const [url, init] = calls()[2]!;
-    expect(url).toBe(`/v1/agent/sessions/${SID}/confirm`);
-    expect(JSON.parse(String(init.body))).toEqual({ accept: true });
-    expect(screen.queryByRole("region", { name: "Confirm this booking" })).not.toBeInTheDocument();
+    await say("A hotel in Goa");
+    expect(await screen.findByText("I found 1 hotel. Open one on its site to book it.")).toBeInTheDocument();
+    const trace = screen.getByText("How this answer was made").closest("details")!;
+    expect(within(trace).getByText("by the local model")).toBeInTheDocument();
+    expect(within(trace).getByText(/Dropped, not in the message: date: today/)).toBeInTheDocument();
+    expect(within(trace).getByText("Rules chose SearchHotel")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Options" })).toBeInTheDocument();
+
+    await say("thanks");
+    await screen.findByText(/anything else/);
+    const conversation = screen.getByRole("list", { name: "Conversation" });
+    expect(within(conversation).getByText("Inn")).toHaveClass("text-small"); // the closed list: its names
+    expect(scrolled.at(-1)).toHaveTextContent("thanks"); // a turn starts at the top
+  });
+
+  it("says in words which wishes are met, and the ones to read first come first", async () => {
+    const checks: AgentState["checks"] = [
+      { wish: "Wi-Fi", result: "met" },
+      { wish: "quiet", result: "not checked" },
+      { wish: "a price of at most \u20b94,000", result: "not met" },
+    ];
+    const text =
+      "I found these options:\n1. Inn: price per night\nI could not check: quiet.\nOpen one on its site to book it.";
+    stubFetch(
+      sse([SEARCH_STEP, ["reply", reply(text, { ...SEARCHED, checks })]]),
+      sse([["reply", reply("Is there anything else?", { ...SEARCHED, checks, searched: null })]]),
+    );
+    render(<App />);
+    await say("A quiet hotel in Goa with Wi-Fi, under 4000");
+    const wishes = await screen.findByRole("list", { name: "Your wishes" });
+    expect(
+      within(wishes)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["a price of at most \u20b94,000Not met", "quietNot checked", "Wi-FiMet"]);
+    expect(screen.queryByText(/I could not check/)).not.toBeInTheDocument(); // said once, in the list
+
+    await say("thanks");
+    await screen.findByText(/anything else/);
+    expect(screen.queryByRole("list", { name: "Your wishes" })).not.toBeInTheDocument();
+    expect(screen.getByText(/I could not check: quiet/)).toBeVisible(); // a closed list keeps the note
   });
 
   it("keeps what the agent could not check and what it changed, also when the list is closed", async () => {
@@ -126,7 +142,7 @@ describe("App", () => {
       results: [hotel],
       searched: "SearchHotel",
       intents: { hotel: "SearchHotel" },
-      slots: { hotel: { number_of_days: "2", max_price: "90" } },
+      slots: { hotel: { number_of_days: "2", max_price: "9000" } },
       avoid: { hotel: { star_rating: ["2"] } },
       borrowed: { destination: "Rome", check_in_date: "May 1st" },
     } as const;
@@ -152,7 +168,7 @@ describe("App", () => {
     expect(answer).toHaveTextContent("I could not check: quiet.");
     expect(answer).not.toHaveTextContent("1. Inn");
     expect(screen.getByRole("button", { name: "Change City: Rome" })).toBeVisible(); // from the flight
-    expect(screen.getByRole("button", { name: "Change Price limit: $90" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change Price limit: \u20b99,000" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Change Stars: Not 2" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Quick answers" })).not.toBeInTheDocument();
 
@@ -168,19 +184,6 @@ describe("App", () => {
     render(<App />);
     await say("A hotel in Rome");
     expect(await screen.findByText(detail.message)).toBeVisible();
-  });
-
-  it("shows the answer to a question while a booking waits", async () => {
-    const waits = "I do not know.\nYour booking still waits. Please confirm.";
-    stubFetch(
-      sse([["reply", reply("Please confirm. Make a reservation: city: San Jose.", { pending: PENDING })]]),
-      sse([["reply", reply(waits, { pending: PENDING })]]),
-    );
-    render(<App />);
-    await say("Book Il Forno at 7 pm");
-    expect(await screen.findByText("Check the details, then confirm the booking.")).toBeVisible();
-    await say("Is it quiet?");
-    expect(await screen.findByText(/I do not know\./)).toHaveTextContent("Your booking still waits.");
   });
 
   it("selects the cheapest flight, and opens the selected one on the site that sells it", async () => {
@@ -239,24 +242,6 @@ describe("App", () => {
     expect(screen.queryByText(/found in the last 48 hours/)).not.toBeInTheDocument();
   });
 
-  it("chooses the selected restaurant", async () => {
-    const two = [OPTION, { restaurant_name: "Zola", city: "San Jose", cuisine: "Italian" }];
-    const zola = { ...PENDING, args: { ...ARGS, restaurant_name: "Zola" } };
-    const calls = stubFetch(
-      sse([
-        ["step", { type: "step", step: "tool", intent: "FindRestaurants", args: {}, found: 2 }],
-        ["reply", reply("I found these options:\nChoose one to book it.", { ...SEARCHED, results: two })],
-      ]),
-      json([reply("Please confirm.", { results: two, pending: zola })]),
-    );
-    render(<App />);
-    await say("Italian in San Jose");
-    await userEvent.click(await screen.findByRole("radio", { name: /Zola/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Choose Zola" }));
-    await screen.findByRole("region", { name: "Confirm this booking" });
-    expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ index: 1 });
-  });
-
   it("gives one solid key to the booking site when nothing was found", async () => {
     const none = {
       domain: "flight",
@@ -285,11 +270,11 @@ describe("App", () => {
   });
 
   it("hides the options once the user has moved on from the search", async () => {
-    const chosen = { ...SEARCHED, intents: { restaurant: "ReserveRestaurant" } };
-    stubFetch(sse([["reply", reply("What time?", chosen)]]));
+    const chosen = { ...SEARCHED, intents: { hotel: "ReserveHotel" } } as const;
+    stubFetch(sse([["reply", reply("How many rooms?", chosen)]]));
     render(<App />);
-    await say("book Il Forno");
-    expect(await screen.findByText("What time?")).toBeInTheDocument();
+    await say("book the Inn");
+    expect(await screen.findByText("How many rooms?")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Options" })).not.toBeInTheDocument();
   });
 
@@ -335,9 +320,9 @@ describe("App", () => {
       url === "/healthz" ? Promise.resolve(json(HEALTH)) : new Promise<Response>((done) => (answer = done));
     vi.stubGlobal("fetch", vi.fn(fetch));
     render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: /^Flights from New York/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Flights from Delhi/ }));
     expect(screen.getByText("Your request")).toBeInTheDocument(); // the agent has read nothing
-    expect(screen.getByRole("img", { name: "Map: New York to Chicago" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Map: Delhi to Goa" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New request" })).toBeDisabled();
     answer(sse([["reply", reply("Hello.", { domain: null })]]));
     await screen.findByText("Hello.");
@@ -360,23 +345,26 @@ describe("App", () => {
   });
 
   it("asks for a missing detail in plain words and takes a pressed answer", async () => {
-    const missing = { type: "step", step: "tool", intent: "ReserveRestaurant", missing: ["time"] };
-    const slots = { restaurant: { restaurant_name: "Il Forno", city: "San Jose" } };
-    const asking = { slots, intents: { restaurant: "ReserveRestaurant" } };
+    const missing = { type: "step", step: "tool", intent: "SearchHotel", missing: ["number_of_days"] };
+    const asking = {
+      domain: "hotel",
+      slots: { hotel: { destination: "Goa", check_in_date: "March 10th" } },
+      intents: SEARCHED.intents,
+    } as const;
     const calls = stubFetch(
       sse([
         ["step", missing],
-        ["reply", reply("Please tell me the time for the reservation or to find availability.", asking)],
+        ["reply", reply("Please tell me the number of days for the reservation.", asking)],
       ]),
-      sse([["reply", reply("Please confirm.", { pending: PENDING })]]),
+      sse([SEARCH_STEP, ["reply", reply("I found these options:", SEARCHED)]]),
     );
     render(<App />);
-    await say("book Il Forno in San Jose");
-    expect(await screen.findByText("What time should the table be for?")).toBeInTheDocument();
+    await say("a hotel in Goa");
+    expect(await screen.findByText("How many nights?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).not.toHaveClass("bg-white"); // the answers are equal
-    await userEvent.click(screen.getByRole("button", { name: "7 pm" }));
-    expect(await screen.findByRole("region", { name: "Confirm this booking" })).toBeInTheDocument();
-    expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ message: "7 pm", session_id: SID });
+    await userEvent.click(screen.getByRole("button", { name: "3 nights" }));
+    expect(await screen.findByRole("group", { name: "Options" })).toBeInTheDocument();
+    expect(JSON.parse(String(calls()[1]![1].body))).toEqual({ message: "3 days", session_id: SID });
   });
 
   it("says that the language model is loading until it is ready", async () => {

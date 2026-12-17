@@ -44,11 +44,8 @@ function describe(s: StepEvent): [string, string] {
         const unchecked = Array.isArray(s.unchecked) && `Not checked: ${s.unchecked.join(", ")}`;
         return [intent, [`${s.found} found`, s.note, unchecked].filter(Boolean).join(". ")];
       }
-      if (s.error) return [intent, String(s.error)];
-      return [intent, "waits for your confirm"];
+      return [intent, String(s.error)];
     }
-    case "book":
-      return ["Booked", String(s.confirmation)];
     default:
       return ["Error", String(s.error)];
   }
@@ -89,6 +86,6 @@ export function doing(steps: StepEvent[]): string {
   const last = steps.at(-1);
   if (!last) return "Reading your message";
   if (last.step === "route") return "Picking out the details";
-  if (!/^(Search|Find)/.test(String(last.tool))) return "Writing the answer";
+  if (!/^Search/.test(String(last.tool))) return "Writing the answer";
   return last.change ? `Searching ${String(last.change)}` : "Searching";
 }

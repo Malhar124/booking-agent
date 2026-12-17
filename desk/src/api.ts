@@ -1,14 +1,13 @@
 // The BookingDesk agent API (agent/api.py, proxied at /v1/agent in dev). Typed by hand from
 // agent/core.py: the agent publishes no OpenAPI types for its events.
 
-export type Domain = "restaurant" | "hotel" | "flight";
+export type Domain = "hotel" | "flight";
 export type Fields = Record<string, string>;
 
-export interface Booking {
-  domain: Domain;
-  intent: string;
-  args: Fields;
-  confirmation?: string;
+/** One wish of the user, and whether the options shown meet it. */
+export interface Check {
+  wish: string;
+  result: "met" | "not met" | "not checked";
 }
 
 export interface AgentState {
@@ -19,8 +18,7 @@ export interface AgentState {
   borrowed?: Fields; // what the active topic takes from the rest of the trip
   results: Fields[];
   searched: string | null;
-  pending: Booking | null;
-  bookings: Booking[];
+  checks: Check[]; // the wishes, for `results`
 }
 
 /** A page on the site that books: one option, or the same search. */
@@ -31,7 +29,7 @@ export interface Link {
 
 export interface StepEvent {
   type: "step";
-  step: "route" | "extract" | "plan" | "tool" | "book" | "error";
+  step: "route" | "extract" | "plan" | "tool" | "error";
   [key: string]: unknown;
 }
 
@@ -50,6 +48,7 @@ export interface Health {
   writer: "gemma" | "rules"; // who answers when there is no search or booking step
   flights: "travelpayouts" | "hasdata" | "link";
   hotels: "hasdata" | "link";
+  currency: "INR" | "USD"; // of every price and limit
   model: "ok" | "down"; // whether the local model can answer now
 }
 
@@ -146,11 +145,7 @@ export async function* streamChat(
   }
 }
 
-const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
-
 export const agentApi = {
   health: () => request<Health>("/healthz"),
-  select: (sid: string, index: number) => post<AgentEvent[]>(`/v1/agent/sessions/${sid}/select`, { index }),
   remove: (sid: string) => request<void>(`/v1/agent/sessions/${sid}`, { method: "DELETE" }),
-  confirm: (sid: string, accept: boolean) => post<AgentEvent[]>(`/v1/agent/sessions/${sid}/confirm`, { accept }),
 };

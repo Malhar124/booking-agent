@@ -48,9 +48,12 @@ describe("findCity", () => {
       expect(degrees(findCity(rows, said))).toEqual([39, -90]);
   });
 
-  it("takes the city near San Francisco for a sample restaurant", () => {
-    expect(degrees(findCity(rows, "Dublin"))).toEqual([53, -6]);
-    expect(degrees(findCity(rows, "Dublin", true))).toEqual([38, -122]);
+  it("knows the old and short names of cities in India", () => {
+    const same = { Bombay: "Mumbai", Bangalore: "Bengaluru", Calcutta: "Kolkata", Madras: "Chennai" };
+    for (const [old, now] of Object.entries(same)) {
+      expect(findCity(rows, now), now).not.toBeNull();
+      expect(degrees(findCity(rows, old)), old).toEqual(degrees(findCity(rows, now)));
+    }
   });
 
   it("knows no place for an unknown name", () => {
@@ -63,7 +66,7 @@ describe("citiesOf", () => {
   it("gives the cities that the request has so far", () => {
     expect(citiesOf("flight", { origin_city: "Delhi" })).toEqual(["Delhi"]);
     expect(citiesOf("hotel", { destination: "Goa", city: "Delhi" })).toEqual(["Goa"]);
-    expect(citiesOf("restaurant", { city: "dontcare" })).toEqual([]);
+    expect(citiesOf("hotel", { destination: "dontcare" })).toEqual([]);
     expect(citiesOf(null, {})).toEqual([]);
   });
 });

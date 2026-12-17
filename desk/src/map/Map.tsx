@@ -7,8 +7,7 @@ import worldUrl from "./world.json?url";
 
 /** The cities of a request, in the order of the trip. */
 export function citiesOf(domain: Domain | null, f: Fields): string[] {
-  const names =
-    domain === "flight" ? [f.origin_city, f.destination_city] : domain === "hotel" ? [f.destination] : [f.city];
+  const names = domain === "flight" ? [f.origin_city, f.destination_city] : domain ? [f.destination] : [];
   return names.filter((n): n is string => Boolean(n) && n !== "dontcare");
 }
 
@@ -70,9 +69,9 @@ export function WorldMap(props: {
   const key = names.join("|");
   useEffect(() => {
     if (!map) return;
-    const places = key.split("|").map((n) => findCity(map.cities, n, domain === "restaurant"));
+    const places = key.split("|").map((n) => findCity(map.cities, n));
     map.atlas.show({ places: places.filter((p): p is Place => p !== null), back });
-  }, [map, key, domain, back]);
+  }, [map, key, back]);
   useEffect(() => map?.atlas.search(searching), [map, searching]);
 
   return (

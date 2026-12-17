@@ -11,11 +11,11 @@ import {
   agentApi,
   streamChat,
 } from "./api";
-import { Details, OpenLink, Results, cheapest } from "./Results";
+import { Checks, OpenLink, Results, cheapest } from "./Results";
 import { Trace, doing } from "./Trace";
 import { WorldMap, citiesOf } from "./map/Map";
-import { QuickAnswers, Trip, ask, gaps } from "./Trip";
-import { Dot, OUTLINE, key, nameOf, solidKey } from "./ui";
+import { QuickAnswers, Trip, ask, gaps, isoDay, sayDate } from "./Trip";
+import { Dot, key, nameOf, solidKey } from "./ui";
 
 interface Line {
   role: "user" | "agent";
@@ -25,19 +25,24 @@ interface Line {
   options?: Fields[]; // what this answer found
 }
 
+const SOON = sayDate(isoDay(30)); // far enough to plan, and near enough for the recent prices
 // Each example also has its place: the map shows it before the user presses.
 const EXAMPLES: { text: string; domain: Domain; known: Fields }[] = [
   {
-    text: "Flights from New York to Chicago on March 5th",
+    text: `Flights from Delhi to Goa on ${SOON}`,
     domain: "flight",
-    known: { origin_city: "New York", destination_city: "Chicago" },
+    known: { origin_city: "Delhi", destination_city: "Goa" },
   },
   {
-    text: "A hotel in San Diego from March 10th for 3 nights",
-    domain: "hotel",
-    known: { destination: "San Diego" },
+    text: `A nonstop flight from Mumbai to Goa on ${SOON}, under \u20b96,000`,
+    domain: "flight",
+    known: { origin_city: "Mumbai", destination_city: "Goa" },
   },
-  { text: "Italian food in San Jose", domain: "restaurant", known: { city: "San Jose" } },
+  {
+    text: `A hotel in Goa from ${SOON} for 3 nights, near the beach`,
+    domain: "hotel",
+    known: { destination: "Goa" },
+  },
 ];
 const OFFLINE = "The agent is not reachable. Start it with make dev.";
 const LOADING = "The language model is loading. It takes up to a minute after a start.";
@@ -46,7 +51,6 @@ const SOURCES: Record<string, string> = {
   SearchOnewayFlight: FLIGHT_PRICES,
   SearchRoundtripFlights: FLIGHT_PRICES,
   SearchHotel: "Prices from Google Hotels. The site shows the price now.",
-  FindRestaurants: "Sample restaurants from the SGD dataset. A booking here is a demo: nothing real is booked.",
 };
 const GOOGLE_FLIGHTS = "Prices from Google Flights. The site shows the price now.";
 const source = (s: AgentState) =>
@@ -54,7 +58,7 @@ const source = (s: AgentState) =>
 const FLIGHTS = { travelpayouts: "recent prices", hasdata: "live prices", link: "a search on Aviasales" };
 const TEXT_KEY =
   "min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed";
-const DOMAINS: unknown[] = ["flight", "hotel", "restaurant"] satisfies Domain[];
+const DOMAINS: unknown[] = ["flight", "hotel"] satisfies Domain[];
 
 function Status({ health }: { health: Health | null | undefined }) {
   if (!health) return <p className="text-small">{health === null ? OFFLINE : "Connecting to the agent"}</p>;
@@ -64,7 +68,6 @@ function Status({ health }: { health: Health | null | undefined }) {
         {[
           ["Flights", FLIGHTS[health.flights]],
           ["Hotels", health.hotels === "hasdata" ? "live prices" : "a search on Booking.com"],
-          ["Restaurants", "sample data"],
         ].map(([name, what]) => (
           <div key={name} className="contents">
             <dt>{name}</dt>
@@ -77,15 +80,15 @@ function Status({ health }: { health: Health | null | undefined }) {
 }
 
 /** The listing that the agent writes out repeats the rows: keep how many, what to do while they are
- *  open, and every note (what it changed, what it could not check). */
-function found(options: Fields[], text: string, open: boolean): string {
-  const what = options[0]?.restaurant_name ? "restaurant" : options[0]?.hotel_name ? "hotel" : "flight";
+ *  open, and every note (what it changed, what it could not check, when `checked` does not show it). */
+function found(options: Fields[], text: string, open: boolean, checked: boolean): string {
+  const what = options[0]?.hotel_name ? "hotel" : "flight";
   const count = `I found ${options.length} ${what}${options.length === 1 ? "" : "s"}.`;
-  const next = /^(Open|Choose) one /;
+  const next = /^Open one /;
   const said = text.split("\n").filter((l) => !/^\d+\. /.test(l));
   const todo = open ? said.find((l) => next.test(l)) : undefined;
   return said
-    .filter((l) => !next.test(l))
+    .filter((l) => !next.test(l) && !(checked && l.startsWith("I could not check:")))
     .map((l) => (l === "I found these options:" ? [count, todo].filter(Boolean).join(" ") : l))
     .join("\n");
 }
@@ -102,8 +105,8 @@ function details(state: AgentState | null, domain: Domain | null): Fields {
 }
 
 /** The text of an answer: a question for a missing detail is asked in plain words. */
-function wording(l: Line, open: boolean): string {
-  if (l.options) return found(l.options, l.text, open);
+function wording(l: Line, open: boolean, checked: boolean): string {
+  if (l.options) return found(l.options, l.text, open, checked);
   const missing = l.steps?.findLast((s) => s.step === "tool")?.missing;
   return Array.isArray(missing) ? ask(String(missing[0]), l.text) : l.text;
 }
@@ -119,7 +122,6 @@ export default function App() {
   const [health, setHealth] = useState<Health | null | undefined>(undefined); // undefined: asking
   const sid = useRef<string | null>(null);
   const turn = useRef<HTMLLIElement>(null); // the user's last message
-  const confirm = useRef<HTMLElement>(null);
   // The example under the pointer. A pressed one stays on the map until the agent has read its cities.
   const [preview, setPreview] = useState<(typeof EXAMPLES)[number] | null>(null);
   const begun = useRef(""); // the start that the last press on a detail put in the box
@@ -141,13 +143,8 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
-  // Each turn starts at the top of the conversation, so a long answer is read from its start. A booking
-  // to confirm shows its end: every detail is in view above the keys.
-  useEffect(() => {
-    if (confirm.current)
-      confirm.current.scrollIntoView?.({ block: "end" }); // jsdom has none
-    else turn.current?.scrollIntoView?.({ block: "start" });
-  }, [lines]);
+  // Each turn starts at the top of the conversation, so a long answer is read from its start.
+  useEffect(() => turn.current?.scrollIntoView?.({ block: "start" }), [lines]); // jsdom has none
 
   async function run(said: string, work: (apply: (e: AgentEvent) => void) => Promise<void>) {
     const done: StepEvent[] = [];
@@ -159,11 +156,9 @@ export default function App() {
       if (e.session_id) sid.current = e.session_id;
       const listed = done.some((s) => typeof s.found === "number" && s.found > 0);
       setState(e.state);
-      // The details are below. A question leaves the booking waiting, and its answer shows as it is.
-      const text = e.text.startsWith("Please confirm.") ? "Check the details, then confirm the booking." : e.text;
       setLines((l) => [
         ...l,
-        { role: "agent", text, link: e.link, steps: done, options: listed ? e.state.results : undefined },
+        { role: "agent", text: e.text, link: e.link, steps: done, options: listed ? e.state.results : undefined },
       ]);
     };
     setLines((l) => [...l, { role: "user", text: said }]);
@@ -202,10 +197,6 @@ export default function App() {
     setPreview(null);
     void say(text);
   }
-
-  const act = (said: string, call: (id: string) => Promise<AgentEvent[]>) =>
-    sid.current && void run(said, async (apply) => (await call(sid.current!)).forEach(apply));
-  const choose = (o: Fields, n: number) => act(`Choose ${nameOf(o)}`, (id) => agentApi.select(id, n));
 
   function startOver() {
     sid.current = null;
@@ -247,22 +238,22 @@ export default function App() {
   const known: Fields = { ...details(state, domain), ...read };
   const intent = domain ? state?.intents[domain] : undefined;
   // Options belong to the search that found them: they close once the user has moved on.
-  const searching = state?.domain && !state.pending && state.intents[state.domain] === state.searched;
+  const searching = state?.domain && state.intents[state.domain] === state.searched;
   const listing = searching && state.results.length ? lines.findLastIndex((l) => l.options) : -1;
   const options = lines[listing]?.options ?? [];
   const pick = picked ?? cheapest(options);
   const chosen = options[pick];
-  const answered = started && !busy && !error && !state?.pending && lines.at(-1)?.role === "agent";
+  const answered = started && !busy && !error && lines.at(-1)?.role === "agent";
   const asked = answered ? gaps(intent, known)[0] : undefined;
   const last = lines.at(-1);
   const handoff = last?.role === "agent" && !last.options && Boolean(last.link); // no results: the site's search
   const solid = solidKey({
     busy,
     typed: draft.trim() !== "",
-    pending: Boolean(state?.pending),
     open: listing >= 0 || handoff,
     asked: Boolean(asked),
   });
+  const sign = health?.currency === "USD" ? "$" : "\u20b9";
   const lastUser = lines.findLastIndex((l) => l.role === "user");
   const onMap = preview && !citiesOf(domain, known).length ? preview : { domain, known };
 
@@ -295,7 +286,7 @@ export default function App() {
         </header>
         {started && (
           <div className="px-5 pt-1 pb-4 lg:px-6 lg:pt-3">
-            <Trip domain={domain} known={known} intent={intent} onChange={change} />
+            <Trip domain={domain} known={known} intent={intent} sign={sign} onChange={change} />
           </div>
         )}
 
@@ -308,8 +299,7 @@ export default function App() {
                 <div className="space-y-5 pt-2 lg:space-y-7 lg:pt-8">
                   <h2 className="animate-wipe text-display font-bold tracking-tighter">Where to?</h2>
                   <p className="text-pretty">
-                    Ask for a flight, a hotel or a table in your own words. You book flights and hotels on the site that
-                    sells them.
+                    Ask for a flight or a hotel in your own words. You book it on the site that sells it.
                   </p>
                   <ul aria-label="Examples" className="-mx-3 space-y-1">
                     {EXAMPLES.map((x) => (
@@ -348,14 +338,14 @@ export default function App() {
                       </li>
                     );
                   const open = i === listing;
-                  const booked = l.steps?.find((s) => s.step === "book")?.confirmation;
+                  const checks = open ? (state?.checks ?? []) : [];
                   return (
                     <li key={i} className="space-y-4">
                       <p className="animate-wipe text-pretty whitespace-pre-line">
                         <span className="sr-only">BookingDesk: </span>
-                        {wording(l, open)}
+                        {wording(l, open, checks.length > 0)}
                       </p>
-                      {typeof booked === "string" && <p className="text-data font-semibold">{booked}</p>}
+                      {checks.length > 0 && <Checks checks={checks} />}
                       {open && chosen && (
                         <>
                           <Results options={options} picked={pick} onPick={setPicked} />
@@ -366,22 +356,12 @@ export default function App() {
                               Selected:{" "}
                               {[nameOf(chosen), chosen.price ?? chosen.price_per_night].filter(Boolean).join(", ")}
                             </p>
-                            {chosen.link && chosen.site ? (
+                            {chosen.link && chosen.site && (
                               <OpenLink
                                 link={{ site: chosen.site, url: chosen.link }}
                                 name={nameOf(chosen)}
                                 solid={solid === "result" && !handoff}
                               />
-                            ) : (
-                              <button
-                                type="button"
-                                className={`${key(solid === "result" && !handoff)} w-full`}
-                                disabled={busy}
-                                aria-label={`Choose ${nameOf(chosen)}`}
-                                onClick={() => choose(chosen, pick)}
-                              >
-                                Choose
-                              </button>
                             )}
                           </div>
                           <p className="text-small">{source(state!)}</p>
@@ -410,39 +390,6 @@ export default function App() {
                   </li>
                 )}
               </ol>
-
-              {state?.pending && (
-                <section
-                  ref={confirm}
-                  aria-labelledby="confirm-heading"
-                  className="mt-5 animate-wipe space-y-4 border-t-2 border-white pt-4"
-                >
-                  <h2 id="confirm-heading" className="font-semibold">
-                    Confirm this booking
-                  </h2>
-                  <Details values={state.pending.args} />
-                  <p className="text-small">Sample data: nothing real is booked.</p>
-                  {/* In view on a phone too, where the details are longer than the room. With a gap of 2 they wrap at 320 px. */}
-                  <div className="sticky bottom-0 -mx-5 flex flex-wrap gap-1.5 bg-blue px-5 py-2 lg:-mx-6 lg:px-6">
-                    <button
-                      type="button"
-                      className={key(solid === "confirm")}
-                      disabled={busy}
-                      onClick={() => act("Confirm booking", (id) => agentApi.confirm(id, true))}
-                    >
-                      Confirm booking
-                    </button>
-                    <button
-                      type="button"
-                      className={OUTLINE}
-                      disabled={busy}
-                      onClick={() => act("Cancel", (id) => agentApi.confirm(id, false))}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </section>
-              )}
 
               {error && (
                 <div role="alert" className="mt-5 animate-wipe space-y-1 rounded-xl bg-white p-4 text-blue">

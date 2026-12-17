@@ -23,7 +23,6 @@ export interface Box {
 export type CityRow = [name: string, x: number, y: number, region: string];
 
 export const SIZE = 65536;
-const BAY_AREA = { x: 10480, y: 25340 }; // San Francisco
 
 const ALIASES: Record<string, string> = {
   "new york": "new york city",
@@ -95,18 +94,16 @@ function isIn(region: string, said: string): boolean {
 
 /**
  * The city that the user means, or null. Rows come with the largest city first, so a shared name is
- * the largest one, unless the user gives its region ("Portland, Maine"). The sample restaurants are
- * all near San Francisco, so `local` takes the nearest one: their Dublin is not in Ireland.
+ * the largest one, unless the user gives its region ("Portland, Maine").
  */
-export function findCity(rows: CityRow[], said: string, local = false): Place | null {
+export function findCity(rows: CityRow[], said: string): Place | null {
   const [town = "", ...after] = said.split(",").map((s) => s.trim());
   const name = ALIASES[plain(said)] ?? ALIASES[plain(town)] ?? plain(town);
   const same = rows.filter((r) => plain(r[0]) === name);
-  const away = (r: CityRow) => Math.hypot(r[1] - BAY_AREA.x, r[2] - BAY_AREA.y);
   // A region that no city has ("Île-de-France") does not count.
   const regions = after.length ? [...new Set(rows.map((r) => r[3]))] : [];
   const given = after.map(plain).filter((p) => regions.some((r) => isIn(r, p)));
-  const row = local ? same.sort((a, b) => away(a) - away(b))[0] : same.find((r) => given.every((p) => isIn(r[3], p)));
+  const row = same.find((r) => given.every((p) => isIn(r[3], p)));
   return row ? { name: town, x: row[1], y: row[2] } : null;
 }
 

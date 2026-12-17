@@ -5,7 +5,15 @@ import { QuickAnswers, Trip, gaps, sayDate } from "./Trip";
 
 describe("Trip", () => {
   it("shows what is known and what the search still needs", () => {
-    render(<Trip domain="hotel" known={{ destination: "San Diego" }} intent="SearchHotel" onChange={vi.fn()} />);
+    render(
+      <Trip
+        domain="hotel"
+        known={{ destination: "San Diego" }}
+        intent="SearchHotel"
+        sign={"\u20b9"}
+        onChange={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("heading", { name: "Stay in San Diego" })).toBeInTheDocument();
     expect(screen.getByText("City").nextSibling).toHaveTextContent("San Diego");
     expect(screen.getByText("Check-in").nextSibling).toHaveTextContent("Not given yet");
@@ -15,17 +23,25 @@ describe("Trip", () => {
   it("starts a message that changes the pressed detail", async () => {
     const change = vi.fn();
     const known = { origin_city: "New York", destination_city: "Chicago", departure_date: "March 5th" };
-    render(<Trip domain="flight" known={known} intent="SearchOnewayFlight" onChange={change} />);
+    render(<Trip domain="flight" known={known} intent="SearchOnewayFlight" sign={"\u20b9"} onChange={change} />);
     expect(screen.getByRole("heading", { name: "New York to Chicago" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Change Leaving: March 5th" }));
     expect(change).toHaveBeenCalledWith("Departure date: "); // "Leave on " often changed nothing
   });
 
-  it("leaves out the facts that came with a chosen restaurant", () => {
-    render(
-      <Trip domain="restaurant" known={{ restaurant_name: "Il Forno", phone_number: "408" }} onChange={vi.fn()} />,
-    );
-    expect(screen.queryByText("408")).not.toBeInTheDocument();
+  it("says Yes, No and Nonstop instead of raw values", () => {
+    const known = { has_wifi: "True", refundable: "False", number_stops: "0" };
+    render(<Trip domain="flight" known={known} sign="$" onChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Change Wi-Fi: Yes" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change Refundable: No" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change Stops: Nonstop" })).toBeVisible();
+  });
+
+  it("shows a price limit in the currency of the app, and starts a change with it", async () => {
+    const change = vi.fn();
+    render(<Trip domain="hotel" known={{ max_price: "40000" }} sign={"\u20b9"} onChange={change} />);
+    await userEvent.click(screen.getByRole("button", { name: "Change Price limit: \u20b940,000" }));
+    expect(change).toHaveBeenCalledWith("At most \u20b9");
   });
 });
 
