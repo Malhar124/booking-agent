@@ -85,6 +85,7 @@ class Offer(BaseModel):
     nights: int = 0  # 0: one way
     airlines: list[str] = Field(default_factory=list)
     stops: int = 0  # of the way with the most stops
+    cabin: str = ""  # the cabin that was searched, "" for the cheapest one
     time: str = ""  # HH:MM when it leaves
     minutes: int | None = None  # the travel time with its stops, of both ways
     stars: int | None = None
@@ -453,6 +454,9 @@ class Travel:
             unchecked.append(name_wish("seating_class", args["seating_class"], self.currency))
         for offer in offers:
             offer.open = ["the stops on the way back"] if back else []
+            if cabin:
+                offer.cabin = args["seating_class"]
+                offer.open += [unchecked[-1]] if not named else []
         return Found(
             [o.option for o in offers[:SHOWN]],
             "",
@@ -487,6 +491,7 @@ class Travel:
         month: str,
         most_stops: int | None = None,
         avoid: tuple[str, ...] = (),
+        leaves: tuple[str, str] = ("00:00", "24:00"),  # the first and the last time to leave
     ) -> Scan:
         """The lowest recent price of each day in a month (YYYY-MM). One free call of the price
         service, in place of a search for each day. Many days have no price."""
@@ -512,6 +517,8 @@ class Travel:
         for t in sorted(tickets, key=lambda t: t.price):
             name, day = names.get(t.airline, t.airline), t.departure_at.date()
             if name in avoid or t.transfers > (9 if most_stops is None else most_stops):
+                continue
+            if not leaves[0] <= f"{t.departure_at:%H:%M}" <= leaves[1]:
                 continue
             if day >= self.today() and f"{day:%Y-%m}" == month:
                 airports = (t.origin_airport or route[0], t.destination_airport or route[1])

@@ -1,0 +1,330 @@
+"""What a planner can do in one run: compare days, search, and propose a plan.
+
+The fixed script (agent/script.py) and the model (agent/loop.py) use the same tools. They have the
+same limits, and they can propose only offers that a source gave in this run.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import date
+from typing import Any, TypeVar
+
+from agent.travel import AVIASALES, CREDITS, GOOGLE_FLIGHTS, HOTELS, Fare, Offer, Scan, Travel
+from agent.trip import Trip
+from agent.verify import Plan, after, make_plan, rupees, say
+
+Event = dict[str, Any]
+T = TypeVar("T")
+RUN_CREDITS = 45  # one flight search and three hotel searches
+
+
+class Stopped(Exception):
+    """The user stopped the run."""
+
+
+def ignore(event: Event) -> None:
+    pass
+
+
+def weekday(day: str) -> str:
+    return f"{date.fromisoformat(day):%A}"
+
+
+class Tools:
+    """One run for one trip."""
+
+    def __init__(
+        self,
+        travel: Travel,
+        trip: Trip,
+        emit: Callable[[Event], None] = ignore,  # gets each step when it starts and when it ends
+        stop: asyncio.Event | None = None,
+    ) -> None:
+        self.travel, self.trip, self.emit = travel, trip, emit
+        self.stop = stop or asyncio.Event()
+        self.offers: dict[str, Offer] = {}  # its ID -> the offer
+        self.notes: list[str] = []  # why a search gave nothing
+        self.left = RUN_CREDITS
+        self.no_hotels = False  # the hotel source does not answer
+        self.best_day = ""  # the day to search, when no day has a price for both ways
+        self.months: dict[tuple[str, ...], Scan] = {}  # the free prices that this run has read
+        self.steps = 0
+
+    # --- What the trip says -----------------------------------------------------------------
+
+    @property
+    def nights(self) -> int:
+        return int(self.trip.nights.value) if self.trip.nights else 0
+
+    @property
+    def window(self) -> list[str]:
+        """Each day on which the user accepts to leave."""
+        assert self.trip.date_from and self.trip.date_to
+        first, last = str(self.trip.date_from.value), str(self.trip.date_to.value)
+        n = (date.fromisoformat(last) - date.fromisoformat(first)).days + 1
+        return [after(first, k) for k in range(n)]
+
+    def must(self, name: str) -> int | None:
+        return int(self.trip.must[name].value) if name in self.trip.must else None
+
+    # --- The steps --------------------------------------------------------------------------
+
+    async def _step(self, tool: str, doing: str, work: Awaitable[T], told: Callable[[T], str]) -> T:
+        """Run one search, and say it before and after. Stop does not wait for the source: a paid
+        answer that comes later is kept for the next run (Travel)."""
+        if self.stop.is_set():
+            asyncio.ensure_future(work).cancel()
+            raise Stopped
+        self.steps += 1
+        step = {"type": "step", "n": self.steps, "tool": tool}
+        self.emit(step | {"done": False, "text": doing})
+        task, stop = asyncio.ensure_future(work), asyncio.ensure_future(self.stop.wait())
+        try:
+            await asyncio.wait({task, stop}, return_when=asyncio.FIRST_COMPLETED)
+            if not task.done():
+                self.emit(step | {"done": True, "text": "Stopped."})
+                raise Stopped
+            found = task.result()
+        finally:
+            task.cancel()
+            stop.cancel()
+        self.emit(step | {"done": True, "text": told(found)})
+        return found
+
+    def _keep(self, offers: list[Offer], letter: str) -> list[str]:
+        """The IDs of these offers. The same offer has one ID in a run."""
+        ids = []
+        for offer in offers:
+            old = next((i for i, o in self.offers.items() if o == offer), None)
+            ids.append(old or f"{letter}{sum(i[0] == letter for i in self.offers) + 1}")
+            self.offers[ids[-1]] = offer
+        return ids
+
+    def _early(self, flights: list[Offer]) -> None:
+        """Show a first flight while the search for a hotel runs."""
+        if flights and self.trip.hotel:
+            self.emit({"type": "option", "offer": flights[0].model_dump()})
+
+    def _note(self, note: str) -> None:
+        if note and note not in self.notes:
+            self.notes.append(note)
+
+    # --- Flights ----------------------------------------------------------------------------
+
+    async def scan(self, nights: int | None = None, max_stops: int | None = None) -> list[Offer]:
+        """The lowest free price of each day that the user accepts, the cheapest day first: one
+        way, or the sum of two single tickets."""
+        nights = self.nights if nights is None else nights
+        window = self.window
+        ends = say(window[0]) + (f" to {say(window[-1])}" if len(window) > 1 else "")
+
+        def told(offers: list[Offer]) -> str:
+            if not offers:
+                return "No recent price for these days."
+            best = f"{say(offers[0].day)}, {rupees(offers[0].price or 0)}"
+            if len(window) == 1:
+                return f"Found a recent price for {best}."
+            return f"Compared {len(window)} days, {len(offers)} with a price. The cheapest: {best}."
+
+        work = self._scan(window, nights, max_stops)
+        return await self._step("scan_dates", f"Comparing flight prices, {ends}", work, told)
+
+    async def _scan(self, window: list[str], nights: int, max_stops: int | None) -> list[Offer]:
+        trip = self.trip
+        assert trip.origin and trip.destination
+        self.best_day = self.best_day or window[0]
+        if trip.must.get("cabin") and trip.must["cabin"].value != "Economy":
+            return []  # the free prices are for the cheapest cabin
+        stops = self.must("max_stops") if max_stops is None else max_stops
+        origin, dest = str(trip.origin.value), str(trip.destination.value)
+        outs, route = await self._fares(origin, dest, window, stops, self._leaves())
+        homes = dict[str, Fare]()
+        if nights:
+            backs = [after(d, nights) for d in window]
+            homes, _ = await self._fares(dest, origin, backs, stops)
+        offers = []
+        for day in window:
+            out, home = outs.get(day), homes.get(after(day, nights))
+            if out and (home or not nights):
+                offers.append(self._two_tickets(route, day, nights, out, home))
+        if outs and not offers:  # the lowest price of one way is the best day to ask for
+            self.best_day = min(outs, key=lambda d: outs[d].price)
+        offers.sort(key=lambda o: (o.price or 0, o.day))
+        self._keep(offers, "f")
+        self._early(offers)
+        return offers
+
+    def _leaves(self) -> tuple[str, str]:
+        first, last = (self.trip.must.get(k) for k in ("leave_after", "leave_before"))
+        return str(first.value) if first else "00:00", str(last.value) if last else "24:00"
+
+    async def _fares(
+        self,
+        origin: str,
+        dest: str,
+        days: list[str],
+        stops: int | None,
+        leaves: tuple[str, str] = ("00:00", "24:00"),
+    ) -> tuple[dict[str, Fare], tuple[str, str]]:
+        fares, scan, avoid = dict[str, Fare](), Scan(), self.trip.avoided
+        for month in dict.fromkeys(d[:7] for d in days):
+            key = (origin, dest, month, str(stops), *leaves, *avoid)
+            if key not in self.months:
+                self.months[key] = await self.travel.scan_dates(
+                    origin, dest, month, stops, avoid, leaves
+                )
+            scan = self.months[key]
+            fares |= scan.fares
+            self._note(scan.note)
+        return {d: f for d, f in fares.items() if d in days}, scan.route
+
+    def _two_tickets(
+        self, route: tuple[str, str], day: str, nights: int, out: Fare, home: Fare | None
+    ) -> Offer:
+        """The flight of one day, with the link to the same search on Aviasales."""
+        people = self.trip.travellers
+        back = after(day, nights) if home else ""
+        dates = [d[8:10] + d[5:7] if d else "" for d in (day, back)]
+        option = {
+            "airlines": out.airline,
+            "outbound_departure_time": out.time,
+            "origin_airport": out.ends[0],
+            "destination_airport": out.ends[1],
+            "departure_date": say(day),
+            "number_stops": str(out.stops),
+        }
+        price, stops, minutes, airlines = out.price, out.stops, out.minutes, [out.airline]
+        if home:
+            price, stops = price + home.price, max(stops, home.stops)
+            minutes = minutes + home.minutes if minutes and home.minutes else None
+            option |= {"return_date": say(back), "inbound_departure_time": home.time}
+            option |= {"return_stops": str(home.stops), "tickets": "two single tickets"}
+            if home.airline != out.airline:
+                option["airlines"] += f" / {home.airline}"
+                airlines.append(home.airline)
+        option["price"] = rupees(price) + (" for 1 adult" if people > 1 else "")
+        path = f"/search/{route[0]}{dates[0]}{route[1]}{dates[1]}{people}"
+        return Offer(
+            kind="flight",
+            option=option | {"link": AVIASALES + path, "site": "Aviasales"},
+            price=round(price) * people,
+            day=day,
+            nights=nights if home else 0,
+            airlines=airlines,
+            stops=stops,
+            time=out.time,
+            minutes=minutes,
+            open=[f"seats for {people} travellers"] if people > 1 else [],
+        )
+
+    async def flights(
+        self,
+        day: str,
+        nights: int | None = None,
+        max_stops: int | None = None,
+        max_fare: int | None = None,
+        free: bool = False,
+    ) -> list[Offer]:
+        """The flights of one day, the cheapest first. It costs 15 credits when the free source has
+        no price. `free`: use only the free source and the paid answers that are kept."""
+        trip, nights = self.trip, self.nights if nights is None else nights
+        assert trip.origin and trip.destination
+        args = {
+            "origin_city": str(trip.origin.value),
+            "destination_city": str(trip.destination.value),
+            "departure_date": day,
+            "passengers": str(trip.travellers),
+        }
+        if nights:
+            args["return_date"] = after(day, nights)
+        stops = self.must("max_stops") if max_stops is None else max_stops
+        if stops is not None:
+            args["number_stops"] = str(stops)
+        if max_fare is not None:
+            args["max_price"] = str(max_fare)
+        if "cabin" in trip.must:
+            args["seating_class"] = str(trip.must["cabin"].value)
+        kind = "SearchRoundtripFlights" if nights else "SearchOnewayFlight"
+        avoid = {"airlines": list(trip.avoided)}
+        free = free or self.left < CREDITS[GOOGLE_FLIGHTS]
+
+        async def work() -> list[Offer]:
+            found = await self.travel.search(kind, args, avoid, free=free)
+            self.left -= found.credits
+            first, last = self._leaves()
+            offers = [o for o in found.offers if first <= o.time <= last] or found.offers
+            if not offers:
+                self._note(found.note)
+            self._keep(offers, "f")
+            self._early(offers)
+            return offers
+
+        def told(offers: list[Offer]) -> str:
+            if not offers:
+                return f"No flight found for {say(day)}."
+            n = len(offers)
+            lowest = rupees(min(o.price or 0 for o in offers))
+            return f"Found {n} flight{'s' if n > 1 else ''} on {say(day)}, from {lowest}."
+
+        return await self._step("search_flights", f"Searching flights on {say(day)}", work(), told)
+
+    # --- Hotels -----------------------------------------------------------------------------
+
+    async def hotels(
+        self,
+        day: str,
+        nights: int | None = None,
+        max_price: int | None = None,
+        stars: int | None = None,
+        cheapest: bool = False,
+    ) -> list[Offer]:
+        """Hotels for a stay, in the order of the source or the `cheapest` first. 10 credits.
+        `max_price` is for one room and one night. `stars`: 0 takes every class."""
+        trip, must = self.trip, self.trip.must
+        assert trip.destination
+        if self.no_hotels or self.left < CREDITS[HOTELS]:
+            self._note("This run has no paid searches left.")
+            return []
+        city, nights = str(trip.destination.value), nights or self.nights
+        args = {"destination": city, "check_in_date": day, "number_of_days": str(nights)}
+        if trip.rooms > 1:
+            args["number_of_rooms"] = str(trip.rooms)
+        if stars := self.must("stars") if stars is None else stars:
+            args["star_rating"] = str(stars)
+        if "min_rating" in must:
+            args["min_rating"] = str(must["min_rating"].value)
+        if "wifi" in must:
+            args["has_wifi"] = "True"
+        if trip.prefer:
+            args["wish"] = "; ".join(str(f.value) for f in trip.prefer)
+        if max_price is not None:
+            args["max_price"] = str(max_price)
+
+        async def work() -> list[Offer]:
+            found = await self.travel.search("SearchHotel", args, cheapest=cheapest)
+            self.left -= found.credits
+            if not found.offers:
+                self._note(found.note)
+                self.no_hotels = not found.answered  # the source failed: do not ask it again
+            self._keep(found.offers, "h")
+            return found.offers
+
+        def told(offers: list[Offer]) -> str:
+            under = f" under {rupees(max_price)} a night" if max_price is not None else ""
+            if not offers:
+                return f"No hotel found in {city}{under}."
+            prices = [o.price for o in offers if o.price]
+            lowest = f", from {rupees(min(prices))} a night" if prices else ""
+            return f"Found {len(offers)} hotel{'s' if len(offers) > 1 else ''} in {city}{lowest}."
+
+        stay = f"{nights} night{'s' if nights > 1 else ''} from {say(day)}"
+        return await self._step(
+            "search_hotels", f"Searching hotels in {city}, {stay}", work(), told
+        )
+
+    # --- The plan ---------------------------------------------------------------------------
+
+    def plan(self, flight: Offer | None, hotel: Offer | None) -> Plan:
+        return make_plan(self.trip, flight, hotel, self.notes)

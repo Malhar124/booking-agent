@@ -1,0 +1,96 @@
+from datetime import date
+
+import pytest
+
+from agent.travel import Offer
+from agent.trip import Trip, read
+from agent.verify import make_plan, total, verify
+
+TODAY = date(2026, 12, 17)
+
+
+def flight(**facts):
+    option = {"airlines": "IndiGo", "price": "₹5,000", "link": "https://www.aviasales.com/x"}
+    base = {"price": 5000, "day": "2027-01-14", "airlines": ["IndiGo"], "time": "09:00"}
+    return Offer(kind="flight", option=option, **(base | facts))
+
+
+def hotel(**facts):
+    option = {"hotel_name": "Sea", "price_per_night": "₹3,000 before taxes"}
+    base = {"price": 3000, "day": "2027-01-14", "nights": 3, "stars": 4, "rating": 4.2}
+    return Offer(kind="hotel", option=option, **(base | facts))
+
+
+def results(said, *offers):
+    trip = read(said, Trip(), TODAY)
+    return {c.wish: c.result for c in verify(trip, *offers)}
+
+
+FLY, STAY = "Delhi to Goa on January 14th", "A hotel in Goa from January 14th for 3 nights"
+
+
+@pytest.mark.parametrize(
+    ("said", "facts", "wish", "result"),
+    [
+        (", nonstop", {}, "nonstop", "met"),
+        (", nonstop", {"stops": 1}, "nonstop", "not met"),
+        (" under 5000", {}, "a price of at most ₹5,000", "met"),
+        (" under 4999", {}, "a price of at most ₹4,999", "not met"),
+        (", anything except IndiGo", {}, "not IndiGo", "not met"),
+        (", leave after 9 am", {}, "a flight that leaves after 09:00", "met"),
+        (", a morning flight", {"time": "12:05"}, "a flight that leaves before 12:00", "not met"),
+        (" in business class", {}, "Business class", "not met"),
+        (" in business class", {"cabin": "Business"}, "Business class", "met"),
+        (
+            " in business class",
+            {"cabin": "Business", "open": ["Business class"]},
+            "Business class",
+            "not checked",
+        ),
+        ("", {"day": "2027-01-15"}, "a flight on January 14th", "not met"),
+        (", back after 3 nights", {"nights": 2}, "3 nights", "not met"),
+        (" for 2 people", {"open": ["seats"]}, "seats", "not checked"),
+    ],
+)
+def test_each_wish_about_a_flight(said, facts, wish, result):
+    assert results(FLY + said, flight(**facts), None)[wish] == result
+
+
+@pytest.mark.parametrize(
+    ("said", "facts", "wish", "result"),
+    [
+        (", 4 stars", {}, "4 stars", "met"),
+        (", 4 stars", {"stars": 5}, "4 stars", "met"),
+        (", 4 stars", {"stars": 3}, "4 stars", "not met"),
+        (", 4 stars", {"stars": None}, "4 stars", "not checked"),
+        (", rated 4.5", {}, "rated 4.5 or better", "not met"),
+        (", rated 4.5", {"rating": None}, "rated 4.5 or better", "not checked"),
+        (" under 2999 a night", {}, "a price of at most ₹2,999 a night before taxes", "not met"),
+        (" near the beach", {"amenities": ["Beach access"]}, "near the beach", "met"),
+        (" near the beach", {}, "near the beach", "not checked"),  # the list is not complete
+        (" with wifi", {"amenities": ["Free Wi-Fi"]}, "Wi-Fi", "met"),
+        (" with wifi", {}, "Wi-Fi", "not checked"),
+    ],
+)
+def test_each_wish_about_a_hotel(said, facts, wish, result):
+    assert results(STAY + said, None, hotel(**facts))[wish] == result
+
+
+def test_the_total_has_all_rooms_and_nights():
+    trip = read("Delhi to Goa, 3 people, 3 nights from January 14th, hotel, 33000", Trip(), TODAY)
+    assert total(trip, flight(price=15000, nights=3), hotel()) == 15000 + 3000 * 2 * 3
+    assert total(trip, flight(price=15000, nights=3), hotel(price=None)) is None
+
+
+def test_a_plan_over_the_budget_says_by_how_much():
+    said = "Delhi to Goa, 3 nights from January 14th, hotel, total under ₹10,000"
+    plan = make_plan(read(said, Trip(), TODAY), flight(nights=3), hotel(), [])
+    assert plan.missed == ["a total of at most ₹10,000 before taxes"]
+    assert "That is ₹4,000 more than your budget." in plan.text
+
+
+def test_a_part_that_was_not_found_is_not_met():
+    said = "Delhi to Goa, 3 nights from January 14th, hotel"
+    plan = make_plan(read(said, Trip(), TODAY), flight(nights=3), None, ["No answer."])
+    assert plan.missed == ["a hotel"] and plan.text.endswith("No answer.")
+    assert plan.price == 5000

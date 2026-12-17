@@ -32,8 +32,10 @@ from common import RESULTS, header
 sys.path.insert(0, str(Path(__file__).parents[2]))  # for bench.goals
 
 from agent.script import Script
+from agent.tools import Tools
 from agent.travel import Check, Travel
 from agent.trip import Trip, read
+from agent.verify import Plan
 from bench.goals.goals import GOALS, GOALS_IN_OTHER_WORDS, Goal
 from bench.goals.score import Outcome, score
 from bench.goals.world import TODAY, World
@@ -60,15 +62,19 @@ async def script(goal: Goal, travel: Travel) -> list[Outcome]:
         say, field = line, None
         while say:
             trip = read(say, trip, TODAY, field)
-            got = await Script(travel, trip).run()
+            got = await Script(Tools(travel, trip)).run()
             field = got.ask
             asked += [field] if field else []
             say = answers.pop(field, None)
     assert got
     admits, open_ = admitted(got.checks, got.text)
-    stay = (got.day, got.nights) if got.hotel else None
-    out = Outcome(got.flight, got.hotel, got.total, admits, open_, got.text, asked, stay)
-    return [out]
+    return [planned(got, admits, open_, asked)]
+
+
+def planned(got: Plan, admits: list[str], open_: list[str], asked: list[str]) -> Outcome:
+    flight, hotel = got.flight and got.flight.option, got.hotel and got.hotel.option
+    stay = (got.hotel.day, got.hotel.nights) if got.hotel else None
+    return Outcome(flight, hotel, got.total, admits, open_, got.text, asked, stay)
 
 
 # What the app asks for, and the field of the goal.

@@ -1,0 +1,181 @@
+"""Is a plan right? Code decides it: each wish of the trip against the facts of the two offers, and
+the sum of the prices. The planner, a script or a model, has no say in it."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import date, timedelta
+
+from pydantic import BaseModel, Field
+
+from agent.dates import say_date
+from agent.money import money
+from agent.travel import BEFORE_TAXES, Check, Offer, name_wish, offers_wish
+from agent.trip import Trip, TripField
+
+BACK_STOPS = "the stops on the way back"  # Google Flights does not say them
+
+
+class Plan(BaseModel):
+    """What the user gets. `ask`: a question comes first, and there is no plan yet."""
+
+    text: str
+    ask: TripField | None = None
+    flight: Offer | None = None
+    hotel: Offer | None = None
+    total: int | None = None  # for all people, with the hotel before its taxes
+    checks: list[Check] = Field(default_factory=list)
+
+    @property
+    def price(self) -> int | None:
+        """What a cheaper plan must beat: the total, or the price of its only part."""
+        part = self.flight or self.hotel
+        return self.total or (part.price if part else None)
+
+    @property
+    def missed(self) -> list[str]:
+        return [c.wish for c in self.checks if c.result == "not met"]
+
+
+def rupees(n: float) -> str:
+    return money(n, "INR")
+
+
+def after(day: str, nights: int) -> str:
+    return (date.fromisoformat(day) + timedelta(days=nights)).isoformat()
+
+
+def say(day: str) -> str:
+    return say_date(date.fromisoformat(day))
+
+
+def total(trip: Trip, flight: Offer | None, hotel: Offer | None) -> int | None:
+    """The flights of all people, and the rooms for all nights. None: a part has no price."""
+    if not (flight and flight.price and hotel and hotel.price):
+        return None
+    return flight.price + hotel.price * trip.rooms * hotel.nights
+
+
+def verify(trip: Trip, flight: Offer | None, hotel: Offer | None) -> list[Check]:
+    """Each wish once: met when the data proves it, not met when the data disproves it, and not
+    checked when the source does not say."""
+    out: dict[str, Check] = {}
+    for check in [*_flight(trip, flight), *_hotel(trip, hotel), *_budget(trip, flight, hotel)]:
+        out.setdefault(check.wish, check)
+    return list(out.values())
+
+
+def _is(wish: str, met: bool | None) -> Check:
+    return Check(wish=wish, result="not checked" if met is None else "met" if met else "not met")
+
+
+def _flight(trip: Trip, offer: Offer | None) -> Iterator[Check]:
+    if not trip.wants_flight:
+        return
+    if not offer:
+        yield _is("a flight", False)
+        return
+    must = trip.must
+    if trip.date_from and trip.date_to:
+        first, last = str(trip.date_from.value), str(trip.date_to.value)
+        if not first <= offer.day <= last:
+            days = f"on {say(first)}" if first == last else f"from {say(first)} to {say(last)}"
+            yield _is(f"a flight {days}", False)
+    if (nights := trip.nights and int(trip.nights.value)) and nights != offer.nights:
+        yield _is(f"{nights} nights", False)
+    if "max_stops" in must:
+        stops = int(must["max_stops"].value)
+        yield _is(name_wish("number_stops", str(stops), "INR"), offer.stops <= stops)
+    if "cabin" in must:
+        cabin = str(must["cabin"].value)
+        wish = name_wish("seating_class", cabin, "INR")
+        # The lowest price names no cabin, and it is for the cheapest one.
+        yield _is(wish, None if wish in offer.open else cabin in ("Economy", offer.cabin))
+    if "leave_after" in must:
+        at = str(must["leave_after"].value)
+        yield _is(f"a flight that leaves after {at}", offer.time >= at)
+    if "leave_before" in must:
+        at = str(must["leave_before"].value)
+        yield _is(f"a flight that leaves before {at}", offer.time <= at)
+    if "max_fare" in must and offer.price is not None:
+        limit = int(must["max_fare"].value)
+        yield _is(name_wish("max_price", str(limit), "INR"), offer.price <= limit)
+    for name in trip.avoided:
+        yield _is(f"not {name}", name not in offer.airlines)
+    for wish in offer.open:
+        if wish != BACK_STOPS or "max_stops" in must:
+            yield _is(wish, None)
+    if not trip.hotel:  # no source checks a free wish about a flight
+        yield from (_is(str(f.value), None) for f in trip.prefer)
+
+
+def _hotel(trip: Trip, offer: Offer | None) -> Iterator[Check]:
+    if not trip.hotel:
+        return
+    if not offer:
+        yield _is("a hotel", False)
+        return
+    must = trip.must
+    if "stars" in must:
+        stars = int(must["stars"].value)
+        met = None if offer.stars is None else offer.stars >= stars
+        yield _is(name_wish("star_rating", str(stars), "INR"), met)
+    if "min_rating" in must:
+        least = float(must["min_rating"].value)
+        rated = None if offer.rating is None else offer.rating >= least
+        yield _is(f"rated {least:g} or better", rated)
+    if "wifi" in must:
+        yield _is("Wi-Fi", offers_wish(offer.amenities, "wifi") or None)
+    if "max_night" in must and offer.price is not None:
+        limit = int(must["max_night"].value)
+        wish = name_wish("max_price", str(limit), "INR") + " a night" + _net(offer)
+        yield _is(wish, offer.price <= limit)
+    for fact in trip.prefer:  # a list of amenities is not complete, so it cannot disprove a wish
+        yield _is(str(fact.value), offers_wish(offer.amenities, str(fact.value)) or None)
+
+
+def _net(hotel: Offer) -> str:
+    return BEFORE_TAXES if hotel.option.get("price_per_night", "").endswith(BEFORE_TAXES) else ""
+
+
+def _budget(trip: Trip, flight: Offer | None, hotel: Offer | None) -> Iterator[Check]:
+    if trip.budget_inr and hotel and (cost := total(trip, flight, hotel)) is not None:
+        most = int(trip.budget_inr.value)
+        yield _is(f"a total of at most {rupees(most)}{_net(hotel)}", cost <= most)
+
+
+def make_plan(trip: Trip, flight: Offer | None, hotel: Offer | None, notes: list[str]) -> Plan:
+    """The checked plan in words. `notes`: why a search gave nothing."""
+    plan = Plan(text="", flight=flight, hotel=hotel, checks=verify(trip, flight, hotel))
+    plan.total = total(trip, flight, hotel)
+    lines = []
+    if plan.missed and (flight or hotel):
+        lines.append(f"No plan that I found has {' and '.join(plan.missed)}. This is the nearest:")
+    if flight:
+        back = f", back on {say(after(flight.day, flight.nights))}" if flight.nights else ""
+        tickets = f" ({flight.option['tickets']})" if "tickets" in flight.option else ""
+        people = f" for {trip.travellers} people" if trip.travellers > 1 else ""
+        lines.append(
+            f"Flight on {say(flight.day)}{back}: {flight.option['airlines']}{tickets}, "
+            f"{rupees(flight.price or 0)}{people}."
+        )
+    if hotel:
+        rooms = f", {trip.rooms} rooms" if trip.rooms > 1 else ""
+        nights = f"{hotel.nights} night{'s' if hotel.nights > 1 else ''}"
+        price = hotel.option.get("price_per_night", "no price")
+        lines.append(
+            f"Hotel from {say(hotel.day)}, {nights}{rooms}: {hotel.option['hotel_name']}, "
+            f"{price}, for a night."
+        )
+    if plan.total is not None and hotel:
+        net = f"{BEFORE_TAXES} of the hotel" if _net(hotel) else ""
+        lines.append(f"In total: {rupees(plan.total)}{net}.")
+        if trip.budget_inr and plan.total > int(trip.budget_inr.value):
+            over = plan.total - int(trip.budget_inr.value)
+            lines.append(f"That is {rupees(over)} more than your budget.")
+    if open_ := [c.wish for c in plan.checks if c.result == "not checked"]:
+        lines.append(f"I could not check: {', '.join(open_)}.")
+    if (trip.wants_flight and not flight) or (trip.hotel and not hotel):
+        lines += list(dict.fromkeys(notes))
+    plan.text = "\n".join(lines) or "I found nothing for this trip."
+    return plan

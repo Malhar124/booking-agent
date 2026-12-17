@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from agent.script import Script
+from agent.tools import Tools
 from agent.travel import Travel
 from agent.trip import Trip, read
 from bench.goals.goals import GOALS
@@ -23,18 +24,19 @@ async def plan(said, transport=None, **kw):
         region="in",
         **kw,
     )
-    return await Script(travel, read(said, Trip(), TODAY)).run(), world
+    return await Script(Tools(travel, read(said, Trip(), TODAY))).run(), world
 
 
 async def test_a_trip_leaves_on_the_cheapest_day_and_the_hotel_takes_the_rest():
     got, world = await plan("Delhi to Goa, 2 people, 3 nights in January, under ₹45,000, hotel")
-    flight, hotel = true_flight(got.flight), true_hotel(got.hotel)
+    flight, hotel = true_flight(got.flight.option), true_hotel(got.hotel.option)
     want = {"people": 2, "flight": {"nights": 3}, "hotel": {}}
     assert got.total == total_of(want, flight, hotel) <= 45000
-    assert (got.day, flight["day"], flight["nights"]) == ("2027-01-18", "2027-01-18", 3)
+    assert (got.flight.day, flight["day"], flight["nights"]) == ("2027-01-18", "2027-01-18", 3)
     assert world.credits == 10  # the days were free
     assert [(c.wish, c.result) for c in got.checks] == [
-        ("a total of at most ₹45,000 before taxes", "met")
+        ("seats for 2 travellers", "not checked"),  # the free price is for 1 adult
+        ("a total of at most ₹45,000 before taxes", "met"),
     ]
 
 
@@ -62,14 +64,14 @@ async def test_without_a_nonstop_flight_the_answer_says_so():
     got, _ = await plan(
         "A nonstop flight from Delhi to Goa on January 14th", httpx.MockTransport(one_stop)
     )
-    assert got.flight["number_stops"] == "1"
+    assert got.flight.option["number_stops"] == "1"
     assert [(c.wish, c.result) for c in got.checks] == [("nonstop", "not met")]
 
 
 async def test_a_flight_with_no_free_price_costs_one_paid_search():
     assert not any(f["free"] for f in legs("BLR", "DEL", "2027-02-05"))
     got, world = await plan("A flight from Bangalore to Delhi on February 5th under 2000")
-    assert (world.credits, got.flight["site"]) == (15, "Google Flights")
+    assert (world.credits, got.flight.option["site"]) == (15, "Google Flights")
 
 
 async def test_used_up_credits_leave_the_free_flight_and_a_reason():
@@ -106,7 +108,7 @@ async def test_the_open_check_of_a_flight_stays_when_a_later_search_finds_nothin
     got, world = await plan(
         "A nonstop flight and a hotel, Delhi to Srinagar, 15 to 19 January, under ₹5,000"
     )
-    assert got.flight["site"] == "Google Flights"
+    assert got.flight.option["site"] == "Google Flights"
     assert world.credits == 25  # the flight alone is over the budget: one hotel search is enough
     assert ("the stops on the way back", "not checked") in [(c.wish, c.result) for c in got.checks]
 

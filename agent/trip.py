@@ -48,6 +48,19 @@ class Trip(BaseModel):
     def wants_flight(self) -> bool:
         return self.flight is not None or self.hotel is None
 
+    @property
+    def travellers(self) -> int:
+        return int(self.people.value) if self.people else 1
+
+    @property
+    def rooms(self) -> int:
+        return (self.travellers + 1) // 2  # shortcut: two people share a room
+
+    @property
+    def avoided(self) -> tuple[str, ...]:
+        names = self.avoid.get("airlines")
+        return tuple(str(names.value).split(", ")) if names else ()
+
 
 class Refused(ValueError):
     """A change that the trip does not take. The text says why, for the user and the planner."""
@@ -311,11 +324,24 @@ def change(
     return trip
 
 
+def cheaper(trip: Trip, price: int, quote: str) -> Trip:
+    """The trip with a limit just below the price of its last plan: "is there a cheaper one?"."""
+    trip = trip.model_copy(deep=True)
+    fact = Fact(value=price - 1, source="user", quote=quote)
+    if not trip.hotel:
+        trip.must["max_fare"] = fact
+    elif not trip.wants_flight:
+        trip.must["max_night"] = fact
+    else:
+        trip.budget_inr = fact
+    return trip
+
+
 def missing(trip: Trip) -> TripField | None:
     """The first field that a search needs and the trip does not have."""
     if not trip.destination:
         return "destination"
-    if trip.flight or not trip.hotel:
+    if trip.wants_flight:
         if not trip.origin:
             return "origin"
         if trip.origin.value == trip.destination.value:
