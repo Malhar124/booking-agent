@@ -55,3 +55,13 @@
 - [x] 36. The planner benchmark also runs with the agent's own intent. (S)
 
 ### Checkpoint D: 66 of 70 conversations right with the default model (32 of the 35 unread ones).
+
+# Tasks: phase 0, repair (ADR-016)
+
+- [x] 37. Typed "yes" and "no", comma spacing, and wishes that the user removes. Done in tasks 29 and 33. (M)
+- [x] 38. Rupees: currency and region are settings, sent to both sources; limits read in rupees. Tests. (M)
+- [x] 39. Cities of India and short names from a table; a guessed city is asked and never searched. Tests. (M)
+- [x] 40. Met, not met or not checked for each wish, in the state and on the page. Tests. (M)
+- [x] 41. No restaurants in the app. The benchmarks keep them. Tests. (M)
+- [ ] 42. Phase 3: remove `select` and `confirm` from the agent API. Only the benchmarks use them now. (S)
+- [ ] 43. One real HasData answer in rupees, for a hotel (10 credits) and a flight (15). Needs an OK. (XS)

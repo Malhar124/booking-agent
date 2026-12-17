@@ -1,16 +1,16 @@
 # BookingDesk
 
 BookingDesk is a travel agent that you talk to. Write your trip in plain English, and it finds
-flights, hotels and restaurants. It asks for the details that are missing, shows up to three options
-and puts the trip on a map. For a flight or a hotel it then opens the site that sells it: BookingDesk
-takes no payment. Restaurants are sample data.
+flights and hotels, with prices in rupees. It asks for the details that are missing, shows up to three
+options and puts the trip on a map. It then opens the site that sells the one you select: BookingDesk
+takes no payment.
 
 ![BookingDesk: a round trip from Chicago to Miami for two travellers, with three flights and a map](docs/bookingdesk.png)
 
 A language model can invent a city, a date or a price. BookingDesk uses a small local model to read a
 message, and code does the rest: it checks each value against the conversation, picks the next step,
-builds each search and shows only options that the search returned. A wish that it could not check is
-named in the answer.
+builds each search and shows only options that the search returned. For each of your wishes it says
+"Met", "Not met" or "Not checked".
 
 Every structured output comes from [SchemaGate](#schemagate-the-gateway-under-bookingdesk), the
 gateway in this repository. It returns only JSON that is valid against its schema, also when the
@@ -26,8 +26,8 @@ make dev     # BookingDesk :5174, agent :8003, gateway :8000, worker :8002, mock
 ```
 
 The first `make dev` downloads the local model (2.0 GB) and the SGD booking data. Then open
-http://localhost:5174 and write, for example, "A flight from New York to Los Angeles on January
-12th".
+http://localhost:5174 and write, for example, "A nonstop flight from Mumbai to Goa on January
+12th, under 6000".
 
 BookingDesk starts without any key. Each key in `.env` adds one part:
 
@@ -38,7 +38,8 @@ BookingDesk starts without any key. Each key in `.env` adds one part:
 | `GEMINI_API_KEY` | Google AI Studio | A question that needs no search gets a fixed answer |
 
 With neither travel key, a flight or hotel search gives one link to the same search on Aviasales or
-Booking.com. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on. The first
+Booking.com. `CURRENCY` (`INR` or `USD`) and `REGION` (`in`) in `.env` change the prices and which
+city wins when two share a name. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on. The first
 also shows if the local model is ready (`"model": "ok"`).
 
 ## How it works
@@ -50,15 +51,15 @@ also shows if the local model is ready (`"model": "ok"`).
    2. Extract   which values?                       SchemaGate, local model
    3. Check     is each value in the conversation?  code
    4. Plan      which step is next?                 code
-   5. Act       ask, search or hand off             Travelpayouts, Google Flights, Google Hotels,
-                                                    or SGD sample data for restaurants
+   5. Act       ask, search or hand off             Travelpayouts, Google Flights, Google Hotels
    6. Try again a search that found nothing,        code
                 with one wish less or on other days
    7. Answer    only when there is no step          Gemini, or a fixed text
 ```
 
-The services and their fields are Restaurants_1, Hotels_1 and Flights_1 of the Schema-Guided
-Dialogue dataset (SGD, [ADR-004](docs/decisions/004-real-datasets-for-bookingdesk.md)). Each message
+The services and their fields are Hotels_1 and Flights_1 of the Schema-Guided Dialogue dataset (SGD,
+[ADR-004](docs/decisions/004-real-datasets-for-bookingdesk.md)). The benchmarks also use its
+Restaurants_1: sample data that the app does not show (`TOPICS` in `.env`). Each message
 runs one turn, and the page shows every step of the last answer under "How this answer was made". A
 message that only says thanks or goodbye calls no model: code answers it, and the known values stay.
 The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agent-design.md) (agent),
@@ -67,8 +68,9 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 [ADR-007](docs/decisions/007-trip-on-a-map.md) (map),
 [ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
 [ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
-[ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip) and
-[ADR-014](docs/decisions/014-the-model-that-reads.md) (the local model).
+[ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip),
+[ADR-014](docs/decisions/014-the-model-that-reads.md) (the local model) and
+[ADR-016](docs/decisions/016-rupees-cities-and-checked-wishes.md) (rupees, cities, checked wishes).
 
 1. **Route.** A message with a word for exactly one topic ("hotel", "fly") needs no model. Any other
    message: SchemaGate, local path, `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
@@ -97,11 +99,10 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
      shows its two airports and its stops. A hotel search first asks for the check-in date and the
      number of nights. A booking books nothing: it points at the shown option to open. With no key
      or no result, the agent says why and gives one search link on Aviasales or Booking.com.
-   - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
-     typed booking that names one shown option in full or by its place ("the first one"), fills
-     the option's values; values the user gives win. A booking waits for the Confirm button or a
-     typed "yes". "Yes, but at 8" is a change, so the agent asks again. It books in the sample database.
-   - Each wish filters the options, or the answer names it: "I could not check: with a terrace."
+   - Cities: a table in the repository answers first ("Bombay", "Gurgaon", "NYC"), then the place service
+     of Travelpayouts. A name that the service only guesses is asked, never searched.
+   - Each wish has a result for the options shown: met, not met, or not checked ("with a terrace").
+     It is met only when the data of each option says it.
    - One trip: a topic takes the place, the dates, the people and the rest of the budget from the
      others when the user did not give them, and the answer says which.
 6. **Try again.** When a search finds nothing, the agent searches again with one wish less, a flight
@@ -145,10 +146,9 @@ services (train split).
   option's full name as whole words ("Delta" does not name "Delta Airlines") or its place ("the
   first one", up to the third). Two shown options with the same name name neither, and the agent asks
   for the missing values.
-- **Restaurant search:** the sample search does not filter on date, time or party
-  size. It returns SGD's recorded options with the user's values filled in.
 - **Live search:** flight prices come from searches that Travelpayouts users made
-  in the last 48 hours, so many days have none (6 of 14 in our check). A one-way search there gives
+  in the last 48 hours, so many days have none: on 20 routes in India, 5.5 of the 31 days of the next
+  month had one (median, 2026-12-17). A one-way search there gives
   at most one flight, the cheapest of the day. Its price is for 1 adult, and it ignores the seat
   class. Airports are codes ("EWR"), and only those of the way out. No source filters on refundable
   fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
