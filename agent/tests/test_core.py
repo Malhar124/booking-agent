@@ -15,7 +15,7 @@ from agent.tests.fixtures import (
     FakeTravel,
     slot,
 )
-from agent.travel import Found
+from agent.travel import Check, Found
 
 FIND = {"cuisine": "Italian", "city": "San Jose"}
 
@@ -847,3 +847,45 @@ async def test_a_restaurant_answers_cheaper_with_the_next_lower_price_range():
     events = await say(agent, state, "Anything cheaper?")
     assert state.results == shown
     assert events[-1]["text"].startswith("I found nothing cheaper. The lowest price is moderate")
+
+
+async def test_the_answer_says_for_each_wish_if_the_options_meet_it():
+    message = "under $90 a night"
+    agent, state = trip_agent(Shelf({"max_price": None}), message, {"star_rating": "3"})
+    await say(agent, state, message)
+    assert [(c.wish, c.result) for c in state.checks] == [("a price of at most $90", "not met")]
+
+
+async def test_the_checks_belong_to_the_options_that_stay_on_the_screen():
+    agent, state = trip_agent(Shelf({}), "Is there a cheaper one?", {})
+    agent.travel.stock = []
+    state.domain, state.searched, state.intents = "hotel", "SearchHotel", {"hotel": "SearchHotel"}
+    state.results = [{"hotel_name": "Inn", "price_per_night": "$110"}]
+    state.checks = [Check(wish="3 stars", result="met")]
+    events = await say(agent, state, "Is there a cheaper one?")
+    assert "nothing cheaper" in events[-1]["text"]
+    assert [c.wish for c in state.checks] == ["3 stars"]
+
+
+@pytest.mark.parametrize("routed", [None, "restaurant"])
+async def test_a_topic_that_the_app_does_not_have_is_said_and_changes_nothing(routed):
+    message = "Where can we go this evening?" if routed else "Italian food in San Jose"
+    gate = FakeGate({message: FIND}, domain="restaurant")
+    agent = Agent(TRAVEL_DATASET, gate, None, Shelf({}), topics=("hotel", "flight"))
+    state = State(domain="hotel", slots={"hotel": dict(ROME)})
+    events = await say(agent, state, message)
+    assert events[-1]["text"].startswith("I have no restaurants.")
+    assert (state.domain, state.slots) == ("hotel", {"hotel": ROME})
+    assert "restaurant" not in agent.system
+
+
+def test_a_conversation_from_before_a_change_of_the_settings_goes_on():
+    agent = Agent(TRAVEL_DATASET, FakeGate({}), None, Shelf({}), "INR", ("hotel", "flight"))
+    old = State(domain="restaurant", searched="FindRestaurants", results=[{"city": "San Jose"}])
+    old.slots = {"hotel": ROME | {"max_price": "90"}}
+    old.budget, old.pending = 800, {"domain": "restaurant", "intent": "ReserveRestaurant"}
+    new = agent.fit(old)
+    assert (new.domain, new.searched, new.results, new.pending) == (None, None, [], None)
+    assert (new.currency, new.budget, new.slots) == ("INR", None, {"hotel": ROME})
+    kept = State(domain="hotel", currency="INR", budget=9000, slots={"hotel": ROME})
+    assert agent.fit(kept.model_copy(deep=True)) == kept

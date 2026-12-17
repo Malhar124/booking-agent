@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from typing import Any, Protocol
 
 import httpx
@@ -23,7 +23,7 @@ from agent.llm import LLMError, Reply
 from agent.money import Currency
 from agent.plan import DAY, FILTERS, PAID_STEPS, STEPS, Try, amount, borrow, tries, wishes
 from agent.sgd import SEARCHES
-from agent.travel import LIVE, NEEDS, WISHES, Found, name_wish, read_limit
+from agent.travel import LIVE, NEEDS, WISHES, Check, Found, checks, name_wish, read_limit
 from agent.words import (
     CONFIRM,
     Denied,
@@ -66,7 +66,7 @@ DAYS = ("departure_date", "return_date")  # an option has them when its day is a
 HANDOFF = {SEARCHES[s][0] for s in LIVE}  # bookings that the site of the option makes
 # Fields the user asks for, not properties of an option: the mock search does not filter on them.
 ASKED = ("date", "time", "passengers", "party_size", "number_of")
-SYSTEM = """You are BookingDesk. You find restaurants, hotels and flights.
+SYSTEM = """You are BookingDesk. You find {}.
 Each user message ends with the booking state.
 The last message gave no new value, so there is no new search or booking now. Answer the user in at
 most two short sentences. You cannot search or book, so never say that you do, did or will.
@@ -83,7 +83,9 @@ class State(BaseModel):
     avoid: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     budget: int | None = None  # for the whole trip
     fare: int | None = None  # the price of the trip's flight: the opened one, or the lowest
+    currency: Currency = "USD"  # of the budget, the fare, the limits and the results
     results: list[dict[str, str]] = Field(default_factory=list)
+    checks: list[Check] = Field(default_factory=list)  # the wishes, for the results
     searched: str | None = None  # the search intent that produced the results
     pending: Json | None = None  # the booking that waits for the user's confirm
     bookings: list[Json] = Field(default_factory=list)
@@ -203,15 +205,36 @@ class Agent:
         llm: Writer | None,
         travel: Search | None = None,
         currency: Currency = "USD",
+        topics: Collection[sgd.Domain] = tuple(sgd.SERVICES),
     ) -> None:
-        """With no `travel`, flights and hotels also use SGD's sample data (the benches)."""
+        """With no `travel`, flights and hotels also use SGD's sample data (the benches).
+        Restaurants are always sample data, so the app leaves them out of `topics`."""
         self.gate, self.llm, self.travel, self.currency = gate, llm, travel, currency
         self.services = {
-            d: sgd.with_wishes(ds.services[s]) for d, s in sgd.SERVICES.items() if s in ds.services
+            d: sgd.with_wishes(ds.services[s])
+            for d, s in sgd.SERVICES.items()
+            if s in ds.services and d in topics
         }
+        self.topics = [d for d in sgd.SERVICES if d in topics]
+        self.left_out = set(sgd.SERVICES) - set(topics)
+        self.system = SYSTEM.replace("{}", _and([f"{d}s" for d in self.topics]), 1)
         self.schemas = {d: sgd.extraction_schema(s) for d, s in self.services.items()}
         self.pool = sgd.results_pool(ds)
         self.cities = {o["city"] for o in self.pool.get("FindRestaurants", []) if "city" in o}
+
+    def fit(self, state: State) -> State:
+        """A saved conversation can be older than the settings: its amounts are in another
+        currency, or its topic is gone."""
+        if state.currency != self.currency:
+            state.currency, state.budget, state.fare = self.currency, None, None
+            state.searched, state.results, state.checks = None, [], []
+            for slots in state.slots.values():
+                slots.pop("max_price", None)
+        if state.domain in self.left_out:
+            state.domain, state.searched, state.results, state.checks = None, None, [], []
+        if state.pending and state.pending["domain"] in self.left_out:
+            state.pending = None
+        return state
 
     def _names(self, domain: sgd.Domain) -> set[str]:
         """The slots that an option can fill. Its stops are no limit for the next search."""
@@ -242,13 +265,19 @@ class Agent:
         before, searched = state.model_dump(include=WISHED), state.searched
         try:
             out, meta = {"domain": topic_said(message)}, {"path": "rules"}
-            if out["domain"] not in self.services:
+            if out["domain"] not in {*self.services, *self.left_out}:
                 out, meta = await self.gate.json(
                     route_prompt(state.domain, context, message), sgd.domain_schema(), 32
                 )
+            yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
+            if out["domain"] in self.left_out:
+                state.pending = waited
+                kinds = _and([f"{d}s" for d in self.topics])
+                yield self._say(state, f"I have no {out['domain']}s. I can find {kinds}.")
+                return
             if out["domain"] in self.services and out["domain"] != state.domain:
                 state.domain, state.results, state.searched = out["domain"], [], None
-            yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
+                state.checks = []
             state.budget = trip_budget(message, self.currency) or state.budget
             if state.domain:
                 out, meta = await self.gate.json(
@@ -367,7 +396,7 @@ class Agent:
     async def _cheaper(self, state: State) -> AsyncIterator[Event]:
         """Look for a lower price than the ones shown. They stay on screen when there is none."""
         assert state.domain and state.searched
-        tool, shown = state.searched, state.results
+        tool, shown, checked = state.searched, state.results, state.checks
         args, _ = self._args(state, tool)
         price, best = _lowest(shown, _people(args))
         if price is not None:
@@ -389,7 +418,7 @@ class Agent:
                 text = f"The lowest price was {was}. I found less{where}.\n{text}"
                 yield self._reply(state, text, trace.get("link"))
                 return
-        state.results = shown
+        state.results, state.checks = shown, checked
         name = best[SEARCHES[tool][1][0]]
         text = f"I found nothing cheaper. The lowest price is {was}, for {name}."
         yield self._reply(state, text)
@@ -443,7 +472,7 @@ class Agent:
         error = "not needed"
         if tool is None and self.llm:
             try:
-                reply = await self.llm.chat(SYSTEM, self._messages(state))
+                reply = await self.llm.chat(self.system, self._messages(state))
                 return None, reply.text, {"by": "gemma", "tokens": reply.tokens}
             except LLMError as e:
                 error = e.reason
@@ -451,7 +480,8 @@ class Agent:
 
     def rules(self, state: State, changed: bool) -> tuple[str | None, str]:
         if state.domain is None:
-            return None, "I can book a restaurant, a hotel or a flight. What would you like?"
+            kinds = _and([f"a {d}" for d in self.topics], "or")
+            return None, f"I can find {kinds}. What would you like?"
         if not changed:
             text = "I found nothing new to search or book in that message."
             return None, f"{text} Give me a place, a date or another wish."
@@ -550,6 +580,8 @@ class Agent:
         """One search. `change`: this is another try in the same turn."""
         assert state.domain
         avoid = state.avoid.get(state.domain, {})
+        said = self._borrowed(state) | state.slots.get(state.domain, {})
+        asked = {k: v for k, v in args.items() if k in said} | (change.instead if change else {})
         args = change.apply(args) if change else args
         trace: Json = {"args": args}
         if self.travel and name in LIVE:
@@ -576,7 +608,7 @@ class Agent:
                     if v not in (sgd.DONTCARE, "False")
                 ]
             then = "Choose one to book it."
-        state.results, state.searched = found.options, name
+        state.results, state.searched, state.checks = found.options, name, []
         trace["found"] = len(found.options)
         if found.link:
             trace["link"] = {"site": found.site, "url": found.link}
@@ -589,6 +621,8 @@ class Agent:
             }
         if "Flight" in name:
             state.fare = _lowest(found.options, _people(args))[0]
+        without = change.without if change else ()
+        state.checks = checks(asked, without, found.unchecked, avoid, self.currency)
         if found.unchecked:
             trace["unchecked"] = found.unchecked
         return read + _listing(name, found.options, found.unchecked, then), trace
@@ -652,6 +686,11 @@ class Agent:
     def _reply(self, state: State, text: str, link: Json | None = None) -> Event:
         shown = state.model_dump(exclude={"history"}) | {"borrowed": self._borrowed(state)}
         return {"type": "reply", "text": text, "state": shown} | ({"link": link} if link else {})
+
+
+def _and(names: list[str], word: str = "and") -> str:
+    """ "a hotel or a flight", "restaurants, hotels and flights"."""
+    return f" {word} ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
 
 
 def _changed(tool: str, how: str, by: str = "rules") -> Event:

@@ -24,6 +24,7 @@ TABLES = ("sessions", "turns")
 def desk(tmp_path, **settings) -> TestClient:
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
     gemma = FakeGemma(*[Reply("Hi!", 1)] * 9)
+    settings = {"topics": ["restaurant", "hotel", "flight"]} | settings  # the sample restaurants
     cfg = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **settings)
     client = TestClient(create_app(cfg, DATASET, gate, gemma), base_url="http://localhost")
     client.db_path = cfg.agent_db_path

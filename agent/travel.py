@@ -17,7 +17,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -88,6 +88,13 @@ class Ticket(BaseModel):
     link: str
 
 
+class Check(BaseModel):
+    """One wish of the user, and whether the options that are shown meet it."""
+
+    wish: str
+    result: Literal["met", "not met", "not checked"]
+
+
 class City(BaseModel):
     code: str = Field(pattern=r"^[A-Z]{3}$")
     name: str = Field(min_length=1)
@@ -111,6 +118,7 @@ class Leg(BaseModel):
     airline: str = Field(min_length=1)
     start: LegEnd = Field(alias="departureAirport")
     end: LegEnd = Field(alias="arrivalAirport")
+    cabin: str = Field("", alias="travelClass")  # "Economy"
 
 
 class Itinerary(BaseModel):
@@ -130,6 +138,7 @@ class Property(BaseModel):
     rate: Rate | None = Field(None, alias="ratePerNight")
     rating: float | None = Field(None, alias="overallRating")
     reviews: int | None = None
+    stars: int | None = Field(None, alias="extractedHotelClass")
     amenities: list[str] | None = None  # "Outdoor pool", "Beach access", "Pet-friendly"
 
 
@@ -142,6 +151,14 @@ WISHES = {
     "serves_alcohol": "alcohol",
     "has_live_music": "live music",
 }
+# The wishes that a search always checks, or that only a live search has.
+CHECKED = WISHES | {
+    "number_stops": "at most {} stop",
+    "airlines": "{}",
+    "passengers": "seats for {} travellers",
+    "star_rating": "{} stars",
+    "has_wifi": "Wi-Fi",
+}
 # What users say, and the word that an amenity has for it.
 AMENITY = {"gym": "fitness", "swim": "pool", "dog": "pet", "cat": "pet", "child": "kid"}
 AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair": "accessible"}
@@ -150,7 +167,38 @@ AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair":
 def name_wish(slot: str, value: str, currency: Currency) -> str:
     if slot == "max_price":
         value = money(int(value), currency)
-    return WISHES.get(slot, "{}").format(value).replace("Class class", "Class")
+    if slot == "passengers":
+        value = str(to_count(value))
+    if slot == "number_stops" and value == "0":
+        return "nonstop"
+    return CHECKED.get(slot, "{}").format(value).replace("Class class", "Class")
+
+
+def checks(
+    asked: dict[str, str],
+    without: tuple[str, ...],
+    unchecked: list[str],
+    avoid: dict[str, list[str]],
+    currency: Currency,
+) -> list[Check]:
+    """Each wish in `asked`. The options shown meet all of them, because a search drops the
+    others, except those that it ran `without` and those that no source can check."""
+    out: dict[str, Check] = {}
+    for slot, value in asked.items():
+        one = slot == "passengers" and to_count(value) == 1
+        if value in ("dontcare", "False") or one or slot not in {*CHECKED, "wish"}:
+            continue
+        for wish in split_wish(value) if slot == "wish" else [name_wish(slot, value, currency)]:
+            open_ = "not checked" if wish in unchecked else "met"
+            out[wish] = Check(wish=wish, result="not met" if slot in without else open_)
+    if "other_days" in without:
+        day = f"a flight on {asked['departure_date']}"
+        out[day] = Check(wish=day, result="not met")
+    for name in itertools.chain(*avoid.values()):
+        out[f"not {name}"] = Check(wish=f"not {name}", result="met")
+    for wish in unchecked:
+        out.setdefault(wish, Check(wish=wish, result="not checked"))
+    return list(out.values())
 
 
 def _offers(hotel: Property, wish: str) -> bool:
@@ -317,6 +365,9 @@ class Travel:
             found = await self._aviasales(
                 http, base, params, (depart, back), other_days, people, fits, wanted
             )
+        if found.options and people > 1:  # the price is for 1 adult, so the seats are not known
+            seats = name_wish("passengers", str(people), self.currency)
+            found.unchecked = [*found.unchecked, seats]
         if found.options or not self.key or other_days:
             return found
         params = {
@@ -327,7 +378,8 @@ class Travel:
             "travelClass": cabin or "economy",
             "adults": str(people),
         } | ({"returnDate": back} if back else {})
-        options, link, why = await self._google(params, fits, free)
+        wanted_cabin = args.get("seating_class", "") if cabin else ""
+        options, link, why = await self._google(params, fits, free, wanted_cabin)
         if not options:
             first = f"{found.note} " if self.token else ""
             answered = found.answered or why == NO_FLIGHT
@@ -405,9 +457,10 @@ class Travel:
         return replace(base, options=options[:SHOWN])
 
     async def _google(
-        self, trip: dict[str, str], fits: Fits, free: bool
+        self, trip: dict[str, str], fits: Fits, free: bool, cabin: str
     ) -> tuple[list[dict[str, str]], str, str]:
         """The options, the same search on Google Flights, and why there are no options."""
+        wanted = cabin.lower().removesuffix(" class")
         params = trip | self._place() | {"sortBy": "price"}
         body, why = await self._hasdata(GOOGLE_FLIGHTS, params, free)
         meta = body.get("requestMetadata")
@@ -420,7 +473,8 @@ class Travel:
         options = []
         for t in sorted(found, key=lambda t: t.price):
             name = ", ".join(dict.fromkeys(x.airline for x in t.flights))
-            if not fits(name, len(t.flights) - 1, t.price):
+            other = any(x.cabin and wanted not in x.cabin.lower() for x in t.flights)
+            if other or not fits(name, len(t.flights) - 1, t.price):
                 continue
             start, end = t.flights[0].start, t.flights[-1].end
             option = {
@@ -573,6 +627,7 @@ class Travel:
             for p in _valid(Property, body.get("properties"))
             if p.type != "vacation rental"
             and p.name not in avoid
+            and (stars is None or p.stars in (None, stars))
             and (limit is None or (p.rate and p.rate.amount and p.rate.amount <= limit))
         ]
         for wish in split_wish(args.get("wish", "")):

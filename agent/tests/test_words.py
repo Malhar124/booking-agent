@@ -107,7 +107,7 @@ def test_a_booking_word_or_yes_to_an_offer_books_the_current_search():
     assert next_intent(SERVICE, "FindRestaurants", offer, "No, not now") == "FindRestaurants"
     shown = "I found these options:\n1. Il Forno\nChoose one to book it."
     assert next_intent(SERVICE, "FindRestaurants", shown, "cheaper, please") == "FindRestaurants"
-    hello = "I can book a restaurant, a hotel or a flight. What would you like?"
+    hello = "I can find a restaurant, a hotel or a flight. What would you like?"
     assert next_intent(SERVICE, None, hello, "A restaurant please") == "FindRestaurants"
 
 

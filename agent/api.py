@@ -62,6 +62,7 @@ class AgentSettings(BaseSettings):
     # One app searches, compares and shows prices in one currency, as one country sees them.
     currency: Currency = "INR"
     region: str = Field("in", pattern=r"^[a-z]{2}$")
+    topics: list[sgd.Domain] = ["hotel", "flight"]  # "restaurant" is sample data, not real places
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
@@ -130,6 +131,7 @@ def create_app(
                 region=cfg.region,
             ),
             currency=cfg.currency,
+            topics=cfg.topics,
         )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(cfg.agent_db_path) as db:
@@ -166,7 +168,7 @@ def create_app(
         query = "SELECT state FROM sessions WHERE id = ? AND user = ?"
         async with app.state.db.execute(query, (sid, user)) as cur:
             row = await cur.fetchone()
-        return None if row is None else State.model_validate_json(row[0])
+        return None if row is None else app.state.agent.fit(State.model_validate_json(row[0]))
 
     async def need(sid: str, user: str) -> State:
         state = await get(sid, user)
@@ -243,7 +245,7 @@ def create_app(
                 if state is None and req.session_id:  # deleted while this message waited
                     yield {"event": "error", "data": json.dumps(NO_SESSION)}
                     return
-                state = state or State()
+                state = state or State(currency=cfg.currency)
                 events: list[Event] = []
                 steps: dict[str, Event] = {}
                 ms: dict[str, int] = {}

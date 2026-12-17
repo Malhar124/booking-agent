@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from agent.cities import NAMES, plain
-from agent.travel import Travel, safe_link
+from agent.travel import Travel, checks, safe_link
 
 TODAY = date(2026, 12, 15)
 
@@ -790,3 +790,56 @@ async def test_a_service_that_failed_is_no_answer():
     assert not (await travel([], hotels=broken).search("SearchHotel", STAY)).answered
     empty = httpx.Response(200, json={"properties": []})
     assert (await travel([], hotels=empty).search("SearchHotel", STAY)).answered
+
+
+def test_each_wish_is_met_not_met_or_not_checked():
+    asked = {"origin_city": "Delhi", "departure_date": "March 5th", "max_price": "6000"}
+    asked |= {"number_stops": "0", "airlines": "IndiGo", "seating_class": "Business"}
+    asked |= {"passengers": "two", "refundable": "True", "wish": "with wifi; quiet"}
+    unchecked = ["refundable tickets", "quiet", "the stops on the way back"]
+    got = checks(asked, ("airlines", "other_days"), unchecked, {"airlines": ["Delta"]}, "INR")
+    assert {c.wish: c.result for c in got} == {
+        "a price of at most \u20b96,000": "met",
+        "nonstop": "met",
+        "IndiGo": "not met",
+        "Business class": "met",
+        "seats for 2 travellers": "met",
+        "refundable tickets": "not checked",
+        "with wifi": "met",
+        "quiet": "not checked",
+        "the stops on the way back": "not checked",
+        "a flight on March 5th": "not met",
+        "not Delta": "met",
+    }
+
+
+def test_what_the_user_left_open_is_no_wish():
+    open_ = {"airlines": "dontcare", "refundable": "False", "passengers": "1"}
+    assert checks(open_, (), [], {}, "INR") == []
+
+
+async def test_an_aviasales_price_does_not_check_the_seats_and_a_google_price_does():
+    two = ONE_WAY | {"passengers": "2"}
+    assert (
+        "seats for 2 travellers" in (await travel([]).search("SearchOnewayFlight", two)).unchecked
+    )
+    live = await travel([], prices=NO_PRICES).search("SearchOnewayFlight", two)
+    assert live.options and "seats for 2 travellers" not in live.unchecked
+
+
+async def test_a_flight_in_another_cabin_than_the_one_asked_is_dropped():
+    def flight(price, cabin):
+        return {"price": price, "flights": [leg("Alaska", "JFK", "7:00", "ORD") | cabin]}
+
+    flights = [flight(100, {"travelClass": "Economy"}), flight(900, {"travelClass": "Business"})]
+    google = httpx.Response(200, json=GOOGLE | {"bestFlights": flights, "otherFlights": []})
+    args = ONE_WAY | {"seating_class": "Business"}
+    found = await travel([], google=google).search("SearchOnewayFlight", args)
+    assert [o["price"] for o in found.options] == ["$900"]
+
+
+async def test_a_hotel_with_other_stars_than_the_ones_asked_is_dropped():
+    rows = [{"name": "Three", "extractedHotelClass": 3}, {"name": "Four", "extractedHotelClass": 4}]
+    hotels = httpx.Response(200, json={"properties": rows})
+    found = await travel([], hotels=hotels).search("SearchHotel", STAY | {"star_rating": "4"})
+    assert [o["hotel_name"] for o in found.options] == ["Four"]
