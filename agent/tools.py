@@ -62,6 +62,7 @@ class Tools:
         self.best_day = ""  # the day to search, when no day has a price for both ways
         self.months: dict[tuple[str, ...], Scan] = {}  # the free prices that this run has read
         self.steps = 0
+        self._silent = ""  # why the source of this step gave no answer
 
     # --- What the trip says -----------------------------------------------------------------
 
@@ -89,6 +90,7 @@ class Tools:
             asyncio.ensure_future(work).cancel()
             raise Stopped
         self.steps += 1
+        self._silent = ""
         step = {"type": "step", "n": self.steps, "tool": tool}
         self.emit(step | {"done": False, "text": doing})
         task, stop = asyncio.ensure_future(work), asyncio.ensure_future(self.stop.wait())
@@ -120,6 +122,7 @@ class Tools:
 
     def _lost(self, kind: str, found: Found) -> None:
         self._note(found.note)
+        self._silent = "" if found.answered else found.note
         if found.link:
             self.links.setdefault(kind, Link(site=found.site, url=found.link))
 
@@ -138,7 +141,7 @@ class Tools:
 
         def told(offers: list[Offer]) -> str:
             if not offers:
-                return "No recent price for these days."
+                return self._silent or "No recent price for these days."
             best = f"{say(offers[0].day)}, {rupees(offers[0].price or 0)}"
             if len(window) == 1:
                 return f"Found a recent price for {best}."
@@ -194,6 +197,7 @@ class Tools:
             scan = self.months[key]
             fares |= scan.fares
             self._note(scan.note)
+            self._silent = scan.note or self._silent
         return {d: f for d, f in fares.items() if d in days}, scan.route
 
     def _two_tickets(
@@ -279,7 +283,7 @@ class Tools:
 
         def told(offers: list[Offer]) -> str:
             if not offers:
-                return f"No flight found for {say(day)}."
+                return self._silent or f"No flight found for {say(day)}."
             n = len(offers)
             lowest = rupees(min(o.price or 0 for o in offers))
             return f"Found {n} flight{'s' if n > 1 else ''} on {say(day)}, from {lowest}."
@@ -332,7 +336,7 @@ class Tools:
         def told(offers: list[Offer]) -> str:
             under = f" under {rupees(max_price)} a night" if max_price is not None else ""
             if not offers:
-                return f"No hotel found in {city}{under}."
+                return self._silent or f"No hotel found in {city}{under}."
             prices = [o.price for o in offers if o.price]
             lowest = f", from {rupees(min(prices))} a night" if prices else ""
             return f"Found {len(offers)} hotel{'s' if len(offers) > 1 else ''} in {city}{lowest}."

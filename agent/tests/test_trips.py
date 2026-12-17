@@ -120,6 +120,20 @@ def test_with_no_keys_the_plan_has_the_searches_on_the_sites(tmp_path):
         assert client.post("/v1/agent/chat", json={"message": "hi"}).status_code == 404
 
 
+def test_a_step_does_not_say_not_found_when_nobody_searched(tmp_path):
+    goal = "Delhi to Goa from January 14th for 3 nights, with a hotel"
+    with desk(tmp_path) as client:
+        client.app.state.travel.key = client.app.state.travel.token = ""
+        steps = [e for e in run(client, goal) if e["type"] == "step" and e["done"]]
+    off = {
+        "scan_dates": "Live flight prices are off.",
+        "search_flights": "Live flight prices are off.",
+        "search_hotels": "Live hotel prices are off.",
+    }
+    assert {s["tool"] for s in steps} >= {"search_flights", "search_hotels"}
+    assert all(s["text"] == off[s["tool"]] for s in steps), steps
+
+
 def test_a_part_that_was_not_found_has_the_search_on_the_site(tmp_path):
     with desk(tmp_path) as client:
         client.app.state.travel.key = ""
