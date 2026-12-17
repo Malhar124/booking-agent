@@ -942,3 +942,13 @@ async def test_code_reads_the_cities_that_the_model_missed_and_the_model_wins():
     agent.gate, state = FakeGate({correct: {"origin_city": "Pune"}}, domain="flight"), State()
     await say(agent, state, correct)
     assert state.slots["flight"]["origin_city"] == "Pune"
+
+
+async def test_a_city_that_the_trip_has_is_changed_only_by_the_model():
+    back = "I want to return to Bombay on May 5th"
+    agent = Agent(Dataset({"Flights_1": FLIGHT}, []), None, None, FakeTravel(Found()))
+    agent.gate = FakeGate({back: {}}, domain="flight")
+    trip = {"origin_city": "Bombay", "destination_city": "Goa", "departure_date": "May 1st"}
+    state = State(domain="flight", intent="SearchOnewayFlight", slots={"flight": trip})
+    await say(agent, state, back)
+    assert state.slots["flight"]["destination_city"] == "Goa"

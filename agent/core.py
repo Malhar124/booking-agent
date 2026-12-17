@@ -331,9 +331,10 @@ class Agent:
                 if (field := DAY_FIELD.get(state.domain)) and (day := one_day(message)):
                     values = {field: day} | values
                 if state.domain == "flight":
-                    missed = (None, sgd.DONTCARE)
-                    cities = said_cities(message).items()
-                    values |= {k: v for k, v in cities if values.get(k) in missed}
+                    # Only an empty field: "I want to return to Delhi" names no new destination.
+                    known = set(state.slots.get("flight", {}))
+                    known |= {k for k, v in values.items() if v != sgd.DONTCARE}
+                    values |= {k: v for k, v in said_cities(message).items() if k not in known}
                 no = denied(service, values, message, state.slots.get(state.domain))
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")
