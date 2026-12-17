@@ -5,7 +5,7 @@ also run the local model.
 
 ## Vercel
 
-Status: deployed on 2026-12-17 with no API key. The reasons and the limits are in
+Status: deployed on 2026-12-17 with both travel keys. The reasons and the limits are in
 [ADR-018](../docs/decisions/018-bookingdesk-on-vercel.md). Do the steps in this order: the first
 deploy of a project goes to its production address.
 
@@ -20,11 +20,11 @@ vercel link --project bookingdesk
 
 1. `vercel project protection status bookingdesk` must show `all`. The standard setting leaves the
    production address open.
-2. Add the keys: `vercel env add TRAVELPAYOUTS_TOKEN production`, and `HASDATA_API_KEY` for hotel
+2. Add the keys: `vercel env add TRAVELPAYOUTS_TOKEN production --sensitive`, and `HASDATA_API_KEY` for hotel
    prices. Each hotel search costs 10 credits, each Google Flights search 15.
 3. `vercel deploy --prod`
 4. Open the address in a private window: Vercel must ask for a login. Then log in, open `/healthz`,
-   and search one flight.
+   and search one flight. A key works only after the next deploy.
 
 For a later version, run `build.sh` and step 3 again. `vercel curl <address>` tests the closed address
 from a terminal, but it makes a bypass secret in the project. Delete that secret after the test:
