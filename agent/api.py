@@ -27,6 +27,7 @@ from sse_starlette import EventSourceResponse
 from agent import sgd
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
+from agent.money import Currency
 from agent.travel import Travel
 from gateway.middleware import LOCAL_HOSTS, install
 
@@ -58,6 +59,9 @@ class AgentSettings(BaseSettings):
     travelpayouts_token: SecretStr = SecretStr("")  # recent flight prices, asked first
     hasdata_api_key: SecretStr = SecretStr("")  # hotels, and flights with no recent price
     hasdata_daily_credits: int = 100  # a hotel search takes 10 credits, a flight search 15
+    # One app searches, compares and shows prices in one currency, as one country sees them.
+    currency: Currency = "INR"
+    region: str = Field("in", pattern=r"^[a-z]{2}$")
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
@@ -122,7 +126,10 @@ def create_app(
                 cfg.travelpayouts_token.get_secret_value(),
                 cfg.hasdata_api_key.get_secret_value(),
                 spend=lambda credits: claim("credits", credits, cfg.hasdata_daily_credits),
+                currency=cfg.currency,
+                region=cfg.region,
             ),
+            currency=cfg.currency,
         )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(cfg.agent_db_path) as db:
@@ -316,6 +323,7 @@ def create_app(
             "writer": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
             "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else hasdata,
             "hotels": hasdata,
+            "currency": cfg.currency,
             "model": "ok" if await app.state.agent.gate.ready() else "down",
         }
 

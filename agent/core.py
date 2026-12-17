@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from agent import sgd
 from agent.dates import to_count
 from agent.llm import LLMError, Reply
+from agent.money import Currency
 from agent.plan import DAY, FILTERS, PAID_STEPS, STEPS, Try, amount, borrow, tries, wishes
 from agent.sgd import SEARCHES
 from agent.travel import LIVE, NEEDS, WISHES, Found, name_wish, read_limit
@@ -80,7 +81,7 @@ class State(BaseModel):
     slots: dict[str, dict[str, str]] = Field(default_factory=dict)  # domain -> slot -> value
     # domain -> slot -> values that the user does not want
     avoid: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
-    budget: int | None = None  # for the whole trip, in dollars
+    budget: int | None = None  # for the whole trip
     fare: int | None = None  # the price of the trip's flight: the opened one, or the lowest
     results: list[dict[str, str]] = Field(default_factory=list)
     searched: str | None = None  # the search intent that produced the results
@@ -196,10 +197,15 @@ def search(
 
 class Agent:
     def __init__(
-        self, ds: sgd.Dataset, gate: JsonSource, llm: Writer | None, travel: Search | None = None
+        self,
+        ds: sgd.Dataset,
+        gate: JsonSource,
+        llm: Writer | None,
+        travel: Search | None = None,
+        currency: Currency = "USD",
     ) -> None:
         """With no `travel`, flights and hotels also use SGD's sample data (the benches)."""
-        self.gate, self.llm, self.travel = gate, llm, travel
+        self.gate, self.llm, self.travel, self.currency = gate, llm, travel, currency
         self.services = {
             d: sgd.with_wishes(ds.services[s]) for d, s in sgd.SERVICES.items() if s in ds.services
         }
@@ -243,7 +249,7 @@ class Agent:
             if out["domain"] in self.services and out["domain"] != state.domain:
                 state.domain, state.results, state.searched = out["domain"], [], None
             yield {"type": "step", "step": "route", "domain": out["domain"], **meta}
-            state.budget = trip_budget(message) or state.budget
+            state.budget = trip_budget(message, self.currency) or state.budget
             if state.domain:
                 out, meta = await self.gate.json(
                     extract_prompt(context, message), self.schemas[state.domain], 160
@@ -268,7 +274,8 @@ class Agent:
                 no = denied(service, values, message, state.slots.get(state.domain))
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")
-                kept = own_fields(service, kept, message) | dict.fromkeys(no.false, "False")
+                kept = own_fields(service, kept, message, self.currency)
+                kept |= dict.fromkeys(no.false, "False")
                 had = set(state.slots.get(state.domain, {}))
                 self._merge(state, kept, no)
                 gone = sorted(had - set(state.slots[state.domain]))
@@ -560,7 +567,7 @@ class Agent:
             found.note = "I found no match. Try another place or fewer filters."
             if found.options:  # the sample data says nothing about these wishes
                 found.unchecked = [
-                    name_wish(k, v)
+                    name_wish(k, v, self.currency)
                     for k, value in args.items()
                     if (k in WISHES or k == "wish")
                     and k not in found.options[0]
@@ -573,14 +580,18 @@ class Agent:
         trace["found"] = len(found.options)
         if found.link:
             trace["link"] = {"site": found.site, "url": found.link}
+        read = f"{found.read}\n" if found.read else ""
         if not found.options:
             more = f" Search it on {found.site}." if found.link else ""
-            return found.note + more, trace | {"note": found.note, "answered": found.answered}
+            return read + found.note + more, trace | {
+                "note": found.note,
+                "answered": found.answered,
+            }
         if "Flight" in name:
             state.fare = _lowest(found.options, _people(args))[0]
         if found.unchecked:
             trace["unchecked"] = found.unchecked
-        return _listing(name, found.options, found.unchecked, then), trace
+        return read + _listing(name, found.options, found.unchecked, then), trace
 
     def _handoff(self, state: State) -> tuple[str, Json]:
         """The site of the option books it: give the link of the one option the slots name."""

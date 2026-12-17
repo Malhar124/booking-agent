@@ -346,6 +346,60 @@ def test_a_price_limit_is_read_from_the_words(message, limit):
 
 
 @pytest.mark.parametrize(
+    ("message", "limit"),
+    [
+        ("under \u20b95,000 a night", 5000),
+        ("below Rs. 5,000", 5000),
+        ("max 4500 rupees", 4500),
+        ("not more than 6000/-", 6000),
+        ("a flight under 40k", 40000),
+        ("at most 1.5 lakh", 150000),
+        ("\u20b91,20,000 max", 120000),
+        ("a hotel in Goa under 5000", 5000),  # most users write no sign
+        ("under 5000, 2 nights", 5000),
+        ("within 500 metres of the beach", None),
+        ("less than 300 m from the beach", None),
+        ("under 2 hours", None),
+        ("under $40 a night", None),  # another currency cannot be compared
+    ],
+)
+def test_a_price_limit_is_read_in_rupees(message, limit):
+    assert price_limit(message, "INR") == limit
+
+
+@pytest.mark.parametrize(
+    ("message", "currency", "wish"),
+    [
+        ("under $40 a night", "INR", "at most $40"),
+        ("my budget for the whole trip is 900 euros", "INR", "at most 900 euros"),
+        ("under 5000 rupees", "USD", "at most 5000 rupees"),
+        ("under $40 a night", "USD", None),
+        ("it costs $40", "INR", None),
+    ],
+)
+def test_a_limit_in_another_currency_is_kept_as_a_wish_that_nobody_checked(message, currency, wish):
+    service = {"slots": [{"name": "max_price"}, {"name": "wish"}]}
+    read = own_fields(service, {}, message, currency)
+    assert read == ({"wish": wish} if wish else read)
+    assert wish or "wish" not in read
+
+
+@pytest.mark.parametrize(
+    ("message", "budget"),
+    [
+        ("Delhi to Goa, 2 people, under \u20b940,000 total, near the beach", 40000),
+        ("Rs. 40,000 in total", 40000),
+        ("my total budget is 60k", 60000),
+        ("40000 for everything", 40000),
+        ("3 nights in total", None),
+        ("\u20b95,000 a night", None),
+    ],
+)
+def test_a_budget_for_the_trip_is_read_in_rupees(message, budget):
+    assert trip_budget(message, "INR") == budget
+
+
+@pytest.mark.parametrize(
     ("message", "budget"),
     [
         ("My budget for the whole trip is $900", 900),

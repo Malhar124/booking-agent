@@ -5,12 +5,15 @@ model (ADR-003)."""
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import chain
 from typing import Any
 
 from agent import sgd
 from agent.dates import CLOCK, clock_times, month_days, to_date
+from agent.money import AMOUNT, Currency, digits, is_in, number, words
 from agent.sgd import SEARCHES
 
 Json = dict[str, Any]
@@ -320,15 +323,20 @@ def _wishes(names: set[str], values: Json, message: str) -> list[str]:
 KIND_OF_FOOD = r"(?<!\bfast)(?<!\bsoul)(?<!\bstreet) (?:food|cuisine|restaurants?|places?)$"
 
 
-def own_fields(service: Json, values: Json, message: str) -> Json:
+def own_fields(service: Json, values: Json, message: str, currency: Currency = "USD") -> Json:
     """`values` with the limits that code reads, and a wish only for what no other field holds."""
     names, values = {s["name"] for s in service["slots"]}, dict(values)
-    limit = None if trip_budget(message) else price_limit(message)
+    budget, limit = trip_budget(message, currency), price_limit(message, currency)
+    other = None if budget or limit else next(chain(_totals(message), _limits(message)), None)
+    limit = None if budget else limit
     limits = {"max_price": limit, "number_stops": stops_said(message)}
     values |= {k: str(v) for k, v in limits.items() if k in names and v is not None}
     if isinstance(food := values.get("cuisine"), str):
         values["cuisine"] = re.sub(KIND_OF_FOOD, "", food, flags=re.I)  # "Italian food"
-    if "wish" in names and (wishes := _wishes(names, values, message)):
+    wishes = _wishes(names, values, message) if "wish" in names else []
+    if other and "wish" in names:  # the search cannot compare it, so the answer must say so
+        wishes.append(f"at most {words(other)}")
+    if wishes:
         values["wish"] = "; ".join(dict.fromkeys(wishes))
     return values
 
@@ -357,9 +365,6 @@ def stops_said(message: str) -> str | None:
     return None
 
 
-AMOUNT = (
-    r"(?P<before>\$|usd)?\s*(?P<n>\d[\d,]*)(?:\.\d+)?\s*(?P<after>\$|dollars?\b|usd\b|bucks\b)?"
-)
 LIMITS = (
     r"(?P<cue>\b(?:under|below|less than|(?:not|no) more than|cheaper than|at most|up to|within"
     r"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)"
@@ -368,22 +373,50 @@ LIMITS = (
     rf"(?P<cue>){AMOUNT}\s*(?:(?:a|per) night\s*)?"
     r"(?:or less|or under|max(?:imum)?\b|at most|tops|is (?:the|my|our) (?:max|limit))",
 )
-
-
+# After a price with no currency sign: "under 5000 a night", but not "under 500 metres".
+PRICE_ENDS = re.compile(
+    r"\s*(?:$|[.,;!?\n]|(?:a|per|each|in|on|for|from|to|at|and|but|with|near|total|please)\b)"
+)
 TOTAL = (
     r"\b(?:(?:whole|entire|total) (?:trip|budget|journey|holiday|vacation)|in total|altogether"
     r"|all together|for everything|for (?:the|this|my|our) trip)\b"
+    rf"|{AMOUNT}\s*total\b"
 )
 
 
-def trip_budget(message: str) -> int | None:
-    """The dollars that the user has for the whole trip, not for one flight or one night."""
-    for clause in re.split(r"[.;!?\n]|, (?!\d)", _lower(message)):
+def _limits(message: str) -> Iterator[re.Match[str]]:
+    """Each highest price that the message names, in any currency."""
+    said = digits(_lower(message))
+    for pattern in LIMITS:
+        for m in re.finditer(pattern, said):
+            price = number(m) >= 100 and PRICE_ENDS.match(said, m.end())
+            if m["before"] or m["after"] or "budget" in m["cue"] or price:
+                yield m
+
+
+def _totals(message: str) -> Iterator[re.Match[str]]:
+    """Each amount for the whole trip, not for one flight or one night, in any currency."""
+    for clause in re.split(r"[.;!?\n]|, (?!\d)", digits(_lower(message))):
         if re.search(TOTAL, clause):
             for m in re.finditer(AMOUNT, clause):
-                if m["before"] or m["after"] or "budget" in clause:
-                    return int(m["n"].replace(",", ""))
-    return None
+                if m["before"] or m["after"] or "budget" in clause or number(m) >= 100:
+                    yield m
+
+
+def _first(found: Iterator[re.Match[str]], currency: Currency) -> int | None:
+    """The first amount with the sign of this currency, or with no sign."""
+    ours = (m for m in found if not (m["before"] or m["after"]) or is_in(m, currency))
+    return next(map(number, ours), None)
+
+
+def trip_budget(message: str, currency: Currency = "USD") -> int | None:
+    """What the user has for the whole trip. Another currency is not read."""
+    return _first(_totals(message), currency)
+
+
+def price_limit(message: str, currency: Currency = "USD") -> int | None:
+    """The highest price that the user names. Another currency is not read."""
+    return _first(_limits(message), currency)
 
 
 def asks_cheaper(message: str) -> bool:
@@ -391,20 +424,6 @@ def asks_cheaper(message: str) -> bool:
     said = _lower(message)
     lower = r"\bcheaper\b|\bless expensive\b|\blower (?:price|rate|fare)|\blower[- ]priced\b"
     return re.search(lower, said) is not None and not re.search(r"\d", said)
-
-
-def price_limit(message: str) -> int | None:
-    """The highest price in US dollars that the user names. Another currency is not read."""
-    said = _lower(message)
-    for pattern in LIMITS:
-        for m in re.finditer(pattern, said):
-            other = re.match(
-                r"\s*(?:rupees?|rs\b|inr|euros?|eur|pounds?|gbp|[\u20ac\u00a3\u20b9])",
-                said[m.end() :],
-            )
-            if m["before"] or m["after"] or ("budget" in m["cue"] and not other):
-                return int(m["n"].replace(",", ""))
-    return None
 
 
 def _span(value: str, said: str) -> str | None:

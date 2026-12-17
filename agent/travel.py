@@ -24,7 +24,9 @@ import httpx
 import structlog
 from pydantic import BaseModel, Field, ValidationError
 
+from agent.cities import known_city, plain
 from agent.dates import say_date, to_count, to_date
+from agent.money import Currency, money
 from agent.words import split_wish, wish_words
 
 log = structlog.get_logger()
@@ -38,7 +40,7 @@ AVIASALES = "https://www.aviasales.com"
 # https://support.travelpayouts.com/hc/en-us/articles/203956163-Aviasales-Data-API
 PRICES = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates"
 # shortcut: the next two are not documented; they answered without a token in December 2026.
-# Upgrade: a city-to-airport table in the repo if either stops answering.
+# agent/cities.py answers first, so flights in India do not need PLACES.
 PLACES = "https://autocomplete.travelpayouts.com/places2"
 AIRLINES = "https://api.travelpayouts.com/data/en/airlines.json"
 # https://docs.hasdata.com/apis/google-travel/hotels
@@ -70,6 +72,7 @@ class Found:
     site: str = ""  # the site that `link` searches
     link: str = ""  # the same search on that site
     unchecked: list[str] = field(default_factory=list)  # wishes that the options may not meet
+    read: str = ""  # which city was searched, when the name that the user gave can mean two
     answered: bool = False  # a service answered: no option fits, so another search can help
 
 
@@ -83,6 +86,14 @@ class Ticket(BaseModel):
     origin_airport: str | None = None  # of the way out; the way back can use others
     destination_airport: str | None = None
     link: str
+
+
+class City(BaseModel):
+    code: str = Field(pattern=r"^[A-Z]{3}$")
+    name: str = Field(min_length=1)
+    country: str = Field("", alias="country_code")
+    country_name: str = ""
+    weight: int = 0  # how many people ask for it
 
 
 class Place(BaseModel):
@@ -109,7 +120,6 @@ class Itinerary(BaseModel):
 
 
 class Rate(BaseModel):
-    lowest: str | None = None
     amount: float | None = Field(None, alias="extractedLowest")
 
 
@@ -125,7 +135,7 @@ class Property(BaseModel):
 
 # How a wish that no source can check is named to the user.
 WISHES = {
-    "max_price": "a price of at most ${}",
+    "max_price": "a price of at most {}",
     "refundable": "refundable tickets",
     "number_of_rooms": "a price for {} rooms",
     "seating_class": "{} class",
@@ -137,7 +147,9 @@ AMENITY = {"gym": "fitness", "swim": "pool", "dog": "pet", "cat": "pet", "child"
 AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair": "accessible"}
 
 
-def name_wish(slot: str, value: str) -> str:
+def name_wish(slot: str, value: str, currency: Currency) -> str:
+    if slot == "max_price":
+        value = money(int(value), currency)
     return WISHES.get(slot, "{}").format(value).replace("Class class", "Class")
 
 
@@ -209,12 +221,22 @@ class Travel:
         timeout_s: float = 60,  # shortcut: HasData advises 300 s; a chat cannot wait that long
         clock: Callable[[], float] = time.time,  # not monotonic: that stops while a Mac sleeps
         spend: Callable[[int], Awaitable[bool]] = no_limit,  # False: no credits left for today
+        currency: Currency = "USD",
+        region: str = "us",  # the country whose prices the sources show
     ) -> None:
+        self.currency, self.region = currency, region
         self.token, self.key, self.transport = travelpayouts_token, hasdata_key, transport
         self.today, self.timeout_s, self.clock, self.spend = today, timeout_s, clock, spend
         self.paid: dict[str, tuple[float, asyncio.Task[Answer]]] = {}  # search -> start, answer
-        self.codes: dict[str, str] = {}  # city -> IATA code
+        self.cities: dict[str, list[City]] = {}  # what the place service knows for a name
         self.airlines: dict[str, str] | None = None  # IATA code -> name
+
+    def _money(self, n: float) -> str:
+        return money(n, self.currency)
+
+    def _place(self) -> dict[str, str]:
+        """The parameters of HasData for the country of the app."""
+        return {"currency": self.currency, "gl": self.region, "hl": "en"}
 
     async def search(
         self,
@@ -256,16 +278,17 @@ class Travel:
             return Found(note="I could not read the date. Please say it like March 5th.")
         if back and back < depart:
             return Found(note="The return date is before the departure date.")
-        codes = {}
+        ends, read = [], []
         for slot in ("origin_city", "destination_city"):
-            code = await self._iata(http, args[slot])
-            if code is None:
-                return Found(note=f"I do not know an airport in {args[slot]}.")
-            codes[slot] = code
-        origin, dest = codes["origin_city"], codes["destination_city"]
+            city, note = await self._city(http, args[slot])
+            if city is None:
+                return Found(note=note)
+            ends.append(city)
+            read += [note] if note else []
+        origin, dest = (city.code for city in ends)
         people = to_count(args.get("passengers", "")) or 1
         path = f"/search/{origin}{_ddmm(depart)}{dest}{_ddmm(back) if back else ''}{people}"
-        base = Found(site="Aviasales", link=AVIASALES + path)
+        base = Found(site="Aviasales", link=AVIASALES + path, read=" ".join(read))
         airline = args.get("airlines", "dontcare").strip()
         airline = "" if airline == "dontcare" else airline
         most, limit = read_limit(args, "number_stops"), read_limit(args, "max_price")
@@ -280,14 +303,13 @@ class Travel:
 
         kind = {0: "nonstop ", 1: "one-stop "}.get(-1 if most is None else most, "")
         wanted = f"{kind}{airline} price".replace("  ", " ").strip()
-        wanted += f" under ${limit}" if limit else ""
+        wanted += f" under {self._money(limit)}" if limit else ""
         base.unchecked = ["refundable tickets"] if args.get("refundable") == "True" else []
         base.unchecked += split_wish(args.get("wish", ""))
         cabin = CABINS.get(args.get("seating_class", ""))
         if cabin:
-            note = (
-                f"Aviasales has no prices for {name_wish('seating_class', args['seating_class'])}."
-            )
+            wish = name_wish("seating_class", args["seating_class"], self.currency)
+            note = f"Aviasales has no prices for {wish}."
             found = replace(base, note=note)
         else:
             params = {"origin": origin, "destination": dest}
@@ -298,8 +320,8 @@ class Travel:
         if found.options or not self.key or other_days:
             return found
         params = {
-            "departureId": await self._airports(http, args["origin_city"], origin),
-            "arrivalId": await self._airports(http, args["destination_city"], dest),
+            "departureId": await self._airports(http, ends[0]),
+            "arrivalId": await self._airports(http, ends[1]),
             "outboundDate": depart,
             "type": "roundTrip" if back else "oneWay",
             "travelClass": cabin or "economy",
@@ -312,7 +334,7 @@ class Travel:
             return replace(found, note=f"{first}The live price service {why}.", answered=answered)
         back_stops = ["the stops on the way back"] if back and most is not None else []
         unchecked = [*back_stops, *base.unchecked]
-        return Found(options, site="Google Flights", link=link, unchecked=unchecked)
+        return Found(options, "", "Google Flights", link, unchecked, base.read)
 
     async def _aviasales(
         self,
@@ -330,7 +352,8 @@ class Travel:
         if not self.token:
             return replace(base, note="Live flight prices are off.")
         depart, back = dates
-        params = trip | {"one_way": str(not back).lower(), "currency": "usd", "sorting": "price"}
+        params = trip | {"one_way": str(not back).lower(), "sorting": "price"}
+        params |= {"currency": self.currency.lower(), "market": self.region}
         params["limit"] = "1000" if other_days else "30"
         tickets: list[Ticket] = []
         # A month gives about one price a day: the near days are in one answer or in two.
@@ -370,7 +393,7 @@ class Travel:
                 option["inbound_departure_time"] = f"{t.return_at:%H:%M}"
                 if t.return_transfers is not None:
                     option["return_stops"] = str(t.return_transfers)
-            option |= {"number_stops": str(t.transfers), "price": f"{round(t.price):,} USD"}
+            option |= {"number_stops": str(t.transfers), "price": self._money(t.price)}
             if people > 1:
                 option["price"] += " for 1 adult"
             options.append(
@@ -385,7 +408,7 @@ class Travel:
         self, trip: dict[str, str], fits: Fits, free: bool
     ) -> tuple[list[dict[str, str]], str, str]:
         """The options, the same search on Google Flights, and why there are no options."""
-        params = trip | {"currency": "USD", "gl": "us", "hl": "en", "sortBy": "price"}
+        params = trip | self._place() | {"sortBy": "price"}
         body, why = await self._hasdata(GOOGLE_FLIGHTS, params, free)
         meta = body.get("requestMetadata")
         url = str(meta.get("url", "")) if isinstance(meta, dict) else ""
@@ -406,7 +429,7 @@ class Travel:
                 "destination_airport": end.id,
                 "outbound_departure_time": start.time[11:].zfill(5),
                 "number_stops": str(len(t.flights) - 1),
-                "price": f"{round(t.price):,} USD" + (" in total" if trip["adults"] != "1" else ""),
+                "price": self._money(t.price) + (" in total" if trip["adults"] != "1" else ""),
             }
             if "returnDate" in trip:
                 # shortcut: the return flights need a second search (15 more credits).
@@ -455,31 +478,43 @@ class Travel:
                 self.paid.pop(search, None)
         return body, why
 
-    async def _airports(self, http: httpx.AsyncClient, city: str, code: str) -> str:
+    async def _airports(self, http: httpx.AsyncClient, city: City) -> str:
         """The airports of a city, "JFK,EWR,LGA": Google Flights takes no city code ("NYC")."""
         try:
-            r = await http.get(PLACES, params={"term": city, "locale": "en", "types[]": "airport"})
+            asked = {"term": city.name, "locale": "en", "types[]": "airport"}
+            r = await http.get(PLACES, params=asked)
             r.raise_for_status()
             places = _valid(Place, r.json())
         except (httpx.HTTPError, ValueError):
             places = []  # for many cities the city code is also the airport code
         # Weight 1 is an airport with no airline flights, such as Van Nuys (VNY).
-        return ",".join(p.code for p in places if p.city_code == code and p.weight > 1) or code
+        codes = [p.code for p in places if p.city_code == city.code and p.weight > 1]
+        return ",".join(codes) or city.code
 
-    async def _iata(self, http: httpx.AsyncClient, city: str) -> str | None:
-        key = city.strip().lower()
-        if key not in self.codes:
-            r = await http.get(PLACES, params={"term": city, "locale": "en", "types[]": "city"})
+    async def _city(self, http: httpx.AsyncClient, said: str) -> tuple[City | None, str]:
+        """The city that the user means, and what to tell them about it. The place service also
+        answers with names that are only a little like the one asked: those are never searched."""
+        if known := known_city(said):
+            return City(code=known[0], name=known[1]), ""
+        key = plain(said)
+        if key not in self.cities:
+            r = await http.get(PLACES, params={"term": said, "locale": "en", "types[]": "city"})
             r.raise_for_status()
-            body = r.json()
-            first = body[0] if isinstance(body, list) and body and isinstance(body[0], dict) else {}
-            code = first.get("code")
-            if not (isinstance(code, str) and re.fullmatch(r"[A-Z]{3}", code)):
-                return None
-            if len(self.codes) > 1000:  # the keys are user input: keep the table bounded
-                self.codes.clear()
-            self.codes[key] = code
-        return self.codes[key]
+            if len(self.cities) > 1000:  # the keys are user input: keep the table bounded
+                self.cities.clear()
+            self.cities[key] = _valid(City, r.json())
+        rows, town = self.cities[key], plain(said.partition(",")[0])
+        same = [c for c in rows if plain(c.name) == town]
+        same = same or [c for c in rows if town and plain(c.name).startswith(f"{town} ")][:1]
+        if not same:
+            guess = f" Did you mean {rows[0].name}, {rows[0].country_name}?" if rows else ""
+            return None, f"I do not know an airport in {said}.{guess}"
+        if "," not in said:  # the own country first, then the city that most people ask for
+            same.sort(key=lambda c: (c.country == self.region.upper(), c.weight), reverse=True)
+        city = same[0]
+        if any(c.weight * 100 > city.weight for c in same[1:]):
+            return city, f"I read {said} as {city.name}, {city.country_name}."
+        return city, ""
 
     async def _airline_names(self, http: httpx.AsyncClient) -> dict[str, str]:
         if self.airlines is None:
@@ -523,9 +558,7 @@ class Travel:
             "q": place,
             "checkInDate": checkin,
             "checkOutDate": checkout,
-            "gl": "us",
-            "hl": "en",
-        }
+        } | self._place()
         if stars:
             params["hotelClass"] = str(stars)
         if limit:
@@ -554,8 +587,8 @@ class Travel:
             link = safe_link(p.link or "")
             host = urlsplit(link).hostname if link else None
             option = {"hotel_name": p.name}
-            if p.rate and p.rate.lowest:
-                option["price_per_night"] = p.rate.lowest
+            if p.rate and p.rate.amount:
+                option["price_per_night"] = self._money(p.rate.amount)
             if p.rating:
                 option["rating"] = f"{round(p.rating, 1):g} of 5" + (
                     f", {p.reviews:,} reviews" if p.reviews else ""
@@ -565,7 +598,7 @@ class Travel:
             options.append(option)
         if not options:
             kind = f"{stars} star hotel" if stars else "hotel"
-            under = f" under ${limit} a night" if limit else ""
+            under = f" under {self._money(limit)} a night" if limit else ""
             note = f"The hotel price service found no {kind}{under} for this stay."
             return replace(base, note=note, answered=True)
         return replace(base, options=options)
