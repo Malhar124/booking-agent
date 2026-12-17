@@ -59,6 +59,7 @@ class AgentSettings(BaseSettings):
     travelpayouts_token: SecretStr = SecretStr("")  # recent flight prices, asked first
     hasdata_api_key: SecretStr = SecretStr("")  # hotels, and flights with no recent price
     hasdata_daily_credits: int = 100  # a hotel search takes 10 credits, a flight search 15
+    hasdata_monthly_credits: int = 500  # the free plan has 1,000
     # One app searches, compares and shows prices in one currency, as one country sees them.
     currency: Currency = "INR"
     region: str = Field("in", pattern=r"^[a-z]{2}$")
@@ -127,7 +128,9 @@ def create_app(
             or Travel(
                 cfg.travelpayouts_token.get_secret_value(),
                 cfg.hasdata_api_key.get_secret_value(),
-                spend=lambda credits: claim("credits", credits, cfg.hasdata_daily_credits),
+                spend=lambda credits: claim(
+                    "credits", credits, cfg.hasdata_daily_credits, cfg.hasdata_monthly_credits
+                ),
                 currency=cfg.currency,
                 region=cfg.region,
             ),
@@ -199,14 +202,18 @@ def create_app(
         oldest = datetime.now(UTC) - timedelta(days=cfg.keep_days)
         await forget("updated < ?", oldest.isoformat())
 
-    async def claim(what: str, n: int, limit: int) -> bool:
-        """Count n uses of `what` today. False, and nothing is counted, when they pass the limit."""
+    async def claim(what: str, n: int, limit: int, monthly: int | None = None) -> bool:
+        """Count n uses of `what` today. False, and nothing is counted, when they pass the limit of
+        the day or of the month."""
         day = date.today().isoformat()
         async with transaction() as db:
-            await db.execute("DELETE FROM used WHERE day <> ?", (day,))
+            await db.execute("DELETE FROM used WHERE day < ?", (f"{day[:8]}01",))  # older months
             await db.execute("INSERT OR IGNORE INTO used VALUES (?, ?, 0)", (day, what))
             done = await db.execute(
-                "UPDATE used SET n = n + ? WHERE what = ? AND n + ? <= ?", (n, what, n, limit)
+                "UPDATE used SET n = n + :n WHERE day = :day AND what = :what AND n + :n <= :limit "
+                "AND (:monthly IS NULL OR :n + "
+                "(SELECT sum(n) FROM used WHERE what = :what) <= :monthly)",
+                {"n": n, "day": day, "what": what, "limit": limit, "monthly": monthly},
             )
         return done.rowcount == 1
 
