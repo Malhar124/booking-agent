@@ -7,9 +7,10 @@ takes no payment. Restaurants are sample data.
 
 ![BookingDesk: a round trip from Chicago to Miami for two travellers, with three flights and a map](docs/bookingdesk.png)
 
-A language model can invent a city, a date or a price. BookingDesk uses models to read a message and
-to choose the next step, and code does the rest: it checks each value against the conversation,
-builds each search and shows only options that the search returned.
+A language model can invent a city, a date or a price. BookingDesk uses a small local model to read a
+message, and code does the rest: it checks each value against the conversation, picks the next step,
+builds each search and shows only options that the search returned. A wish that it could not check is
+named in the answer.
 
 Every structured output comes from [SchemaGate](#schemagate-the-gateway-under-bookingdesk), the
 gateway in this repository. It returns only JSON that is valid against its schema, also when the
@@ -24,7 +25,7 @@ make setup   # uv sync, pnpm install, .env from .env.example, pre-commit hooks
 make dev     # BookingDesk :5174, agent :8003, gateway :8000, worker :8002, mock cloud :8001, console :5173
 ```
 
-The first `make dev` downloads the local model (1.7 GB) and the SGD booking data. Then open
+The first `make dev` downloads the local model (2.0 GB) and the SGD booking data. Then open
 http://localhost:5174 and write, for example, "A flight from New York to Los Angeles on January
 12th".
 
@@ -63,13 +64,18 @@ message that only says thanks or goodbye calls no model: code answers it, and th
 The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agent-design.md) (agent),
 [ADR-005](docs/decisions/005-search-and-hand-off.md) (search and hand-off),
 [ADR-006](docs/decisions/006-two-tone-desk.md) (page),
-[ADR-007](docs/decisions/007-trip-on-a-map.md) (map) and
-[ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits).
+[ADR-007](docs/decisions/007-trip-on-a-map.md) (map),
+[ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
+[ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
+[ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip) and
+[ADR-014](docs/decisions/014-the-model-that-reads.md) (the local model).
 
-1. **Route.** SchemaGate, local path: `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
+1. **Route.** A message with a word for exactly one topic ("hotel", "fly") needs no model. Any other
+   message: SchemaGate, local path, `{"domain": "restaurant" | "hotel" | "flight" | "other"}`.
 2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
    `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
-   lists it.
+   lists it. Code also reads what the model is not asked for: a price limit, the stops, a budget for
+   the whole trip, "no" and "not Delta", and wishes with no field ("with a terrace").
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
    agent's last message; a number may appear as its word ("two" for 2), and a time in
    another form ("19:00" for "7 pm"). A date in another form becomes the user's words ("January 12th"
@@ -93,8 +99,15 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
      or no result, the agent says why and gives one search link on Aviasales or Booking.com.
    - Restaurants: a search shows up to 3 of SGD's recorded results. The Choose button, or a
      typed booking that names one shown option in full or by its place ("the first one"), fills
-     the option's values; values the user gives win. A booking waits for the Confirm button: only
-     `POST /v1/agent/sessions/{id}/confirm` books, in the sample database.
+     the option's values; values the user gives win. A booking waits for the Confirm button or a
+     typed "yes". "Yes, but at 8" is a change, so the agent asks again. It books in the sample database.
+   - Each wish filters the options, or the answer names it: "I could not check: with a terrace."
+   - One trip: a topic takes the place, the dates, the people and the rest of the budget from the
+     others when the user did not give them, and the answer says which.
+6. **Try again.** When a search finds nothing, the agent searches again with one wish less, a flight
+   also on near days: at most 4 searches in a turn, and at most 2 for hotels, which cost credits. The
+   local model picks the wish that goes first, and the answer names it. "Is there a cheaper one?"
+   searches below the lowest price shown.
 
 - SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
   model, never from the cloud path.
@@ -114,9 +127,10 @@ services (train split).
 | How much real-world JSON Schema does the grammar compile? | 3,058 of 9,542 JSONSchemaBench schemas (32.0%). Function-call schemas (Glaiveai2K): 87.1%. Kubernetes: 28.9%. Snowplow: 0%. The compiler stops at the first keyword that it does not know; the most common are `pattern` (732 schemas), `format` (529) and a schema in `additionalProperties` (509). | `jsonschemabench_summary.json` |
 | Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
-| Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, given SGD's gold state: search 99.2%, booking confirm 91.0%, reply 100%. | `sgd_planner_rules.json` |
+| Does a whole conversation end with the right result? | 66 of 70 with the real local model and a made-up network: 34 of 35 that the work used, and 32 of 35 that nobody read before the score. The agent before that work got 19 of 70. The same author wrote the conversations and the agent, so real users will see more errors ([ADR-012](docs/decisions/012-say-what-was-not-checked.md)). | `conversations.json` |
+| Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, but only with SGD's correct intent and values. With the agent's own intent rule it is 92.3%, 81.0% of the turns that need a search or a booking, and 64.7% of whole dialogues. | `sgd_planner_rules.json` |
 | Does the agent keep SGD's intent (search or book)? | The word rule is right after 94.2% of 11,522 turns, and after 77.3% of the turns where the user states an intent. Never changing the intent gives 84.4%. The local model gave 72.1% on 226 saved turns. | `sgd_intent_summary.json` |
-| Are the extracted values right? (120 turns, 40 per service, local 3B model) | Seed 8, turns not used to design the span check: field F1 after the span check 0.74 with the grammar (precision 0.69, recall 0.79); 53% of turns exactly right; 4.51 s per call. Without the grammar 33% of outputs are valid and F1 is 0.34. The span check dropped 136 values, 133 of them wrong. Before a free-text number could pass as its word ("two" for 2), F1 was 0.73 on the same answers. Now that a time can pass in another form, they give F1 0.73 and precision 0.68: two more values pass, both times that the agent had said. With an intent field in the schema: F1 0.72, 57% exact, 5.37 s per call; on those answers the earlier free-text-only check gives 0.64 and 38%. Earlier schemas, seed 7: one property per slot 0.56 with the grammar and 0.62 without; pairs over every slot 0.71; pairs over the slots an intent takes 0.71. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
+| Are the extracted values right? (120 turns, 40 per service, granite-4.1-3b) | Field F1 0.84 after the span check (precision 0.81, recall 0.88); 71% of turns exactly right; 5.5 s per call. Without the grammar 93% of outputs are valid and F1 is 0.84. The span check dropped 99 values, 97 of them wrong. On 120 other turns: F1 0.86 and 78%, and 0.76 and 63% with Qwen2.5-3B, the model before ([ADR-014](docs/decisions/014-the-model-that-reads.md)). Older prompts and schemas are in the second file. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
 
 ## Limits
 
@@ -148,9 +162,11 @@ services (train split).
 - **Dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
   "next Friday"). The local model can miss a value, also in a first message ("from New York to
   London" gave no departure city); the agent then asks for it.
-- **Speed:** the local extract step took 3.4 to 7.4 s in our last check (5 messages), the
-  longest step in 4 of them. The answers took 5 to 10 s. On a busy computer (load average 32) one
-  answer took 40 s.
+- **Wishes in other words:** code knows a list of phrases for wishes with no field ("quiet", "with a
+  terrace", "near the beach"). A wish in other words can be lost, and then the answer does not name it.
+- **Speed:** a conversation of the bench took 8.6 s, about 4 s for each call of the local model. A
+  message with no known topic word needs two calls. On a busy computer (load average 32) one answer
+  took 40 s.
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
 - **No login:** each program accepts requests from this computer only. Do not put one on a network
   without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for a public
@@ -182,7 +198,7 @@ The write-up, with the method and a comparison with Outlines, is [docs/report.md
  │    or cosine similarity >= the schema's threshold (semantic mode).        │
  │ 3. Cloud, if the circuit breaker is closed. Check the answer with         │──valid─> path = cloud
  │    jsonschema. Error, timeout, bad JSON or a schema error: go to step 4.  │
- │ 4. Local worker (:8002): Qwen2.5-3B-Instruct-4bit on MLX, grammar mask    │──SSE──> path = local
+ │ 4. Local worker (:8002): granite-4.1-3b (4 bit) on MLX, grammar mask      │──SSE──> path = local
  │    on every token. Tokens stream to the client.                           │
  │ 5. Check the answer with jsonschema again, then store it in the cache.    │
  └───────────────────────────────────────────────────────────────────────────┘
@@ -301,7 +317,11 @@ The cache hits here are exact repeats. With the default exact mode, paraphrases 
 | `masker.py` | Walks trie and parser together, prunes invalid subtrees, caches masks per parser state. |
 | `sampler.py` | Masked temperature and top-p sampling, and the generation loop. |
 
-Output form: compact JSON, properties in schema order, no additional properties.
+Output form: properties in schema order, no additional properties, and no white space except one
+space after a colon or a comma. Without that space, a model that prefers `"values": [{"` gave
+`"values":[]`: valid JSON, and a wrong answer
+([ADR-014](docs/decisions/014-the-model-that-reads.md)). The grammar numbers above were measured with
+Qwen2.5-3B, before this space was allowed.
 
 Budget guard: no token may leave fewer tokens than the shortest completion needs. At the end
 of the budget the loop emits that completion, so a model that loops inside a string still
@@ -369,7 +389,7 @@ order would remove the property-order issue above.
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
 | `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |
-| `make bench-sgd` | The BookingDesk benchmarks in this README. The value run takes about 30 minutes. |
+| `make bench-sgd` | The BookingDesk benchmarks in this README. The conversations take about 10 minutes, the value run about 30. |
 
 Tests use a fake inference backend and a hashing embedder, so CI runs on Linux without MLX.
 

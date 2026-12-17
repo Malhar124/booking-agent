@@ -28,13 +28,13 @@ conversation. With no key, or a fault, a fixed text answers.
 On 11,125 SGD turns the rules pick the correct step 98.5% of the time
 (`bench/results/sgd_planner_rules.json`). **This number is for the last step only.** The bench gives
 the rules the correct intent and the correct values. In the agent, both come from the message. With
-the intent that the agent finds itself, the result is:
+the intent that the agent finds itself (`own_intent` in the same file), the result is:
 
 | Turns | Correct step |
 |---|---|
-| All | 92.4% |
-| Turns that need a search or a booking | 78.7% |
-| Dialogues in which each step is correct | 63.9% |
+| All | 92.3% |
+| Turns that need a search or a booking | 81.0% |
+| Dialogues in which each step is correct | 64.7% |
 
 So 98.5% says little about what a user gets. ADR-012 has a bench of full conversations for that.
 

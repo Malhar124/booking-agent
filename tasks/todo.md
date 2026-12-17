@@ -31,3 +31,27 @@
 - [x] 20. mypy on all of `gateway`. (S)
 
 ### Checkpoint C: each new rule was broken one time, and a test failed each time (not task 19).
+
+# Tasks: eight improvements (ADR-010, 011, 015)
+
+- [x] 21. The rules pick each step; Gemini answers only what they cannot. Tests. (M)
+- [x] 22. A daily limit for paid searches. Tests. (S)
+- [x] 23. Conversations go after 30 days, or with the Delete key. Tests. (M)
+- [x] 24. The page shows that the model loads. Vitest. (S)
+- [x] 25. CI actions on Node.js 24. Proved by the first CI run after a push. (XS)
+- [x] 26. SchemaGate compiles local `$ref`, nullable fields and lists of types. No schema can make it call an address. Tests. (M)
+- [x] 27. Public address: an owner for each conversation, a limit for each user, files in `deploy/`. Tests. Not deployed, and the Caddyfile was not run. (M)
+
+# Tasks: from a form to an agent (ADR-012, 013, 014)
+
+- [x] 28. 70 full conversations with a check of the result; score of the old agent. (M)
+- [x] 29. "yes", "no", "not Delta", "any airline is fine". Tests. (M)
+- [x] 30. Each wish filters the options or is named as not checked. Tests. (M)
+- [x] 31. A search that finds nothing is tried again with one wish less. Tests. (M)
+- [x] 32. "Is there a cheaper one?" and one trip with one budget. Tests. (M)
+- [x] 33. The grammar allows one space after a colon and a comma. Tests. (S)
+- [x] 34. Local model chosen on new SGD turns and on the conversations; one call of a stronger model measured. (M)
+- [x] 35. The only day in a message is read by code, and the cheapest hotels come first without the price limit. Found in the browser check. Tests. (S)
+- [x] 36. The planner benchmark also runs with the agent's own intent. (S)
+
+### Checkpoint D: 66 of 70 conversations right with the default model (32 of the 35 unread ones).

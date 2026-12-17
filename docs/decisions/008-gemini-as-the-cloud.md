@@ -1,7 +1,7 @@
 # ADR-008: Gemini as SchemaGate's cloud
 
 ## Status
-Accepted
+Accepted. ADR-010 replaces the part about the planner.
 
 ## Date
 2026-12-16

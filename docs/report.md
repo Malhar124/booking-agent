@@ -3,8 +3,9 @@
 ## Summary
 
 SchemaGate is an LLM gateway that returns JSON valid against a caller's JSON Schema. It tries
-a cache first, then a cloud model, then a local Qwen2.5-3B model on Apple Silicon. The local
-model runs a custom grammar engine that masks every token that would break the schema.
+a cache first, then a cloud model, then a local 3B model on Apple Silicon. The local model runs a
+custom grammar engine that masks every token that would break the schema. All numbers in this report
+are for Qwen2.5-3B. Since December 2026 the default is granite-4.1-3b (ADR-014).
 
 - **H1, grammar validity:** pass. With the mask, 180 of 180 outputs were valid. With the
   schema only in the prompt, 153 of 180 (85.0%). Outlines also gave 180 of 180.
@@ -47,7 +48,10 @@ schema.
    that would leave fewer tokens than the shortest completion needs, so output stays valid
    when the model runs out of tokens.
 
-The engine forces compact JSON with properties in schema order.
+The engine writes properties in schema order. It allows one space after a colon or a comma and no
+other white space outside of strings. Until December 2026 it allowed none. Some models prefer
+`"values": [{"` so strongly that the mask then left `"values":[]` as the best choice: valid JSON, and a
+wrong answer (ADR-014). The numbers in section 3 were measured before that change.
 
 ### 2.2 Gateway
 

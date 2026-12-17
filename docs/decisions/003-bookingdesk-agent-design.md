@@ -1,7 +1,8 @@
 # ADR-003: BookingDesk plans in the cloud, extracts locally, and books only on a click
 
 ## Status
-Accepted
+Accepted. Changed later: the rules plan first (ADR-010), a typed "yes" also books (ADR-012), one
+message can run more than one search (ADR-013), and another local model (ADR-014).
 
 ## Date
 2026-12-15
@@ -117,7 +118,7 @@ SchemaGate gets `options.cloud = false` on every call, so its route is cache, th
   summary; BookingDesk shows its own summary again in that case (2026-12-16).
 - The intent comes from English words chosen for SGD's three services; it is wrong after
   5.8% of SGD turns. The planner's 98.5% uses SGD's intent, so with the rule's intent the
-  agent's real step accuracy is lower. That is not measured.
+  agent's real step accuracy is lower. ADR-010 has the numbers.
 - A typed booking such as "Buy the Delta Airlines flight" used to ask again for values the
   shown option already had. It now takes them, if the message names the option's full name as
   whole words. A plain substring match is wrong on SGD: the restaurant "B" is inside "book",
