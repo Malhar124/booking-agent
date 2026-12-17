@@ -39,6 +39,7 @@ AIRLINES = [
     ("AA", "American", "American Airlines", 1),
     ("AS", "Alaska", "Alaska Airlines", 0),
 ]
+CABIN_NAME = {"premiumEconomy": "Premium economy"}  # the others: "Economy", "Business", "First"
 CABIN_PRICE = {"economy": 1.0, "premiumEconomy": 1.8, "business": 4.0, "first": 7.0}
 # No flight at all on these days, so only another day helps.
 NO_FLIGHTS = {
@@ -94,7 +95,7 @@ def _places(q: dict[str, str]) -> Any:
         return []
     code, airports = CITIES[term]
     if q["types[]"] == "city":
-        return [{"code": code}]
+        return [{"code": code, "name": term.title()}]
     return [{"code": a, "city_code": code, "weight": 9} for a in airports]
 
 
@@ -157,6 +158,7 @@ def _google(q: dict[str, str]) -> Any:
                         "airline": f["airline"],
                         "departureAirport": {"id": ends[n], "time": f"{day} {f['time']}"},
                         "arrivalAirport": {"id": ends[n + 1], "time": f"{day} 23:00"},
+                        "travelClass": CABIN_NAME.get(cabin, cabin.title()),
                     }
                     for n in range(legs)
                 ],

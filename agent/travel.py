@@ -162,6 +162,7 @@ CHECKED = WISHES | {
 # What users say, and the word that an amenity has for it.
 AMENITY = {"gym": "fitness", "swim": "pool", "dog": "pet", "cat": "pet", "child": "kid"}
 AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair": "accessible"}
+AMENITY |= {"wifi": "wi-?fi"}
 
 
 def name_wish(slot: str, value: str, currency: Currency) -> str:
@@ -379,13 +380,15 @@ class Travel:
             "adults": str(people),
         } | ({"returnDate": back} if back else {})
         wanted_cabin = args.get("seating_class", "") if cabin else ""
-        options, link, why = await self._google(params, fits, free, wanted_cabin)
+        options, link, why, named = await self._google(params, fits, free, wanted_cabin)
         if not options:
             first = f"{found.note} " if self.token else ""
             answered = found.answered or why == NO_FLIGHT
             return replace(found, note=f"{first}The live price service {why}.", answered=answered)
         back_stops = ["the stops on the way back"] if back and most is not None else []
         unchecked = [*back_stops, *base.unchecked]
+        if cabin and not named:
+            unchecked.append(name_wish("seating_class", args["seating_class"], self.currency))
         return Found(options, "", "Google Flights", link, unchecked, base.read)
 
     async def _aviasales(
@@ -458,8 +461,9 @@ class Travel:
 
     async def _google(
         self, trip: dict[str, str], fits: Fits, free: bool, cabin: str
-    ) -> tuple[list[dict[str, str]], str, str]:
-        """The options, the same search on Google Flights, and why there are no options."""
+    ) -> tuple[list[dict[str, str]], str, str, bool]:
+        """The options, the same search on Google Flights, why there are no options, and whether
+        each option names its cabin."""
         wanted = cabin.lower().removesuffix(" class")
         params = trip | self._place() | {"sortBy": "price"}
         body, why = await self._hasdata(GOOGLE_FLIGHTS, params, free)
@@ -467,10 +471,10 @@ class Travel:
         url = str(meta.get("url", "")) if isinstance(meta, dict) else ""
         link = safe_link(url, "www.google.com")
         if not link:  # nothing to open, so nothing to offer
-            return [], "", why or "did not answer"
+            return [], "", why or "did not answer", False
         found = _valid(Itinerary, body.get("bestFlights"))
         found += _valid(Itinerary, body.get("otherFlights"))
-        options = []
+        options, named = [], []
         for t in sorted(found, key=lambda t: t.price):
             name = ", ".join(dict.fromkeys(x.airline for x in t.flights))
             other = any(x.cabin and wanted not in x.cabin.lower() for x in t.flights)
@@ -489,7 +493,8 @@ class Travel:
                 # shortcut: the return flights need a second search (15 more credits).
                 option["return_flight"] = "choose it on Google Flights"
             options.append(option | {"link": link, "site": "Google Flights"})
-        return options[:SHOWN], link, NO_FLIGHT
+            named.append(all(x.cabin for x in t.flights))
+        return options[:SHOWN], link, NO_FLIGHT, all(named[:SHOWN])
 
     async def _hasdata(self, url: str, params: dict[str, str], free: bool = False) -> Answer:
         """The answer, or {} and why there is none. A search costs credits. So an answer is used
@@ -637,6 +642,11 @@ class Travel:
                 base.unchecked.append(wish)
         if cheapest:  # a hotel with no price goes last
             fit.sort(key=lambda p: (p.rate and p.rate.amount) or math.inf)
+        # The source was asked for these two, but a hotel counts only when its own data says it.
+        if stars and any(p.stars is None for p in fit[:SHOWN]):
+            base.unchecked.append(name_wish("star_rating", args["star_rating"], self.currency))
+        if args.get("has_wifi") == "True" and not all(_offers(p, "wifi") for p in fit[:SHOWN]):
+            base.unchecked.append(name_wish("has_wifi", "True", self.currency))
         options = []
         for p in fit[:SHOWN]:
             link = safe_link(p.link or "")

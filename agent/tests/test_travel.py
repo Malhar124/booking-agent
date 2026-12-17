@@ -603,8 +603,13 @@ def asked(seen, path):
 
 
 async def test_a_cabin_skips_aviasales_whose_prices_have_no_cabin():
-    seen = []
-    found = await travel(seen).search("SearchOnewayFlight", ONE_WAY | {"seating_class": "Business"})
+    seen, named = (
+        [],
+        json.dumps(GOOGLE).replace('"airline"', '"travelClass": "Business", "airline"'),
+    )
+    google = httpx.Response(200, text=named)  # HasData names the cabin of each leg
+    args = ONE_WAY | {"seating_class": "Business"}
+    found = await travel(seen, google=google).search("SearchOnewayFlight", args)
     assert asked(seen, "/prices_for_dates") == []
     assert asked(seen, "/google/flights")[0]["travelClass"] == "business"
     assert found.site == "Google Flights" and found.unchecked == []
@@ -843,3 +848,31 @@ async def test_a_hotel_with_other_stars_than_the_ones_asked_is_dropped():
     hotels = httpx.Response(200, json={"properties": rows})
     found = await travel([], hotels=hotels).search("SearchHotel", STAY | {"star_rating": "4"})
     assert [o["hotel_name"] for o in found.options] == ["Four"]
+
+
+async def test_a_cabin_that_the_source_does_not_name_is_not_checked():
+    flights = [{"price": 900, "flights": [leg("Alaska", "JFK", "7:00", "ORD")]}]
+    google = httpx.Response(200, json=GOOGLE | {"bestFlights": flights, "otherFlights": []})
+    args = ONE_WAY | {"seating_class": "Business"}
+    found = await travel([], google=google).search("SearchOnewayFlight", args)
+    assert (len(found.options), found.unchecked) == (1, ["Business class"])
+    flights[0]["flights"][0]["travelClass"] = "Business"
+    google = httpx.Response(200, json=GOOGLE | {"bestFlights": flights, "otherFlights": []})
+    found = await travel([], google=google).search("SearchOnewayFlight", args)
+    assert (len(found.options), found.unchecked) == (1, [])
+
+
+async def test_stars_that_the_source_does_not_name_are_not_checked():
+    rows = [{"name": "Four", "extractedHotelClass": 4}, {"name": "No class given"}]
+    for shown, unchecked in ((rows, ["4 stars"]), (rows[:1], [])):
+        hotels = httpx.Response(200, json={"properties": shown})
+        found = await travel([], hotels=hotels).search("SearchHotel", STAY | {"star_rating": "4"})
+        assert (len(found.options), found.unchecked) == (len(shown), unchecked)
+
+
+async def test_wifi_is_met_only_when_each_hotel_shown_lists_it():
+    rows = [{"name": "A", "amenities": ["Free Wi-Fi"]}, {"name": "B", "amenities": ["Pool"]}]
+    for shown, unchecked in ((rows, ["Wi-Fi"]), (rows[:1], [])):
+        hotels = httpx.Response(200, json={"properties": shown})
+        found = await travel([], hotels=hotels).search("SearchHotel", STAY | {"has_wifi": "True"})
+        assert (len(found.options), found.unchecked) == (len(shown), unchecked)
