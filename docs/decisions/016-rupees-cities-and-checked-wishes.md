@@ -24,8 +24,16 @@ another currency is not converted. The answer names it as not checked.
 **A table of cities answers before the place service.** `agent/cities.py` has the cities of India
 with an airport, their old and short names, and a few names elsewhere ("NYC", "Bali"). For any other
 name, the service counts only when it returns the same name, or a name that starts with it ("Mexico",
-"Mexico City"). Else the agent asks "Did you mean ...?" and searches nothing. When two cities
-share a name, the one in `REGION` wins, then the larger one, and the answer says which one it took.
+"Mexico City"). Else the agent searches nothing and asks "Did you mean ...?" with the known name that
+looks most like it ("Banglore" gives "Bengaluru"), or asks for the city when no name is near. Code
+reads the "yes" or "no" to this question, because the local model put the city in the wrong field.
+When two cities share a name, the one in `REGION` wins, then the larger one, and the answer says
+which one it took.
+
+**Code also reads "from X to Y".** The local model misses a city in some long messages. A city of the
+table then fills the empty field, and a value of the model wins. The same rule with the cities of SGD
+was right in 1,601 of 1,631 cases. "Is there anything under 4k?" no longer opens all fields: "any" in
+a question is no answer, and a city, a day or the nights are never open.
 
 **Each wish has a result.** The state has `checks`: `{wish, result}`, where the result is `met`,
 `not met` or `not checked`. A wish is met only when the data of each option shown says it: a flight

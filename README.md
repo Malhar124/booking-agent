@@ -5,7 +5,7 @@ flights and hotels, with prices in rupees. It asks for the details that are miss
 options and puts the trip on a map. It then opens the site that sells the one you select: BookingDesk
 takes no payment.
 
-![BookingDesk: a round trip from Chicago to Miami for two travellers, with three flights and a map](docs/bookingdesk.png)
+![BookingDesk: a flight from Bombay to Goa for two travellers, with the result of each wish and a map](docs/bookingdesk.png)
 
 A language model can invent a city, a date or a price. BookingDesk uses a small local model to read a
 message, and code does the rest: it checks each value against the conversation, picks the next step,
@@ -77,14 +77,16 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 2. **Extract.** SchemaGate, local path, with the service's schema built from SGD: a list of
    `{slot, value}` pairs over the slots an intent takes. Code keeps an enum value only if SGD
    lists it. Code also reads what the model is not asked for: a price limit, the stops, a budget for
-   the whole trip, "no" and "not Delta", and wishes with no field ("with a terrace").
+   the whole trip, "no" and "not Delta", and wishes with no field ("with a terrace"). When the model
+   misses a city, code reads it in "from Bombay to Goa".
 3. **Span check and intent.** A free-text value stays only if it appears in the user's message or the
    agent's last message; a number may appear as its word ("two" for 2), and a time in
    another form ("19:00" for "7 pm"). A date in another form becomes the user's words ("January 12th"
    for "2022-01-12"). After a list of results, a search uses only the user's
    message, so "In Oakland" takes no restaurant from the list. After a live search, the agent's words
    count only in a question, so the airport "EWR" does not become a city. An enum value needs a sign there: its
-   digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any". Code, not
+   digit or number word, its name, or a topic word (`wifi` for `has_wifi`). `dontcare` needs a phrase such as "any price"; "is there
+   anything under 4k?" is not one, and a city, a day or the nights are never open. Code, not
    the model, picks the intent: a booking word, or yes to an agent question that offers a
    booking, books the current search; a search word searches; anything else keeps the intent.
 4. **Plan.** Rules from the SGD schema pick the step
