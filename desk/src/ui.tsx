@@ -8,6 +8,10 @@ const KEY =
   "inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-white px-5 text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
 export const SOLID = `${KEY} bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
 export const OUTLINE = `${KEY} bg-blue text-white hover:shadow-[inset_0_0_0_1px_var(--color-white)] active:bg-white active:text-blue`;
+/** The next action inside a white block. */
+export const ON_WHITE = `${KEY} border-blue bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] focus-visible:outline-blue active:bg-white active:text-blue`;
+export const TEXT_KEY =
+  "min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed";
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);
 
 /** Which key is solid: the first rule that applies. At most one at a time. */

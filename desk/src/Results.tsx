@@ -32,12 +32,12 @@ export function cheapest(options: Fields[]): number {
   return prices.indexOf(Math.min(...prices));
 }
 
-const stops = (n: string) => (n === "0" ? "Nonstop" : `${n} ${n === "1" ? "stop" : "stops"}`);
+export const stops = (n: string) => (n === "0" ? "Nonstop" : `${n} ${n === "1" ? "stop" : "stops"}`);
 
 const list = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
 
 /** The small lines under a name. The airports are those of the way out: the way back can use others. */
-function about(o: Fields): string[] {
+export function about(o: Fields): string[] {
   if (o.departure_date && o.outbound_departure_time) {
     const { departure_date, ...rest } = o; // a flight on another day than the user asked for
     return [[departure_date, o.return_date].filter(Boolean).join(" to "), ...about(rest)];

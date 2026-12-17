@@ -1,0 +1,242 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import type { Fact, Plan, Trip } from "./api";
+
+const TID = "b".repeat(32);
+const HEALTH = {
+  status: "ok",
+  flights: "travelpayouts",
+  hotels: "link",
+  currency: "INR",
+  model: "ok",
+  planner: "script",
+};
+const fact = (value: Fact["value"]): Fact => ({ value, source: "user", quote: String(value) });
+const TRIP: Trip = {
+  origin: fact("Delhi"),
+  destination: fact("Goa"),
+  date_from: fact("2027-01-01"),
+  date_to: fact("2027-01-31"),
+  nights: fact(3),
+  people: fact(2),
+  flight: fact(true),
+  hotel: fact(true),
+  must: { max_stops: fact(0) },
+  avoid: {},
+  prefer: [fact("near the beach")],
+};
+const FLIGHT = {
+  kind: "flight" as const,
+  option: {
+    airlines: "IndiGo",
+    outbound_departure_time: "19:55",
+    origin_airport: "DEL",
+    destination_airport: "GOI",
+    number_stops: "0",
+    price: "₹8,005 for 1 adult",
+    link: "https://www.aviasales.com/search/DEL1401GOI17012",
+    site: "Aviasales",
+  },
+  price: 16010,
+  day: "2027-01-14",
+  nights: 3,
+};
+const HOTEL = {
+  kind: "hotel" as const,
+  option: {
+    hotel_name: "Sea Inn",
+    price_per_night: "₹3,000 before taxes",
+    rating: "4.2",
+    link: "https://inn.example/",
+    site: "inn.example",
+  },
+  price: 3000,
+  day: "2027-01-14",
+  nights: 3,
+};
+const PLAN: Plan = {
+  lead: "",
+  notes: [],
+  links: [],
+  flight: FLIGHT,
+  hotel: HOTEL,
+  total: 25010,
+  checks: [
+    { wish: "nonstop", result: "met" },
+    { wish: "near the beach", result: "not checked" },
+  ],
+};
+const begin = (trip = TRIP) => ({ type: "trip", trip, trip_id: TID, run_id: 7 });
+const step = (text: string, done = true, n = 1) => ({ type: "step", n, done, text });
+const done = (plan: Partial<Plan> = {}, stopped = false) => ({ type: "plan", plan: { ...PLAN, ...plan }, stopped });
+
+const block = (e: { type: string }) => `event: ${e.type}\r\ndata: ${JSON.stringify(e)}\r\n\r\n`;
+const sse = (...events: { type: string }[]) => new Response(events.map(block).join(""));
+const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
+const refuse = (status: number, code: string, message: string) => json({ detail: { code, message } }, status);
+
+/** Answers /healthz itself; every other call takes the next answer. */
+function stubFetch(...answers: (Response | Promise<Response>)[]) {
+  const fetch = vi.fn((url: string) => Promise.resolve(url === "/healthz" ? json(HEALTH) : answers.shift()!));
+  vi.stubGlobal("fetch", fetch);
+  return () =>
+    (fetch.mock.calls as unknown as [string, RequestInit | undefined][])
+      .filter(([url]) => url !== "/healthz")
+      .map(([url, init]) => [init?.method ?? "GET", url, init?.body ? JSON.parse(String(init.body)) : undefined]);
+}
+
+async function say(text: string) {
+  await userEvent.type(screen.getByLabelText("Message"), text);
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+describe("Desk", () => {
+  it("shows the plan as one ticket, with the total, the checks and a link for each part", async () => {
+    const calls = stubFetch(sse(begin(), step("Compared 31 days."), done()));
+    render(<App />);
+    await say("Delhi to Goa in January");
+    expect(await screen.findByRole("heading", { name: "Delhi to Goa" })).toBeVisible();
+    const flight = screen.getByRole("region", { name: "Flight" });
+    expect(flight).toHaveTextContent("January 14th to January 17th");
+    expect(flight).toHaveTextContent("₹16,010for 2 travellers, both ways");
+    expect(within(flight).getByRole("link")).toHaveAttribute("href", FLIGHT.option.link);
+    expect(screen.getByRole("region", { name: "Hotel" })).toHaveTextContent("₹3,000a night, before taxes");
+    expect(screen.getByText("₹25,010")).toBeVisible();
+    expect(screen.getByRole("list", { name: "Your wishes" })).toHaveTextContent("near the beachNot checked");
+    expect(screen.getByText("Compared 31 days.")).toBeInTheDocument();
+    expect(calls()).toEqual([["POST", "/v1/agent/runs", { message: "Delhi to Goa in January", trip_id: null }]]);
+  });
+
+  it("changes a detail with a control, with no message, and searches again", async () => {
+    const changed = { ...TRIP, nights: { value: 5, source: "edit" } };
+    const calls = stubFetch(
+      sse(begin(), done()),
+      json({ trip_id: TID, trip: changed, runs: [] }),
+      sse(begin(changed), done({ total: 31010 })),
+    );
+    render(<App />);
+    await say("Delhi to Goa");
+    const nights = await screen.findByRole("button", { name: "Change Nights: 3" });
+    await userEvent.click(nights);
+    const input = screen.getByRole("spinbutton", { name: "Nights" });
+    expect(input).toHaveFocus();
+    await userEvent.clear(input);
+    await userEvent.type(input, "5{Enter}");
+    expect(await screen.findByText("₹31,010")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change Nights: 5" })).toHaveFocus();
+    expect(calls().slice(1)).toEqual([
+      ["PATCH", `/v1/agent/trips/${TID}`, { field: "nights", value: 5 }],
+      ["POST", "/v1/agent/runs", { message: null, trip_id: TID }],
+    ]);
+  });
+
+  it("removes a limit, and changes what it looks for", async () => {
+    const view = json({ trip_id: TID, trip: TRIP, runs: [] });
+    const calls = stubFetch(
+      sse(begin(), done()),
+      view,
+      sse(begin(), done()),
+      view.clone(),
+      view.clone(),
+      sse(begin(), done()),
+    );
+    render(<App />);
+    await say("Delhi to Goa");
+    await userEvent.click(await screen.findByRole("button", { name: "Change Stops: Nonstop" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Change Looking for: Flight and hotel" }));
+    await userEvent.selectOptions(screen.getByRole("combobox"), "Hotel");
+    await userEvent.click(screen.getByRole("button", { name: "Save and search" }));
+    const sent = calls().filter(([method]) => method === "PATCH");
+    expect(sent.map(([, , body]) => body)).toEqual([
+      { field: "max_stops", value: null },
+      { field: "hotel", value: true },
+      { field: "flight", value: null },
+    ]);
+  });
+
+  it("keeps the editor open with the reason when the agent refuses a value", async () => {
+    stubFetch(sse(begin(), done()), refuse(422, "refused", "I do not know a city with the name Atlantis."));
+    render(<App />);
+    await say("Delhi to Goa");
+    await userEvent.click(await screen.findByRole("button", { name: "Change To: Goa" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: "City" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "City" }), "Atlantis{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("I do not know a city with the name Atlantis.");
+    expect(screen.getByRole("textbox", { name: "City" })).toHaveValue("Atlantis");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the steps and a first flight while it searches, and Stop ends the run", async () => {
+    const text = new TextEncoder();
+    let out!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
+    const calls = stubFetch(Promise.resolve(new Response(body)), json(null, 204));
+    render(<App />);
+    await say("Delhi to Goa");
+    const send = (e: { type: string }) => act(async () => out.enqueue(text.encode(block(e))));
+    await send(begin());
+    await send({ type: "option", offer: FLIGHT } as { type: string });
+    await send(step("Searching hotels in Goa", false, 2));
+    expect(screen.getByText("Searching hotels in Goa")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Flight" })).toHaveTextContent("IndiGo");
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(calls().at(-1)).toEqual(["POST", "/v1/agent/runs/7/stop", undefined]);
+    await act(async () => {
+      out.enqueue(
+        text.encode(block(done({ hotel: null, total: null, lead: "No plan that I found has a hotel." }, true))),
+      );
+      out.close();
+    });
+    expect(await screen.findByText("You stopped the search. This is what I had.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  });
+
+  it("asks one question, and a quick answer sends it", async () => {
+    const question = { type: "question", field: "nights", text: "How many nights do you stay?" };
+    const calls = stubFetch(sse(begin(), question), sse(begin(), done()));
+    render(<App />);
+    await say("Goa with a hotel");
+    await userEvent.click(await screen.findByRole("button", { name: "3 nights" }));
+    expect(await screen.findByRole("region", { name: "Hotel" })).toBeVisible();
+    expect(calls()[1]![2]).toEqual({ message: "3 nights", trip_id: TID });
+  });
+
+  it("shows the same trip after a reload", async () => {
+    sessionStorage.setItem("bookingdesk-trip", TID);
+    const runs = [{ run_id: 7, input: "Delhi to Goa", events: [begin(), step("Compared 31 days."), done()] }];
+    stubFetch(json({ trip_id: TID, trip: TRIP, runs }));
+    render(<App />);
+    expect(await screen.findByText("₹25,010")).toBeVisible();
+    expect(screen.getByText("Delhi to Goa", { selector: "p" })).toBeVisible();
+  });
+
+  it("gives the search on the site for a part with no price", async () => {
+    const link = { site: "Booking.com", url: "https://www.booking.com/searchresults.html?ss=Goa" };
+    stubFetch(sse(begin(), done({ flight: null, hotel: null, total: null, links: [link], lead: "", notes: ["Off."] })));
+    render(<App />);
+    await say("Hotel in Goa");
+    expect(await screen.findByText("I found nothing for this trip.")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Open on Booking.com/ })).toHaveAttribute("href", link.url);
+  });
+
+  it("starts a new trip when the agent has lost the old one", async () => {
+    const calls = stubFetch(sse(begin(), done()), refuse(404, "trip_not_found", "no such trip"), sse(begin(), done()));
+    render(<App />);
+    await say("Delhi to Goa");
+    await screen.findByText("₹25,010");
+    await say("for 4 nights");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The agent has not kept this trip.");
+    expect(screen.getByLabelText("Message")).toHaveValue("for 4 nights");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(calls().at(-1)![2]).toEqual({ message: "for 4 nights", trip_id: null });
+  });
+});

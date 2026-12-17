@@ -2,7 +2,10 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentState } from "./api";
-import App from "./App";
+import { Classic } from "./Classic";
+import { useHealth } from "./Start";
+
+const App = () => <Classic health={useHealth()} />;
 
 const SID = "a".repeat(32);
 const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link", currency: "INR", model: "ok" };

@@ -50,6 +50,7 @@ export interface Health {
   hotels: "hasdata" | "link";
   currency: "INR" | "USD"; // of every price and limit
   model: "ok" | "down"; // whether the local model can answer now
+  planner?: "script" | "classic"; // which page: a whole trip, or one search at a time
 }
 
 export class ApiError extends Error {
@@ -114,17 +115,12 @@ export function parseSSE(buffer: string): { events: SSEMessage[]; rest: string }
   return { events, rest };
 }
 
-/** POST /v1/agent/chat: the steps as they finish, then the reply. */
-export async function* streamChat(
-  message: string,
-  sessionId: string | null,
-  signal?: AbortSignal,
-): AsyncGenerator<AgentEvent> {
-  const r = await fetch("/v1/agent/chat", {
+/** Posts `body` and gives each event of the answer. An "error" event is thrown. */
+async function* stream(path: string, body: unknown): AsyncGenerator<{ event: string; data: unknown }> {
+  const r = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, session_id: sessionId }),
-    signal,
+    body: JSON.stringify(body),
   });
   if (!r.ok || !r.body) throw await toApiError(r);
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -140,12 +136,75 @@ export async function* streamChat(
         const e = data as { code: string; message: string };
         throw new ApiError(500, e.code, e.message);
       }
-      if (m.event === "step" || m.event === "reply") yield data as AgentEvent;
+      yield { event: m.event, data };
     }
   }
 }
 
+/** POST /v1/agent/chat: the steps as they finish, then the reply. */
+export async function* streamChat(message: string, sessionId: string | null): AsyncGenerator<AgentEvent> {
+  for await (const { event, data } of stream("/v1/agent/chat", { message, session_id: sessionId }))
+    if (event === "step" || event === "reply") yield data as AgentEvent;
+}
+
+// --- A whole trip (agent/trip.py, agent/verify.py) ----------------------------------------------
+
+export type Value = string | number | boolean;
+export interface Fact {
+  value: Value;
+  source: string; // "user": the words in `quote`; "edit": changed in the panel
+  quote?: string | null;
+}
+type FactName =
+  "origin" | "destination" | "date_from" | "date_to" | "nights" | "people" | "budget_inr" | "flight" | "hotel";
+/** What the user wants. The agent leaves out, or sends as null, what is not known. */
+export type Trip = Partial<Record<FactName, Fact | null>> & {
+  must?: Record<string, Fact>;
+  avoid?: Record<string, Fact>;
+  prefer?: Fact[];
+};
+
+export interface Offer {
+  kind: "flight" | "hotel";
+  option: Fields;
+  price: number | null; // flight: all travellers, both ways. hotel: one room, one night
+  day: string; // YYYY-MM-DD
+  nights: number; // 0: one way
+}
+
+export interface Plan {
+  lead: string; // the limits that it does not meet
+  notes: string[];
+  links: Link[];
+  flight: Offer | null;
+  hotel: Offer | null;
+  total: number | null;
+  checks: Check[];
+}
+
+export type RunEvent =
+  | { type: "trip"; trip: Trip; trip_id: string; run_id: number }
+  | { type: "step"; n: number; done: boolean; text: string }
+  | { type: "option"; offer: Offer }
+  | { type: "question"; field: string | null; text: string }
+  | { type: "plan"; plan: Plan; stopped: boolean };
+
+export interface TripView {
+  trip_id: string;
+  trip: Trip;
+  runs: { run_id: number; input: string; events: RunEvent[] }[];
+}
+
+/** POST /v1/agent/runs. No message: search again for the trip as it is. */
+export async function* streamRun(message: string | null, tripId: string | null): AsyncGenerator<RunEvent> {
+  for await (const { data } of stream("/v1/agent/runs", { message, trip_id: tripId })) yield data as RunEvent;
+}
+
 export const agentApi = {
   health: () => request<Health>("/healthz"),
+  trip: (id: string) => request<TripView>(`/v1/agent/trips/${id}`),
+  change: (id: string, field: string, value: Value | string[] | null) =>
+    request<TripView>(`/v1/agent/trips/${id}`, { method: "PATCH", body: JSON.stringify({ field, value }) }),
+  stop: (run: number) => request<void>(`/v1/agent/runs/${run}/stop`, { method: "POST" }),
   remove: (sid: string) => request<void>(`/v1/agent/sessions/${sid}`, { method: "DELETE" }),
 };
