@@ -1,0 +1,8 @@
+# What agent/ needs at run time. The versions come from uv.lock.
+aiosqlite
+fastapi
+httpx
+jsonschema
+pydantic-settings
+sse-starlette
+structlog
