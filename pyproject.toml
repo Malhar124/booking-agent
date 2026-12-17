@@ -44,7 +44,7 @@ ignore_missing_imports = true
 follow_imports = "skip"
 
 [tool.pytest.ini_options]
-testpaths = ["gateway/tests", "agent/tests"]
+testpaths = ["gateway/tests", "agent/tests", "bench/goals"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
