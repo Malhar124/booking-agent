@@ -79,6 +79,7 @@ describe("App", () => {
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = function () {
       scrolled.push(this);
+      return Promise.resolve(); // as Chrome does: an effect must not give this to React
     };
     stubFetch(
       sse([

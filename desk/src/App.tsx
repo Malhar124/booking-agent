@@ -144,7 +144,9 @@ export default function App() {
     };
   }, []);
   // Each turn starts at the top of the conversation, so a long answer is read from its start.
-  useEffect(() => turn.current?.scrollIntoView?.({ block: "start" }), [lines]); // jsdom has none
+  useEffect(() => {
+    turn.current?.scrollIntoView?.({ block: "start" }); // jsdom has none
+  }, [lines]);
 
   async function run(said: string, work: (apply: (e: AgentEvent) => void) => Promise<void>) {
     const done: StepEvent[] = [];
