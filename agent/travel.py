@@ -10,6 +10,7 @@ is the same search on Aviasales or Booking.com, with no options.
 from __future__ import annotations
 
 import asyncio
+import difflib
 import itertools
 import math
 import re
@@ -24,7 +25,7 @@ import httpx
 import structlog
 from pydantic import BaseModel, Field, ValidationError
 
-from agent.cities import known_city, plain
+from agent.cities import KNOWN, known_city, plain
 from agent.dates import say_date, to_count, to_date
 from agent.money import Currency, money
 from agent.words import split_wish, wish_words
@@ -65,6 +66,12 @@ HASDATA_ERRORS = {  # https://docs.hasdata.com/api-codes
 }
 
 
+WHICH_CITY = {
+    "origin_city": "Which city do you leave from?",
+    "destination_city": "Which city do you fly to?",
+}
+
+
 @dataclass
 class Found:
     options: list[dict[str, str]] = field(default_factory=list)  # each has "link" and "site"
@@ -73,6 +80,7 @@ class Found:
     link: str = ""  # the same search on that site
     unchecked: list[str] = field(default_factory=list)  # wishes that the options may not meet
     read: str = ""  # which city was searched, when the name that the user gave can mean two
+    guess: dict[str, str] = field(default_factory=dict)  # slot -> the city that the note asks about
     answered: bool = False  # a service answered: no option fits, so another search can help
 
 
@@ -329,11 +337,13 @@ class Travel:
             return Found(note="The return date is before the departure date.")
         ends, read = [], []
         for slot in ("origin_city", "destination_city"):
-            city, note = await self._city(http, args[slot])
+            city, told = await self._city(http, args[slot])
             if city is None:
-                return Found(note=note)
+                ask = f"Did you mean {told}?" if told else WHICH_CITY[slot]
+                note = f"I do not know an airport in {args[slot]}. {ask}"
+                return Found(note=note, guess={slot: told} if told else {})
             ends.append(city)
-            read += [note] if note else []
+            read += [told] if told else []
         origin, dest = (city.code for city in ends)
         people = to_count(args.get("passengers", "")) or 1
         path = f"/search/{origin}{_ddmm(depart)}{dest}{_ddmm(back) if back else ''}{people}"
@@ -551,8 +561,9 @@ class Travel:
         return ",".join(codes) or city.code
 
     async def _city(self, http: httpx.AsyncClient, said: str) -> tuple[City | None, str]:
-        """The city that the user means, and what to tell them about it. The place service also
-        answers with names that are only a little like the one asked: those are never searched."""
+        """The city that the user means, and a note when the name can mean two. Or None and the
+        name that looks most like it. The place service also answers with names that are only a
+        little like the one asked ("Philly": Belize City), so a guess is asked, never searched."""
         if known := known_city(said):
             return City(code=known[0], name=known[1]), ""
         key = plain(said)
@@ -566,8 +577,12 @@ class Travel:
         same = [c for c in rows if plain(c.name) == town]
         same = same or [c for c in rows if town and plain(c.name).startswith(f"{town} ")][:1]
         if not same:
-            guess = f" Did you mean {rows[0].name}, {rows[0].country_name}?" if rows else ""
-            return None, f"I do not know an airport in {said}.{guess}"
+            names = {k: name for k, (_, name) in KNOWN.items()} | {
+                plain(c.name): c.name for c in rows
+            }
+            near = [n for n in names if f" {town} " in f" {n} "]
+            near = near or difflib.get_close_matches(town, names, 1, 0.7)
+            return None, names[near[0]] if town and near else ""
         if "," not in said:  # the own country first, then the city that most people ask for
             same.sort(key=lambda c: (c.country == self.region.upper(), c.weight), reverse=True)
         city = same[0]

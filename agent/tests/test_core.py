@@ -903,3 +903,28 @@ async def test_an_old_conversation_about_a_restaurant_goes_on_with_a_hotel():
     assert (state.domain, state.searched) == ("hotel", "SearchHotel")
     await say(agent, state, "Is there a cheaper one?")
     await say(agent, state, "Forget the dates")
+
+
+@pytest.mark.parametrize(
+    ("answer", "city", "said"),
+    [
+        ("yes", "Bengaluru", "I found these options"),
+        ("no", "Banglore", "Which city do you fly to?"),
+    ],
+)
+async def test_yes_takes_the_city_that_the_agent_asked_about(answer, city, said):
+    asked = "I do not know an airport in Banglore. Did you mean Bengaluru?"
+    state = State(domain="flight", intents={"flight": "SearchOnewayFlight"})
+    flight = {"origin_city": "Pune", "destination_city": "Banglore", "departure_date": "May 1st"}
+    state.slots = {"flight": dict(flight)}
+    first = FakeTravel(Found(note=asked, guess={"destination_city": "Bengaluru"}))
+    # The model put the agent's guess in the wrong field, so it must not read this answer.
+    gate = FakeGate({"a nonstop flight": {}, answer: {"origin_city": "Bengaluru"}}, domain="flight")
+    agent = Agent(Dataset({"Flights_1": FLIGHT}, []), gate, None, first)
+    await say(agent, state, "a nonstop flight")
+    assert state.history[-1] == ("model", asked)
+    agent.travel = FakeTravel(Found([{"airlines": "IndiGo", "link": "https://a.example/"}]))
+    events = await say(agent, state, answer)
+    assert events[-1]["text"].startswith(said)
+    assert state.slots["flight"] == flight | {"destination_city": city, "number_stops": "0"}
+    assert state.guess == {}

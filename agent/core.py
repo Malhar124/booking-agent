@@ -23,7 +23,17 @@ from agent.llm import LLMError, Reply
 from agent.money import Currency
 from agent.plan import DAY, FILTERS, PAID_STEPS, STEPS, Try, amount, borrow, tries, wishes
 from agent.sgd import SEARCHES
-from agent.travel import LIVE, NEEDS, WISHES, Check, Found, checks, name_wish, read_limit
+from agent.travel import (
+    LIVE,
+    NEEDS,
+    WHICH_CITY,
+    WISHES,
+    Check,
+    Found,
+    checks,
+    name_wish,
+    read_limit,
+)
 from agent.words import (
     CONFIRM,
     Denied,
@@ -86,6 +96,7 @@ class State(BaseModel):
     currency: Currency = "USD"  # of the budget, the fare, the limits and the results
     results: list[dict[str, str]] = Field(default_factory=list)
     checks: list[Check] = Field(default_factory=list)  # the wishes, for the results
+    guess: dict[str, str] = Field(default_factory=dict)  # slot -> the city in "Did you mean ...?"
     searched: str | None = None  # the search intent that produced the results
     pending: Json | None = None  # the booking that waits for the user's confirm
     bookings: list[Json] = Field(default_factory=list)
@@ -250,6 +261,24 @@ class Agent:
                 yield e
             return
         state.history.append(("user", message))
+        guess, state.guess = state.guess, {}
+        if guess and state.domain and (answer := yes_or_no(message)) is not None:
+            if not answer:
+                yield self._say(state, WHICH_CITY[next(iter(guess))])
+                return
+            state.slots[state.domain] |= guess
+            yield {
+                "type": "step",
+                "step": "extract",
+                "values": guess,
+                "dropped": {},
+                "path": "rules",
+            }
+            async for event in self._work(state, True):
+                if event["type"] == "reply":
+                    event = self._say(state, event["text"], event.get("link"))
+                yield event
+            return
         waited, state.pending = state.pending, None  # it waits again if the message changes nothing
         if closes(context, message):
             yield {
@@ -609,6 +638,7 @@ class Agent:
                 ]
             then = "Choose one to book it."
         state.results, state.searched, state.checks = found.options, name, []
+        state.guess = found.guess
         trace["found"] = len(found.options)
         if found.link:
             trace["link"] = {"site": found.site, "url": found.link}

@@ -166,17 +166,21 @@ async def test_a_city_is_the_one_that_the_user_means(said, region, code, read):
 
 
 @pytest.mark.parametrize(
-    ("said", "note"),
+    ("said", "ask", "guess"),
     [
-        ("Philo", "I do not know an airport in Philo. Did you mean Belize City, Belize?"),
-        ("York", "I do not know an airport in York. Did you mean New York, United States?"),
-        ("Nowhere", "I do not know an airport in Nowhere."),
+        ("Banglore", "Did you mean Bengaluru?", "Bengaluru"),
+        ("Dehli", "Did you mean New Delhi?", "New Delhi"),
+        ("York", "Did you mean New York?", "New York"),
+        ("Philo", "Did you mean Philadelphia?", "Philadelphia"),  # the service says Belize City
+        ("Nowhere", "Which city do you fly to?", None),
     ],
 )
-async def test_a_city_with_another_name_is_asked_and_never_searched(said, note):
+async def test_a_city_with_another_name_is_asked_and_never_searched(said, ask, guess):
     seen = []
     found = await travel(seen).search("SearchOnewayFlight", ONE_WAY | {"destination_city": said})
-    assert (found.note, found.options, found.link) == (note, [], "")
+    assert found.note == f"I do not know an airport in {said}. {ask}"
+    assert (found.options, found.link) == ([], "")
+    assert found.guess == ({"destination_city": guess} if guess else {})
     assert {r.url.host for r in seen} <= {"autocomplete.travelpayouts.com"}
 
 
@@ -418,7 +422,7 @@ async def test_a_city_with_no_airport_is_named():
     found = await travel([]).search(
         "SearchOnewayFlight", ONE_WAY | {"destination_city": "Atlantis"}
     )
-    assert found.note == "I do not know an airport in Atlantis."
+    assert found.note == "I do not know an airport in Atlantis. Which city do you fly to?"
 
 
 async def test_hotels_come_from_hasdata_with_https_links_only():
