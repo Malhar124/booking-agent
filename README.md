@@ -179,8 +179,8 @@ services (train split).
   took 40 s.
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
 - **No login:** each program accepts requests from this computer only. Do not put one on a network
-  without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel and
-  for a server of your own; they are prepared and not yet used.
+  without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel, in
+  use since 2026-12-17, and for a server of your own, not yet used.
 - **On Vercel:** there is no lasting disk. A trip and the count of paid credits are lost when the
   function stops (ADR-018).
 - **Saved conversations:** `data/agent.db` keeps each conversation for `KEEP_DAYS` (30) days after its

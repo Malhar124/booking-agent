@@ -1,7 +1,7 @@
 # ADR-018: BookingDesk on Vercel, with the script and no local model
 
 ## Status
-Accepted. The package is built and checked on a computer, not yet deployed.
+Accepted. Deployed on 2026-12-17 with no API key: searches give links to Aviasales and Booking.com.
 
 ## Date
 2026-12-17
