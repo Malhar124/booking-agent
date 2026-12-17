@@ -195,5 +195,52 @@
       },
       "seconds_mean": 5.37
     }
+  },
+  "qwen2.5_seed8": {
+    "schema": "pairs over the slots an intent takes; no space allowed after a colon or a comma (ADR-014)",
+    "model": "mlx-community/Qwen2.5-3B-Instruct-4bit",
+    "sample": "40 turns per service, seed 8, all turn kinds",
+    "prompt_only": {
+      "turns": 120,
+      "valid_rate": 0.3333,
+      "raw": {
+        "precision": 0.5051,
+        "recall": 0.2222,
+        "f1": 0.3086,
+        "turn_exact": 0.5083
+      },
+      "grounded": {
+        "precision": 0.7313,
+        "recall": 0.2222,
+        "f1": 0.3409,
+        "turn_exact": 0.6
+      },
+      "span_check_dropped": {
+        "right": 1,
+        "wrong": 31
+      },
+      "seconds_mean": 4.58
+    },
+    "ours": {
+      "turns": 120,
+      "valid_rate": 1.0,
+      "raw": {
+        "precision": 0.4322,
+        "recall": 0.7917,
+        "f1": 0.5591,
+        "turn_exact": 0.3083
+      },
+      "grounded": {
+        "precision": 0.6881,
+        "recall": 0.7917,
+        "f1": 0.7362,
+        "turn_exact": 0.5333
+      },
+      "span_check_dropped": {
+        "right": 3,
+        "wrong": 133
+      },
+      "seconds_mean": 4.51
+    }
   }
 }
