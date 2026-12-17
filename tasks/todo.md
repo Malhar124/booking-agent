@@ -78,3 +78,11 @@
 - [ ] 51. Phase 3: the script with the planner's model as reader is a third baseline. (S)
 
 ### Checkpoint E: the app reaches 37 of 100, the script 97. The 70 conversations stay at 66.
+
+# Tasks: phase 2, a whole trip on the page, and Vercel (ADR-018)
+
+- [x] 52. Change one field of a trip with checks, and endpoints for runs and trips. Tests. (M)
+- [x] 53. The page for a whole trip: details that change in place, steps, Stop, one plan. Tests. (M)
+- [x] 54. A package for Vercel with no model, no key and no data in it, checked on Python 3.13. (S)
+- [ ] 55. The first deploy, open only to the owner, and a check of the live address. (S)
+- [ ] 56. Before other people use the address: a hosted database for trips and paid credits. (M)

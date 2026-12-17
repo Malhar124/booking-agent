@@ -1,5 +1,34 @@
 # BookingDesk on a public address
 
+Two ways: [Vercel](#vercel) with the script, or [a server of your own](#a-server-of-your-own) that can
+also run the local model.
+
+## Vercel
+
+Status: built and checked on a computer, not yet deployed. The reasons and the limits are in
+[ADR-018](../docs/decisions/018-bookingdesk-on-vercel.md). Do the steps in this order: the first
+deploy of a project goes to its production address.
+
+```bash
+sh deploy/vercel/build.sh                        # makes deploy/vercel/out, the only files that go up
+cd deploy/vercel/out
+vercel login
+vercel project create bookingdesk
+vercel link --project bookingdesk
+```
+
+1. In the Vercel dashboard open the project, Settings, Deployment Protection. Set Vercel
+   Authentication to **All Deployments**. The standard setting leaves the production address open.
+2. Add the keys: `vercel env add TRAVELPAYOUTS_TOKEN production`, and `HASDATA_API_KEY` for hotel
+   prices. Each hotel search costs 10 credits, each Google Flights search 15.
+3. `vercel deploy --prod`
+4. Open the address in a private window: Vercel must ask for a login. Then log in, open `/healthz`,
+   and search one flight.
+
+To go back: `vercel rollback`. To close the address: `vercel project rm bookingdesk`.
+
+## A server of your own
+
 Status: prepared, not deployed. Nobody has run `deploy/Caddyfile` yet, so step 5 checks it first.
 The reasons are in [ADR-015](../docs/decisions/015-a-public-address.md).
 
@@ -10,7 +39,7 @@ browser --HTTPS, login--> Caddy :443 --X-Desk-User--> agent 127.0.0.1:8003 --> g
 Only Caddy is open to the internet. The local model needs an Apple Silicon computer, so that
 computer is the server.
 
-## Before the first start
+### Before the first start
 
 - [ ] 1. A domain name points to the server, and ports 80 and 443 are open. Caddy needs both to get
       the certificate.
@@ -30,7 +59,7 @@ computer is the server.
 - [ ] 7. `make test` and `make lint` pass on the version that you start.
 - [ ] 8. Copy `data/agent.db` when it has conversations that you want to keep.
 
-## Start
+### Start
 
 ```bash
 uv run honcho start gateway worker agent
@@ -49,7 +78,7 @@ Let one user work with it for a day before you add the others. The agent writes 
 each message, with the time of each step and the error. The model reads one message at a time: with
 about 5 s for each, more than a few users at once must wait.
 
-## Stop, or go back
+### Stop, or go back
 
 1. Stop Caddy. The address is closed at once, and nothing else changes.
 2. Start the earlier version. A version from before this one cannot save in a database with owners:

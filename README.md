@@ -1,18 +1,18 @@
 # BookingDesk
 
 BookingDesk is a travel agent that you talk to. Write your trip in plain English, and it finds
-flights and hotels, with prices in rupees. It asks for the details that are missing, shows up to three
-options and puts the trip on a map. It then opens the site that sells the one you select: BookingDesk
-takes no payment.
+flights and hotels, with prices in rupees. It compares days, picks a flight and a hotel that fit your
+limits, and shows one plan with its total on a map. You change a detail in place, and it searches
+again. The sites that sell each part open from the plan: BookingDesk takes no payment.
 
-![BookingDesk: a flight from Bombay to Goa for two travellers, with the result of each wish and a map](docs/bookingdesk.png)
+![BookingDesk: a flight from Mumbai to Goa for two travellers, with the details of the trip and a map](docs/bookingdesk.png)
 
-A language model can invent a city, a date or a price. BookingDesk uses a small local model to read a
-message, and code does the rest: it checks each value against the conversation, picks the next step,
-builds each search and shows only options that the search returned. For each of your wishes it says
+A language model can invent a city, a date or a price. BookingDesk reads a message with rules, builds
+each search in code and shows only options that a search returned. For each of your wishes it says
 "Met", "Not met" or "Not checked".
 
-Every structured output comes from [SchemaGate](#schemagate-the-gateway-under-bookingdesk), the
+`PLANNER=classic` starts the agent of before: a chat that reads a message with a small local model and
+shows up to three options for one flight or one hotel. Its structured outputs come from [SchemaGate](#schemagate-the-gateway-under-bookingdesk), the
 gateway in this repository. It returns only JSON that is valid against its schema, also when the
 cloud is down.
 
@@ -43,6 +43,10 @@ city wins when two share a name. `GET :8003/healthz` and the app's "Live prices"
 also shows if the local model is ready (`"model": "ok"`).
 
 ## How it works
+
+With `PLANNER=script`, the default, `agent/trip.py` reads the trip from the messages, `agent/script.py`
+searches, and `agent/verify.py` checks the plan against each limit. The page is `desk/src/Desk.tsx`.
+The rest of this section is about `PLANNER=classic`.
 
 ```
  browser (desk/, :5174) ── message ──> agent (agent/, :8003)
@@ -175,8 +179,10 @@ services (train split).
   took 40 s.
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
 - **No login:** each program accepts requests from this computer only. Do not put one on a network
-  without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for a public
-  address; they are prepared and not yet used.
+  without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel and
+  for a server of your own; they are prepared and not yet used.
+- **On Vercel:** there is no lasting disk. A trip and the count of paid credits are lost when the
+  function stops (ADR-018).
 - **Saved conversations:** `data/agent.db` keeps each conversation for `KEEP_DAYS` (30) days after its
   last message. The Delete key on the page deletes it at once.
 
