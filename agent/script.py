@@ -73,6 +73,8 @@ class Script:
         """The cheapest day and its flight. When no flight is within a limit, the nearest one, and
         the checks say so."""
         t, limit = self.tools, self.tools.must("max_fare")
+        if not limit and not self.trip.hotel and self.trip.budget_inr:
+            limit = int(self.trip.budget_inr.value)
         self.flight = next(iter(await t.scan()), None)
         day = self.flight.day if self.flight else t.best_day
         if not self.flight or (limit and (self.flight.price or 0) > limit):

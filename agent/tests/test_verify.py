@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from agent.travel import Offer
-from agent.trip import Trip, read
+from agent.trip import Trip, change, read
 from agent.verify import make_plan, total, verify
 
 TODAY = date(2026, 12, 17)
@@ -94,3 +94,28 @@ def test_a_part_that_was_not_found_is_not_met():
     plan = make_plan(read(said, Trip(), TODAY), flight(nights=3), None, ["No answer."])
     assert plan.missed == ["a hotel"] and plan.text.endswith("No answer.")
     assert plan.price == 5000
+
+
+@pytest.mark.parametrize(
+    ("said", "offers", "result"),
+    [
+        (FLY, (flight(), None), "met"),
+        (FLY, (flight(price=9001), None), "not met"),
+        (STAY, (None, hotel(price=3001)), "not met"),
+        (STAY, (None, hotel()), "met"),
+        (FLY + ", 3 nights, with a hotel", (flight(nights=3), None), "not checked"),
+    ],
+)
+def test_a_budget_counts_also_when_one_part_is_wanted(said, offers, result):
+    trip = change(read(said, Trip(), TODAY), "budget_inr", 9000, TODAY)
+    found = [c.result for c in verify(trip, *offers) if c.wish.startswith("a total")]
+    assert found == [result]
+
+
+def test_the_lead_says_only_what_is_known():
+    trip = read("Delhi to Goa, 3 nights from January 14th, hotel, nonstop", Trip(), TODAY)
+    assert make_plan(trip, flight(nights=3), hotel(), []).lead == ""
+    lost = make_plan(trip, flight(nights=3), None, ["Hotel prices are off."])
+    assert lost.lead == "I found no hotel with a price."
+    both = make_plan(trip, flight(nights=3, stops=1), None, [])
+    assert both.lead == "I found no hotel with a price. No plan that I found has nonstop."

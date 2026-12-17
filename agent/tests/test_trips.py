@@ -110,6 +110,24 @@ def test_a_message_with_nothing_new_searches_nothing(client):
     assert events[-1]["field"] is None
 
 
+def test_with_no_keys_the_plan_has_the_searches_on_the_sites(tmp_path):
+    cfg = AgentSettings(
+        _env_file=None, agent_db_path=tmp_path / "agent.db", sgd_path=tmp_path / "no"
+    )
+    with TestClient(create_app(cfg), base_url="http://localhost") as client:  # and needs no data
+        health = client.get("/healthz").json()
+        assert (health["planner"], health["model"], health["flights"]) == ("script", "ok", "link")
+        assert client.post("/v1/agent/chat", json={"message": "hi"}).status_code == 404
+
+
+def test_a_part_that_was_not_found_has_the_search_on_the_site(tmp_path):
+    with desk(tmp_path) as client:
+        client.app.state.travel.key = ""
+        plan = run(client, "A hotel in Goa from January 18th for 3 nights")[-1]["plan"]
+    assert plan["hotel"] is None and plan["notes"] == ["Live hotel prices are off."]
+    assert [link["site"] for link in plan["links"]] == ["Booking.com"]
+
+
 @pytest.mark.parametrize(
     ("method", "path", "body", "status"),
     [

@@ -166,7 +166,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if ds is None and not cfg.sgd_path.exists():
+        if cfg.planner == "classic" and ds is None and not cfg.sgd_path.exists():
             raise RuntimeError(f"{cfg.sgd_path} is missing: run `make sgd` first")
         app.state.travel = live = travel or Travel(
             cfg.travelpayouts_token.get_secret_value(),
@@ -177,14 +177,16 @@ def create_app(
             currency=cfg.currency,
             region=cfg.region,
         )
-        app.state.agent = Agent(
-            ds or sgd.load(cfg.sgd_path),
-            gate or Gate(cfg.gateway_url),
-            llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
-            live,
-            currency=cfg.currency,
-            topics=cfg.topics,
-        )
+        app.state.agent = None  # the script needs no model, no SchemaGate and no SGD data
+        if cfg.planner == "classic":
+            app.state.agent = Agent(
+                ds or sgd.load(cfg.sgd_path),
+                gate or Gate(cfg.gateway_url),
+                llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
+                live,
+                currency=cfg.currency,
+                topics=cfg.topics,
+            )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(cfg.agent_db_path) as db:
             await db.execute("PRAGMA journal_mode=WAL")  # a reader does not stop a save
@@ -222,12 +224,17 @@ def create_app(
             row = await cur.fetchone()
         return None if row is None else json.loads(row[0])
 
+    def classic() -> Agent:
+        agent: Agent | None = app.state.agent
+        if agent is None:
+            raise _error(404, "planner_off", "the agent of before is off: set PLANNER=classic")
+        return agent
+
     async def get(sid: str, user: str) -> State | None:
         data = await saved(sid, user)
         if data is None or "trip" in data:
             return None
-        agent: Agent = app.state.agent
-        return agent.fit(State.model_validate(data))
+        return classic().fit(State.model_validate(data))
 
     async def get_trip(tid: str, user: str) -> TripState | None:
         data = await saved(tid, user)
@@ -308,6 +315,7 @@ def create_app(
         responses={200: {"description": "SSE: step* then reply (with session_id) | error"}},
     )
     async def chat(req: ChatRequest, user: str = Depends(user_of)) -> SSEResponse:
+        agent = classic()
         if req.session_id:
             await need(req.session_id, user)  # 404 before the stream starts
         await count_message(user)
@@ -325,7 +333,7 @@ def create_app(
                 ms: dict[str, int] = {}
                 before = time.perf_counter()
                 try:
-                    async for e in app.state.agent.turn(state, req.message):
+                    async for e in agent.turn(state, req.message):
                         if e["type"] == "reply":  # the last event
                             e = e | {"session_id": sid}
                             # First the save: a reply must not name a session that is not there.
@@ -518,7 +526,7 @@ def create_app(
         async with turns_of(sid):
             state = await need(sid, user)
             try:
-                events: list[Event] = await app.state.agent.select(state, req.index)
+                events: list[Event] = await classic().select(state, req.index)
             except IndexError:
                 raise _error(409, "no_such_option", "that option is not shown") from None
             await save(sid, user, state, "select", str(req.index), events)
@@ -530,12 +538,13 @@ def create_app(
     ) -> list[dict[str, Any]]:
         async with turns_of(sid):
             state = await need(sid, user)
-            events: list[Event] = app.state.agent.confirm(state, req.accept)
+            events: list[Event] = classic().confirm(state, req.accept)
             await save(sid, user, state, "confirm", str(req.accept), events)
             return events
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
+        agent: Agent | None = app.state.agent
         hasdata = "hasdata" if cfg.hasdata_api_key.get_secret_value() else "link"
         return {
             "status": "ok",
@@ -544,7 +553,7 @@ def create_app(
             "hotels": hasdata,
             "currency": cfg.currency,
             "planner": cfg.planner,
-            "model": "ok" if await app.state.agent.gate.ready() else "down",
+            "model": "ok" if not agent or await agent.gate.ready() else "down",
         }
 
     return app

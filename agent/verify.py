@@ -16,10 +16,18 @@ from agent.trip import Trip, TripField
 BACK_STOPS = "the stops on the way back"  # Google Flights does not say them
 
 
+class Link(BaseModel):
+    site: str
+    url: str
+
+
 class Plan(BaseModel):
     """What the user gets. `ask`: a question comes first, and there is no plan yet."""
 
-    text: str
+    text: str  # all of it in words
+    lead: str = ""  # the limits that this plan does not meet
+    notes: list[str] = Field(default_factory=list)  # by how much, and why a part is missing
+    links: list[Link] = Field(default_factory=list)  # the same search on a site, for such a part
     ask: TripField | None = None
     flight: Offer | None = None
     hotel: Offer | None = None
@@ -50,10 +58,18 @@ def say(day: str) -> str:
 
 
 def total(trip: Trip, flight: Offer | None, hotel: Offer | None) -> int | None:
-    """The flights of all people, and the rooms for all nights. None: a part has no price."""
-    if not (flight and flight.price and hotel and hotel.price):
-        return None
-    return flight.price + hotel.price * trip.rooms * hotel.nights
+    """The flights of all people, and the rooms for all nights, when the trip wants them. None: a
+    part has no price."""
+    fare = rooms = 0
+    if trip.wants_flight:
+        if not flight or not flight.price:
+            return None
+        fare = flight.price
+    if trip.hotel:
+        if not hotel or not hotel.price:
+            return None
+        rooms = hotel.price * trip.rooms * hotel.nights
+    return fare + rooms
 
 
 def verify(trip: Trip, flight: Offer | None, hotel: Offer | None) -> list[Check]:
@@ -139,18 +155,32 @@ def _net(hotel: Offer) -> str:
 
 
 def _budget(trip: Trip, flight: Offer | None, hotel: Offer | None) -> Iterator[Check]:
-    if trip.budget_inr and hotel and (cost := total(trip, flight, hotel)) is not None:
-        most = int(trip.budget_inr.value)
-        yield _is(f"a total of at most {rupees(most)}{_net(hotel)}", cost <= most)
+    if trip.budget_inr and (flight or hotel):
+        most, cost = int(trip.budget_inr.value), total(trip, flight, hotel)
+        net = _net(hotel) if hotel else ""
+        yield _is(f"a total of at most {rupees(most)}{net}", None if cost is None else cost <= most)
 
 
-def make_plan(trip: Trip, flight: Offer | None, hotel: Offer | None, notes: list[str]) -> Plan:
-    """The checked plan in words. `notes`: why a search gave nothing."""
+def make_plan(
+    trip: Trip,
+    flight: Offer | None,
+    hotel: Offer | None,
+    notes: list[str],
+    links: dict[str, Link] | None = None,
+) -> Plan:
+    """The checked plan in words. `notes`: why a search gave nothing. `links`: the same search on
+    the site, by "flight" and "hotel"."""
     plan = Plan(text="", flight=flight, hotel=hotel, checks=verify(trip, flight, hotel))
-    plan.total = total(trip, flight, hotel)
+    cost = total(trip, flight, hotel)
+    plan.total = cost if flight and hotel else None  # for one part, its price says it
+    lost = {"flight": trip.wants_flight and not flight, "hotel": bool(trip.hotel) and not hotel}
     lines = []
-    if plan.missed and (flight or hotel):
-        lines.append(f"No plan that I found has {' and '.join(plan.missed)}. This is the nearest:")
+    if flight or hotel:
+        lead = [f"I found no {kind} with a price." for kind, is_lost in lost.items() if is_lost]
+        if broken := [w for w in plan.missed if not lost.get(w.removeprefix("a "))]:
+            lead.append(f"No plan that I found has {' and '.join(broken)}.")
+        plan.lead = " ".join(lead)
+        lines += lead
     if flight:
         back = f", back on {say(after(flight.day, flight.nights))}" if flight.nights else ""
         tickets = f" ({flight.option['tickets']})" if "tickets" in flight.option else ""
@@ -170,12 +200,14 @@ def make_plan(trip: Trip, flight: Offer | None, hotel: Offer | None, notes: list
     if plan.total is not None and hotel:
         net = f"{BEFORE_TAXES} of the hotel" if _net(hotel) else ""
         lines.append(f"In total: {rupees(plan.total)}{net}.")
-        if trip.budget_inr and plan.total > int(trip.budget_inr.value):
-            over = plan.total - int(trip.budget_inr.value)
-            lines.append(f"That is {rupees(over)} more than your budget.")
+    if trip.budget_inr and cost is not None and (over := cost - int(trip.budget_inr.value)) > 0:
+        plan.notes.append(f"That is {rupees(over)} more than your budget.")
+        lines += plan.notes
     if open_ := [c.wish for c in plan.checks if c.result == "not checked"]:
         lines.append(f"I could not check: {', '.join(open_)}.")
-    if (trip.wants_flight and not flight) or (trip.hotel and not hotel):
-        lines += list(dict.fromkeys(notes))
+    if any(lost.values()):
+        plan.notes += dict.fromkeys(notes)
+        lines += dict.fromkeys(notes)
+        plan.links = [link for kind, link in (links or {}).items() if lost[kind]]
     plan.text = "\n".join(lines) or "I found nothing for this trip."
     return plan

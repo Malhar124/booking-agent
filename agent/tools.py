@@ -11,9 +11,19 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any, TypeVar
 
-from agent.travel import AVIASALES, CREDITS, GOOGLE_FLIGHTS, HOTELS, Fare, Offer, Scan, Travel
+from agent.travel import (
+    AVIASALES,
+    CREDITS,
+    GOOGLE_FLIGHTS,
+    HOTELS,
+    Fare,
+    Found,
+    Offer,
+    Scan,
+    Travel,
+)
 from agent.trip import Trip
-from agent.verify import Plan, after, make_plan, rupees, say
+from agent.verify import Link, Plan, after, make_plan, rupees, say
 
 Event = dict[str, Any]
 T = TypeVar("T")
@@ -46,6 +56,7 @@ class Tools:
         self.stop = stop or asyncio.Event()
         self.offers: dict[str, Offer] = {}  # its ID -> the offer
         self.notes: list[str] = []  # why a search gave nothing
+        self.links: dict[str, Link] = {}  # "flight", "hotel" -> the same search on the site
         self.left = RUN_CREDITS
         self.no_hotels = False  # the hotel source does not answer
         self.best_day = ""  # the day to search, when no day has a price for both ways
@@ -106,6 +117,11 @@ class Tools:
         """Show a first flight while the search for a hotel runs."""
         if flights and self.trip.hotel:
             self.emit({"type": "option", "offer": flights[0].model_dump()})
+
+    def _lost(self, kind: str, found: Found) -> None:
+        self._note(found.note)
+        if found.link:
+            self.links.setdefault(kind, Link(site=found.site, url=found.link))
 
     def _note(self, note: str) -> None:
         if note and note not in self.notes:
@@ -256,7 +272,7 @@ class Tools:
             first, last = self._leaves()
             offers = [o for o in found.offers if first <= o.time <= last] or found.offers
             if not offers:
-                self._note(found.note)
+                self._lost("flight", found)
             self._keep(offers, "f")
             self._early(offers)
             return offers
@@ -284,7 +300,9 @@ class Tools:
         `max_price` is for one room and one night. `stars`: 0 takes every class."""
         trip, must = self.trip, self.trip.must
         assert trip.destination
-        if self.no_hotels or self.left < CREDITS[HOTELS]:
+        if self.no_hotels:
+            return []
+        if self.left < CREDITS[HOTELS]:
             self._note("This run has no paid searches left.")
             return []
         city, nights = str(trip.destination.value), nights or self.nights
@@ -306,7 +324,7 @@ class Tools:
             found = await self.travel.search("SearchHotel", args, cheapest=cheapest)
             self.left -= found.credits
             if not found.offers:
-                self._note(found.note)
+                self._lost("hotel", found)
                 self.no_hotels = not found.answered  # the source failed: do not ask it again
             self._keep(found.offers, "h")
             return found.offers
@@ -327,4 +345,4 @@ class Tools:
     # --- The plan ---------------------------------------------------------------------------
 
     def plan(self, flight: Offer | None, hotel: Offer | None) -> Plan:
-        return make_plan(self.trip, flight, hotel, self.notes)
+        return make_plan(self.trip, flight, hotel, self.notes, self.links)

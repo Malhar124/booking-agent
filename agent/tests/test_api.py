@@ -25,7 +25,10 @@ TABLES = ("sessions", "turns")
 def desk(tmp_path, **settings) -> TestClient:
     gate = FakeGate({"Italian in San Jose": FIND, "at 7 pm": {"time": "7 pm"}})
     gemma = FakeGemma(*[Reply("Hi!", 1)] * 9)
-    settings = {"topics": ["restaurant", "hotel", "flight"]} | settings  # the sample restaurants
+    settings = {
+        "planner": "classic",
+        "topics": ["restaurant", "hotel", "flight"],
+    } | settings  # the sample restaurants
     cfg = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **settings)
     client = TestClient(create_app(cfg, DATASET, gate, gemma), base_url="http://localhost")
     client.db_path = cfg.agent_db_path
@@ -86,7 +89,7 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "writer": "rules", "flights": "link", "hotels": "link"}
-    health |= {"currency": "INR", "model": "ok", "planner": "script"}
+    health |= {"currency": "INR", "model": "ok", "planner": "classic"}
     assert client.get("/healthz").json() == health
 
 
@@ -104,7 +107,7 @@ def refuse(_):
     ],
 )
 def test_healthz_says_if_the_model_can_answer(tmp_path, gateway, model):
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    settings = AgentSettings(_env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db")
     gate = Gate("http://gateway", httpx.MockTransport(gateway))
     app = create_app(settings, DATASET, gate, FakeGemma())
     with TestClient(app, base_url="http://localhost") as c:
@@ -120,7 +123,9 @@ def test_healthz_says_if_the_model_can_answer(tmp_path, gateway, model):
     ],
 )
 def test_healthz_names_the_first_source_of_flights(tmp_path, keys, flights):
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **keys)
+    settings = AgentSettings(
+        _env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db", **keys
+    )
     app = create_app(settings, DATASET, FakeGate({}), FakeGemma())
     with TestClient(app, base_url="http://localhost") as c:
         assert c.get("/healthz").json()["flights"] == flights
@@ -133,7 +138,7 @@ def test_the_gateway_gets_the_id_of_the_chat_request(tmp_path):
         seen.append(request.headers["x-request-id"])
         return httpx.Response(200, json={"valid": True, "output": {"domain": "other"}})
 
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    settings = AgentSettings(_env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db")
     gate = Gate("http://gateway", httpx.MockTransport(gateway))
     app = create_app(settings, DATASET, gate, FakeGemma(Reply("Hi!", 1)))
     with TestClient(app, base_url="http://localhost") as c:
@@ -229,7 +234,7 @@ async def test_a_message_that_waits_while_its_session_is_deleted_gives_an_error(
                 await go.wait()
             return await super().json(prompt, schema, max_tokens)
 
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    settings = AgentSettings(_env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db")
     app = create_app(settings, DATASET, SlowGate({}), FakeGemma(*[Reply("Hi!", 1)] * 4))
     async with app.router.lifespan_context(app):
         web = httpx.ASGITransport(app=app)
@@ -264,13 +269,17 @@ def hotel_app(tmp_path, calls, **settings):
     cities = ("Boston", "Chicago", "Denver", "Austin")
     said = {f"{c} March 10th 3 nights": stay | {"destination": c} for c in cities}
     cfg = AgentSettings(
-        _env_file=None, agent_db_path=tmp_path / "agent.db", hasdata_api_key="k", **settings
+        _env_file=None,
+        planner="classic",
+        agent_db_path=tmp_path / "agent.db",
+        hasdata_api_key="k",
+        **settings,
     )
     app = create_app(cfg, TRAVEL_DATASET, FakeGate(said, domain="hotel"), FakeGemma())
     client = TestClient(app, base_url="http://localhost")
 
     def ask(city):
-        app.state.agent.travel.transport = httpx.MockTransport(hasdata)
+        app.state.travel.transport = httpx.MockTransport(hasdata)
         return chat(client, f"{city} March 10th 3 nights")[-1]["text"]
 
     return client, ask
@@ -330,7 +339,7 @@ async def test_two_messages_of_one_session_run_one_after_the_other(tmp_path):
             running -= 1
             return await super().json(prompt, schema, max_tokens)
 
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    settings = AgentSettings(_env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db")
     gemma = FakeGemma(*[Reply("Hi!", 1)] * 4)
     app = create_app(settings, DATASET, SlowGate({}), gemma)
     async with app.router.lifespan_context(app):
@@ -345,7 +354,7 @@ async def test_two_messages_of_one_session_run_one_after_the_other(tmp_path):
 
 
 async def test_a_failed_save_takes_nothing_from_another_session(tmp_path):
-    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    settings = AgentSettings(_env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db")
     app = create_app(settings, DATASET, FakeGate({}), FakeGemma(*[Reply("Hi!", 1)] * 20))
     async with app.router.lifespan_context(app):
         with sqlite3.connect(settings.agent_db_path) as db:
