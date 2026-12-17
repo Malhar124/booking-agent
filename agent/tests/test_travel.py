@@ -561,7 +561,7 @@ async def test_a_search_over_the_daily_limit_is_not_paid_and_says_so():
     paid.travel.spend = spend
     assert await paid.search() and await paid.search()  # the second one costs nothing
     over = await paid.travel.search("SearchHotel", STAY | {"destination": "Boston"})
-    assert over.note == "The hotel price service has no searches left for today."
+    assert over.note == "The hotel price service has no searches left for today or this month."
     assert over.link.startswith("https://www.booking.com/") and over.options == []
     assert (asked, paid.calls) == ([10, 10], 1)
 

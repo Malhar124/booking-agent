@@ -301,7 +301,7 @@ def test_paid_searches_have_a_monthly_limit(tmp_path):
             db.execute("UPDATE used SET day = substr(day, 1, 8) || '01'")  # a day of this month
         assert "no searches left for today or this month" in ask("Denver")
         with sqlite3.connect(tmp_path / "agent.db") as db:
-            db.execute("UPDATE used SET day = '2026-01-01'")  # a month goes by
+            db.execute("UPDATE used SET day = '2026-01-01' WHERE n > 0")  # a month goes by
         assert "Bahia" in ask("Denver")
     assert calls == ["Boston", "Chicago", "Denver"]
 

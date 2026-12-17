@@ -137,7 +137,7 @@ class Itinerary(BaseModel):
 
 
 class Rate(BaseModel):
-    """For the US the source gives the lowest price. For India it gives one before taxes and fees."""
+    """The source gives the lowest price for the US, and one before taxes and fees for India."""
 
     lowest: float | None = Field(None, alias="extractedLowest")
     before_taxes: float | None = Field(None, alias="extractedBeforeTaxesFees")
