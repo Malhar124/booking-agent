@@ -353,6 +353,8 @@ def test_a_price_limit_is_read_from_the_words(message, limit):
         ("max 4500 rupees", 4500),
         ("not more than 6000/-", 6000),
         ("a flight under 40k", 40000),
+        ("hotel upto 7000", 7000),
+        ("upto Rs 2,500 a night", 2500),
         ("at most 1.5 lakh", 150000),
         ("\u20b91,20,000 max", 120000),
         ("a hotel in Goa under 5000", 5000),  # most users write no sign

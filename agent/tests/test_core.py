@@ -889,3 +889,17 @@ def test_a_conversation_from_before_a_change_of_the_settings_goes_on():
     assert (new.currency, new.budget, new.slots) == ("INR", None, {"hotel": ROME})
     kept = State(domain="hotel", currency="INR", budget=9000, slots={"hotel": ROME})
     assert agent.fit(kept.model_copy(deep=True)) == kept
+
+
+async def test_an_old_conversation_about_a_restaurant_goes_on_with_a_hotel():
+    message = "A hotel in Rome on May 1st, 2 nights"
+    gate = FakeGate({message: dict(ROME)}, domain="hotel")
+    agent = Agent(TRAVEL_DATASET, gate, None, Shelf({}), "INR", ("hotel", "flight"))
+    old = State(domain="restaurant", intents={"restaurant": "ReserveRestaurant"})
+    old.slots = {"restaurant": {"city": "San Jose", "party_size": "2", "date": "March 8th"}}
+    old.avoid = {"restaurant": {"cuisine": ["Thai"]}}
+    state = agent.fit(State.model_validate_json(old.model_dump_json()))
+    await say(agent, state, message)
+    assert (state.domain, state.searched) == ("hotel", "SearchHotel")
+    await say(agent, state, "Is there a cheaper one?")
+    await say(agent, state, "Forget the dates")

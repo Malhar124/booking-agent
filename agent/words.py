@@ -348,7 +348,7 @@ NONSTOP = (
     r" (?:stops?|stopovers?|layovers?|connections?)\b"
 )
 ONE_STOP = (
-    r"(?:at most|max(?:imum)?|up to|no more than) (?:one|1|a single) (?:stop|layover|connection)"
+    r"(?:at most|max(?:imum)?|up ?to|no more than) (?:one|1|a single) (?:stop|layover|connection)"
     r"|\b(?:one|1) (?:stop|layover|connection) (?:max|or less|at most)"
 )
 
@@ -366,7 +366,7 @@ def stops_said(message: str) -> str | None:
 
 
 LIMITS = (
-    r"(?P<cue>\b(?:under|below|less than|(?:not|no) more than|cheaper than|at most|up to|within"
+    r"(?P<cue>\b(?:under|below|less than|(?:not|no) more than|cheaper than|at most|up ?to|within"
     r"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)"
     r"|(?:n't|\bnot|\bcannot)(?: \w+){1,2} (?:more than|over|above))"
     rf"(?: about| around)?\s*{AMOUNT}",
