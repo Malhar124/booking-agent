@@ -11,9 +11,10 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
 import aiosqlite
@@ -28,7 +29,12 @@ from agent import sgd
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
 from agent.money import Currency
+from agent.script import Script
+from agent.tools import RUN_CREDITS, Tools
 from agent.travel import Travel
+from agent.trip import Refused, Trip, TripField, change, cheaper, read
+from agent.verify import Plan
+from agent.words import asks_cheaper
 from gateway.middleware import LOCAL_HOSTS, install
 
 log = structlog.get_logger()
@@ -49,6 +55,10 @@ CREATE TABLE IF NOT EXISTS used (
 );
 """
 SessionId = Annotated[str, PathParam(pattern=SESSION_ID)]
+NOTHING_NEW = (
+    "I found nothing new to search in that message. "
+    "Change a detail of the trip, or give another wish."
+)
 NO_SESSION = {"code": "session_not_found", "message": "no such session: start a new chat"}
 
 
@@ -65,6 +75,9 @@ class AgentSettings(BaseSettings):
     region: str = Field("in", pattern=r"^[a-z]{2}$")
     # "restaurant" is sample data, not real places.
     topics: list[sgd.Domain] = Field(["hotel", "flight"], min_length=1)
+    # Who plans: "script" finds a whole trip with fixed rules, and "classic" is the agent of before,
+    # which searches one thing at a time.
+    planner: Literal["script", "classic"] = "script"
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
@@ -77,9 +90,43 @@ class AgentSettings(BaseSettings):
     sgd_path: Path = sgd.DATA_PATH
 
 
+Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+
+
 class ChatRequest(BaseModel):
     session_id: str | None = Field(None, pattern=SESSION_ID)  # none: start a session
-    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    message: Message
+
+
+class RunRequest(BaseModel):
+    trip_id: str | None = Field(None, pattern=SESSION_ID)  # none: a new trip
+    message: Message | None = None  # none: search again for the trip as it is now
+
+
+class FieldRequest(BaseModel):
+    field: str = Field(max_length=40)
+    value: ShortText | int | float | bool | list[ShortText] | None  # null removes it
+
+
+class TripState(BaseModel):
+    """What is kept of a trip between two runs."""
+
+    trip: Trip = Field(default_factory=Trip)
+    asked: TripField | None = None  # the field that the last question was about
+    plan: Plan | None = None
+
+
+class TripView(TripState):
+    trip_id: str
+    runs: list[dict[str, Any]] = Field(default_factory=list)  # run_id, input, events
+
+
+@dataclass
+class Running:
+    user: str
+    trip_id: str
+    stop: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class SelectRequest(BaseModel):
@@ -114,26 +161,27 @@ def create_app(
     # shortcut: in-process locks; fine for one process, else use the DB. A lock that nobody
     # holds or waits for is deleted by itself.
     locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+    running: dict[int, Running] = {}  # the ID of a run -> its Stop
     writing = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if ds is None and not cfg.sgd_path.exists():
             raise RuntimeError(f"{cfg.sgd_path} is missing: run `make sgd` first")
+        app.state.travel = live = travel or Travel(
+            cfg.travelpayouts_token.get_secret_value(),
+            cfg.hasdata_api_key.get_secret_value(),
+            spend=lambda credits: claim(
+                "credits", credits, cfg.hasdata_daily_credits, cfg.hasdata_monthly_credits
+            ),
+            currency=cfg.currency,
+            region=cfg.region,
+        )
         app.state.agent = Agent(
             ds or sgd.load(cfg.sgd_path),
             gate or Gate(cfg.gateway_url),
             llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
-            travel
-            or Travel(
-                cfg.travelpayouts_token.get_secret_value(),
-                cfg.hasdata_api_key.get_secret_value(),
-                spend=lambda credits: claim(
-                    "credits", credits, cfg.hasdata_daily_credits, cfg.hasdata_monthly_credits
-                ),
-                currency=cfg.currency,
-                region=cfg.region,
-            ),
+            live,
             currency=cfg.currency,
             topics=cfg.topics,
         )
@@ -167,12 +215,23 @@ def create_app(
             return name
         raise _error(401, "no_login", "log in first")
 
-    async def get(sid: str, user: str) -> State | None:
-        """The session, when it belongs to the user."""
+    async def saved(sid: str, user: str) -> dict[str, Any] | None:
+        """What is saved under this ID, when it belongs to the user: a session or a trip."""
         query = "SELECT state FROM sessions WHERE id = ? AND user = ?"
         async with app.state.db.execute(query, (sid, user)) as cur:
             row = await cur.fetchone()
-        return None if row is None else app.state.agent.fit(State.model_validate_json(row[0]))
+        return None if row is None else json.loads(row[0])
+
+    async def get(sid: str, user: str) -> State | None:
+        data = await saved(sid, user)
+        if data is None or "trip" in data:
+            return None
+        agent: Agent = app.state.agent
+        return agent.fit(State.model_validate(data))
+
+    async def get_trip(tid: str, user: str) -> TripState | None:
+        data = await saved(tid, user)
+        return None if data is None or "trip" not in data else TripState.model_validate(data)
 
     async def need(sid: str, user: str) -> State:
         state = await get(sid, user)
@@ -217,17 +276,26 @@ def create_app(
             )
         return done.rowcount == 1
 
+    async def count_message(user: str) -> None:
+        most = cfg.user_daily_messages
+        if user and not await claim(f"messages of {user}", 1, most):
+            raise _error(429, "daily_limit", f"You sent {most} messages today. Come back tomorrow.")
+
+    async def keep(db: aiosqlite.Connection, sid: str, user: str, state: BaseModel) -> None:
+        """Save a session or a trip, in a transaction."""
+        await db.execute(
+            "INSERT INTO sessions (id, user, state, updated) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated = excluded.updated",
+            (sid, user, state.model_dump_json(), datetime.now(UTC).isoformat()),
+        )
+
     async def save(
         sid: str, user: str, state: State, kind: str, given: str, events: list[Event]
     ) -> None:
         state.history = state.history[-MAX_HISTORY:]
         now = datetime.now(UTC).isoformat()
         async with transaction() as db:
-            await db.execute(
-                "INSERT INTO sessions (id, user, state, updated) VALUES (?, ?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated = excluded.updated",
-                (sid, user, state.model_dump_json(), now),
-            )
+            await keep(db, sid, user, state)
             await db.execute(
                 "INSERT INTO turns (session_id, ts, kind, input, events) VALUES (?, ?, ?, ?, ?)",
                 (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
@@ -242,9 +310,7 @@ def create_app(
     async def chat(req: ChatRequest, user: str = Depends(user_of)) -> SSEResponse:
         if req.session_id:
             await need(req.session_id, user)  # 404 before the stream starts
-        most = cfg.user_daily_messages
-        if user and not await claim(f"messages of {user}", 1, most):
-            raise _error(429, "daily_limit", f"You sent {most} messages today. Come back tomorrow.")
+        await count_message(user)
         sid = req.session_id or uuid.uuid4().hex
 
         async def stream() -> AsyncIterator[dict[str, str]]:
@@ -288,6 +354,148 @@ def create_app(
 
         return SSEResponse(stream())
 
+    # --- Trips: one run finds a whole plan ----------------------------------------------------
+
+    async def need_trip(tid: str, user: str) -> TripState:
+        if state := await get_trip(tid, user):
+            return state
+        raise _error(404, "trip_not_found", "no such trip: start a new request")
+
+    def stop_runs(tid: str, user: str) -> None:
+        for run in running.values():
+            if (run.trip_id, run.user) == (tid, user):
+                run.stop.set()
+
+    async def work(state: TripState, message: str | None, tools: Tools) -> Event:
+        """The last event of a run: a question or a plan."""
+        before = state.trip
+        if message:
+            state.trip = read(message, before, tools.travel.today(), state.asked)
+            if state.plan and state.plan.price and asks_cheaper(message):
+                state.trip = cheaper(state.trip, state.plan.price, message)
+        state.asked, tools.trip = None, state.trip
+        tools.emit({"type": "trip", "trip": state.trip.model_dump(exclude_none=True)})
+        if message and state.plan and state.trip == before:
+            return {"type": "question", "field": None, "text": NOTHING_NEW}
+        plan = await Script(tools).run()
+        if plan.ask:
+            state.asked = plan.ask
+            return {"type": "question", "field": plan.ask, "text": plan.text}
+        state.plan = plan
+        return {"type": "plan", "plan": plan.model_dump(), "stopped": tools.stop.is_set()}
+
+    @app.post(
+        "/v1/agent/runs",
+        response_class=SSEResponse,
+        responses={
+            200: {
+                "description": "SSE: trip (trip_id, run_id), step | option, question | plan | error"
+            }
+        },
+    )
+    async def start(req: RunRequest, user: str = Depends(user_of)) -> SSEResponse:
+        if req.trip_id:
+            await need_trip(req.trip_id, user)  # 404 before the stream starts
+        elif not req.message:
+            raise _error(422, "no_message", "say what trip you want")
+        await count_message(user)
+        tid = req.trip_id or uuid.uuid4().hex
+        stop_runs(tid, user)  # a new message replaces the run that is busy
+
+        async def stream() -> AsyncIterator[dict[str, str]]:
+            async with turns_of(tid):
+                state = await get_trip(tid, user)
+                if state is None and req.trip_id:  # deleted while this message waited
+                    yield {"event": "error", "data": json.dumps(NO_SESSION)}
+                    return
+                state = state or TripState()
+                async with transaction() as db:
+                    await keep(db, tid, user, state)
+                    row = await db.execute(
+                        "INSERT INTO turns (session_id, ts, kind, input, events) "
+                        "VALUES (?, ?, 'run', ?, '[]')",
+                        (tid, datetime.now(UTC).isoformat(), req.message or ""),
+                    )
+                    run_id = int(row.lastrowid or 0)
+                    await forget_old()
+                run = running[run_id] = Running(user, tid)
+                queue: asyncio.Queue[Event | None] = asyncio.Queue()
+                tools = Tools(app.state.travel, state.trip, queue.put_nowait, run.stop)
+                began, events = time.perf_counter(), list[Event]()
+                task = asyncio.create_task(work(state, req.message, tools))
+                task.add_done_callback(lambda _: queue.put_nowait(None))
+                try:
+                    while True:
+                        if (e := await queue.get()) is None:
+                            e = task.result()  # or its error
+                        if e["type"] == "trip":
+                            e |= {"trip_id": tid, "run_id": run_id}
+                        if e.get("done", True):  # each step is saved before the page gets it
+                            events.append(e)
+                            async with transaction() as db:
+                                await keep(db, tid, user, state)
+                                await db.execute(
+                                    "UPDATE turns SET events = ? WHERE id = ?",
+                                    (json.dumps(events, ensure_ascii=False), run_id),
+                                )
+                        yield {"event": e["type"], "data": json.dumps(e, ensure_ascii=False)}
+                        if e["type"] in ("question", "plan"):
+                            break
+                except Exception:
+                    log.exception("run_failed", trip_id=tid)
+                    error = {"code": "agent_error", "message": "The agent failed on this message."}
+                    yield {"event": "error", "data": json.dumps(error)}
+                    return
+                finally:
+                    task.cancel()  # also when the page is closed
+                    del running[run_id]
+                log.info(
+                    "run",
+                    trip_id=tid,
+                    ms=round((time.perf_counter() - began) * 1000),
+                    steps=tools.steps,
+                    credits=RUN_CREDITS - tools.left,
+                    stopped=run.stop.is_set(),
+                    outcome=events[-1]["type"],
+                )
+
+        return SSEResponse(stream())
+
+    @app.post("/v1/agent/runs/{run_id}/stop", status_code=204)
+    async def stop_run(run_id: int, user: str = Depends(user_of)) -> None:
+        """The stream of the run then ends with the best plan so far."""
+        run = running.get(run_id)
+        if run is None or run.user != user:
+            raise _error(404, "run_not_found", "this search has already ended")
+        run.stop.set()
+
+    @app.get("/v1/agent/trips/{tid}", response_model=TripView)
+    async def trip(tid: SessionId, user: str = Depends(user_of)) -> TripView:
+        state = await need_trip(tid, user)
+        query = "SELECT id, input, events FROM turns WHERE session_id = ? ORDER BY id"
+        async with app.state.db.execute(query, (tid,)) as cur:
+            runs = [
+                {"run_id": row[0], "input": row[1], "events": json.loads(row[2])}
+                async for row in cur
+            ]
+        return TripView(trip_id=tid, runs=runs, **state.model_dump())
+
+    @app.patch("/v1/agent/trips/{tid}", response_model=TripView)
+    async def edit(tid: SessionId, req: FieldRequest, user: str = Depends(user_of)) -> TripView:
+        """Change or remove one field, with no model call. It stops a run that is busy."""
+        await need_trip(tid, user)
+        stop_runs(tid, user)
+        async with turns_of(tid):
+            state = await need_trip(tid, user)
+            try:
+                state.trip = change(state.trip, req.field, req.value, app.state.travel.today())
+            except Refused as e:
+                raise _error(422, "refused", str(e)) from None
+            state.asked = None
+            async with transaction() as db:
+                await keep(db, tid, user, state)
+        return TripView(trip_id=tid, **state.model_dump())
+
     @app.get("/v1/agent/sessions/{sid}", response_model=Session)
     async def session(sid: SessionId, user: str = Depends(user_of)) -> Session:
         return Session(session_id=sid, state=await need(sid, user))
@@ -296,6 +504,7 @@ def create_app(
     async def delete(sid: SessionId, user: str = Depends(user_of)) -> None:
         """Also 204 for a session that is already gone, so a request can be sent again, and for
         the session of another user, which stays."""
+        stop_runs(sid, user)
         async with turns_of(sid):
             async with transaction():
                 await forget("id = ? AND user = ?", sid, user)
@@ -334,6 +543,7 @@ def create_app(
             "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else hasdata,
             "hotels": hasdata,
             "currency": cfg.currency,
+            "planner": cfg.planner,
             "model": "ok" if await app.state.agent.gate.ready() else "down",
         }
 

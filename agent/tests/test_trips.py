@@ -1,0 +1,188 @@
+"""The runs and trips of the API, on the recorded prices of bench/goals/world.py."""
+
+import asyncio
+import json
+import threading
+import time
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from agent.api import AgentSettings, create_app
+from agent.tests.fixtures import TRAVEL_DATASET, FakeGate, FakeGemma
+from agent.travel import Travel
+from bench.goals.world import TODAY, World
+
+FLIGHT = "A flight from Delhi to Goa on January 18th, back after 3 nights"
+
+
+def desk(tmp_path, transport=None, **settings):
+    world = World()
+    travel = Travel("token", "key", transport or world.transport, lambda: TODAY)
+    travel.currency, travel.region = "INR", "in"
+    cfg = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **settings)
+    app = create_app(cfg, TRAVEL_DATASET, FakeGate({}), FakeGemma(), travel)
+    client = TestClient(app, base_url="http://localhost")
+    client.world = world
+    return client
+
+
+@pytest.fixture
+def client(tmp_path):
+    with desk(tmp_path) as c:
+        yield c
+
+
+def run(client, message=None, trip_id=None, **kw) -> list[dict]:
+    body = {"message": message, "trip_id": trip_id}
+    with client.stream("POST", "/v1/agent/runs", json=body, **kw) as r:
+        assert r.status_code == 200, r.read()
+        text = "".join(r.iter_text())
+    return [json.loads(line[5:]) for line in text.splitlines() if line.startswith("data:")]
+
+
+def test_now_the_hotel_uses_the_city_and_the_dates_of_the_flight(client):
+    first = run(client, FLIGHT)
+    assert [e["type"] for e in first] == ["trip", "step", "step", "plan"]
+    assert first[0]["trip"]["destination"] == {"value": "Goa", "source": "user", "quote": "Goa"}
+    assert first[-1]["plan"]["hotel"] is None
+
+    plan = run(client, "Now the hotel", first[0]["trip_id"])[-1]["plan"]
+    assert (plan["hotel"]["day"], plan["hotel"]["nights"]) == ("2027-01-18", 3)
+    assert plan["flight"]["day"] == "2027-01-18" and plan["total"] > plan["flight"]["price"]
+
+
+def test_a_question_waits_for_its_answer(client):
+    asked = run(client, "I want to fly to Goa on January 14th")
+    assert (asked[-1]["type"], asked[-1]["field"]) == ("question", "origin")
+    assert client.world.credits == 0
+    assert run(client, "Delhi", asked[0]["trip_id"])[-1]["type"] == "plan"
+
+
+def test_a_changed_field_needs_no_message(client):
+    tid = run(client, FLIGHT)[0]["trip_id"]
+    r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "people", "value": 2})
+    assert r.json()["trip"]["people"] == {"value": 2, "source": "edit", "quote": None}
+    r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "nights", "value": None})
+    assert r.json()["trip"]["nights"] is None
+    flight = run(client, trip_id=tid)[-1]["plan"]["flight"]
+    assert (flight["nights"], flight["option"]["link"][-1]) == (0, "2")
+
+
+def test_a_wrong_change_says_why_and_changes_nothing(client):
+    tid = run(client, FLIGHT)[0]["trip_id"]
+    before = client.get(f"/v1/agent/trips/{tid}").json()["trip"]
+    r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "origin", "value": "Atlantis"})
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "refused")
+    assert "Atlantis" in r.json()["detail"]["message"]
+    assert client.get(f"/v1/agent/trips/{tid}").json()["trip"] == before
+
+
+def test_a_reload_shows_the_same_run(client):
+    events = run(client, FLIGHT + ", with a hotel")
+    tid = events[0]["trip_id"]
+    saved = client.get(f"/v1/agent/trips/{tid}").json()
+    assert saved["runs"] == [
+        {
+            "run_id": events[0]["run_id"],
+            "input": FLIGHT + ", with a hotel",
+            "events": [e for e in events if e.get("done", True)],
+        }
+    ]
+    assert saved["plan"] == events[-1]["plan"]
+    assert client.delete(f"/v1/agent/sessions/{tid}").status_code == 204
+    assert client.get(f"/v1/agent/trips/{tid}").status_code == 404
+
+
+def test_cheaper_is_a_limit_below_the_last_plan(client):
+    first = run(client, "A hotel in Goa from January 18th for 3 nights")
+    price = first[-1]["plan"]["hotel"]["price"]
+    then = run(client, "Is there a cheaper one?", first[0]["trip_id"])
+    assert then[0]["trip"]["must"]["max_night"]["value"] == price - 1
+    assert then[-1]["plan"]["hotel"]["price"] < price
+
+
+def test_a_message_with_nothing_new_searches_nothing(client):
+    tid = run(client, FLIGHT)[0]["trip_id"]
+    events = run(client, "Thank you, that is nice", tid)
+    assert [e["type"] for e in events] == ["trip", "question"]
+    assert events[-1]["field"] is None
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "status"),
+    [
+        ("POST", "/v1/agent/runs", {}, 422),
+        ("POST", "/v1/agent/runs", {"message": "x" * 2001}, 422),
+        ("POST", "/v1/agent/runs", {"message": "hi", "trip_id": "0" * 32}, 404),
+        ("POST", "/v1/agent/runs/1/stop", None, 404),
+        ("GET", f"/v1/agent/trips/{'0' * 32}", None, 404),
+        ("PATCH", f"/v1/agent/trips/{'0' * 32}", {"field": "nights", "value": 2}, 404),
+        ("PATCH", f"/v1/agent/trips/{'0' * 32}", {"field": "nights", "value": "x" * 101}, 422),
+    ],
+)
+def test_wrong_requests(client, method, path, body, status):
+    assert client.request(method, path, json=body).status_code == status
+
+
+def test_a_trip_belongs_to_its_user_and_is_no_session(tmp_path):
+    with desk(tmp_path, user_header="X-User") as client:
+        ann, bob = {"X-User": "ann"}, {"X-User": "bob"}
+        tid = run(client, FLIGHT, headers=ann)[0]["trip_id"]
+        assert client.get(f"/v1/agent/trips/{tid}", headers=ann).status_code == 200
+        assert client.get(f"/v1/agent/sessions/{tid}", headers=ann).status_code == 404
+        body = {"field": "nights", "value": 2}
+        assert client.get(f"/v1/agent/trips/{tid}", headers=bob).status_code == 404
+        assert client.patch(f"/v1/agent/trips/{tid}", json=body, headers=bob).status_code == 404
+        again = client.post("/v1/agent/runs", json={"trip_id": tid}, headers=bob)
+        assert again.status_code == 404
+
+
+def test_stop_ends_a_slow_search_with_the_best_plan(tmp_path):
+    """The hotel source never answers. The flight is there, and Stop gives it at once."""
+    world, asked = World(), threading.Event()
+
+    async def slow(request):
+        if request.url.path.endswith("/google/hotels"):
+            asked.set()
+            await asyncio.sleep(60)
+        return world.answer(request)
+
+    with desk(tmp_path, httpx.MockTransport(slow)) as client:
+        events = []
+        work = threading.Thread(
+            target=lambda: events.extend(run(client, FLIGHT + ", with a hotel")), daemon=True
+        )
+        work.start()
+        assert asked.wait(5)
+        began = time.perf_counter()
+        assert client.post("/v1/agent/runs/1/stop").status_code == 204
+        work.join(5)
+        assert time.perf_counter() - began < 2
+    assert (events[-1]["type"], events[-1]["stopped"]) == ("plan", True)
+    assert events[-1]["plan"]["flight"] and events[-1]["plan"]["hotel"] is None
+    assert [e["type"] for e in events if e["type"] == "option"] == ["option"]  # shown early
+
+
+def test_a_new_message_replaces_the_run_that_is_busy(tmp_path):
+    world, asked = World(), threading.Event()
+
+    async def slow(request):
+        if request.url.path.endswith("/google/hotels") and not asked.is_set():
+            asked.set()
+            await asyncio.sleep(60)
+        return world.answer(request)
+
+    with desk(tmp_path, httpx.MockTransport(slow)) as client:
+        tid = run(client, "I want to go to Goa on January 18th for 3 nights")[0]["trip_id"]
+        first = []
+        work = threading.Thread(
+            target=lambda: first.extend(run(client, "from Delhi with a hotel", tid)), daemon=True
+        )
+        work.start()
+        assert asked.wait(5)
+        then = run(client, "make it 4 nights", tid)  # another stay, so another paid search
+        work.join(5)
+    assert first[-1]["stopped"] and not then[-1]["stopped"]
+    assert then[-1]["plan"]["hotel"]["nights"] == then[-1]["plan"]["flight"]["nights"] == 4
