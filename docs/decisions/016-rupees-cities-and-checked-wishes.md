@@ -30,7 +30,8 @@ share a name, the one in `REGION` wins, then the larger one, and the answer says
 **Each wish has a result.** The state has `checks`: `{wish, result}`, where the result is `met`,
 `not met` or `not checked`. A wish is met only when the data of each option shown says it: a flight
 that does not name its cabin, or a hotel with no star class, makes it not checked. The free price of
-Aviasales is for 1 adult, so for more people the seats are not checked.
+Aviasales is for 1 adult, so for more people the seats are not checked. One exception: that price is
+the lowest one and names no cabin, and "Economy class" counts as met for it.
 
 **No restaurants in the app.** `TOPICS` (`hotel`, `flight`) names what the app does. The agent says that
 it has no restaurants. The benchmarks keep them. The page has no booking card, because flights and

@@ -62,7 +62,8 @@ class AgentSettings(BaseSettings):
     # One app searches, compares and shows prices in one currency, as one country sees them.
     currency: Currency = "INR"
     region: str = Field("in", pattern=r"^[a-z]{2}$")
-    topics: list[sgd.Domain] = ["hotel", "flight"]  # "restaurant" is sample data, not real places
+    # "restaurant" is sample data, not real places.
+    topics: list[sgd.Domain] = Field(["hotel", "flight"], min_length=1)
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")

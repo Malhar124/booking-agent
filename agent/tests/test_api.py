@@ -9,6 +9,7 @@ import httpx
 import pytest
 import structlog
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from agent.api import AgentSettings, create_app
 from agent.core import Gate
@@ -425,3 +426,9 @@ def test_a_database_from_before_the_users_opens_and_keeps_its_conversations(tmp_
     with desk(tmp_path) as c:
         assert c.get(f"/v1/agent/sessions/{sid}").status_code == 200
         chat(c, "hello", sid)
+
+
+@pytest.mark.parametrize("wrong", [{"topics": []}, {"topics": ["car"]}, {"region": "IND"}])
+def test_a_wrong_setting_stops_the_start(wrong):
+    with pytest.raises(ValidationError):
+        AgentSettings(_env_file=None, **wrong)
