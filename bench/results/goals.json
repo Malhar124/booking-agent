@@ -1,0 +1,49 @@
+{
+  "model": "mlx-community/granite-4.1-3b-4bit",
+  "app": {
+    "dev, own words": "17 of 35",
+    "dev, other words": "12 of 35",
+    "held, own words": "5 of 15",
+    "held, other words": "3 of 15",
+    "groups": {
+      "flight": "16 of 20",
+      "hotel": "8 of 16",
+      "trip": "0 of 24",
+      "flexible": "0 of 12",
+      "impossible": "3 of 10",
+      "change": "4 of 10",
+      "missing": "6 of 8"
+    },
+    "limits_broken_and_not_said": 6,
+    "invented": 0,
+    "right_no_plan_fits": "3 of 10",
+    "planner_calls_median": 0.0,
+    "seconds_median": 8.21,
+    "credits_most": 20,
+    "credits_mean": 5.3,
+    "searches_not_recorded": 0
+  },
+  "script": {
+    "dev, own words": "35 of 35",
+    "dev, other words": "32 of 35",
+    "held, own words": "15 of 15",
+    "held, other words": "15 of 15",
+    "groups": {
+      "flight": "20 of 20",
+      "hotel": "16 of 16",
+      "trip": "23 of 24",
+      "flexible": "12 of 12",
+      "impossible": "10 of 10",
+      "change": "8 of 10",
+      "missing": "8 of 8"
+    },
+    "limits_broken_and_not_said": 1,
+    "invented": 0,
+    "right_no_plan_fits": "10 of 10",
+    "planner_calls_median": 0.0,
+    "seconds_median": 0.0,
+    "credits_most": 25,
+    "credits_mean": 10.8,
+    "searches_not_recorded": 0
+  }
+}

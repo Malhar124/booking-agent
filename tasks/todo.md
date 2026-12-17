@@ -66,3 +66,15 @@
 - [ ] 42. Phase 3: remove `select` and `confirm` from the agent API. Only the benchmarks use them now. (S)
 - [x] 43. One real HasData answer in rupees, for a hotel (10 credits) and a flight (15). It found the price before taxes. Tests. (XS)
 - [x] 44. A limit of 500 paid credits a month. Tests. (XS)
+
+# Tasks: phase 1, test system (ADR-017)
+
+- [x] 45. Recorded prices, 50 goals and a score that knows the truth. A test proves that each goal is possible or impossible. (M)
+- [x] 46. One trip for the flight and the hotel, read from a whole goal by rules. Tests. (M)
+- [x] 47. The lowest free price of each day in a month, and a lowest hotel rating. Tests. (S)
+- [x] 48. A fixed script that plans a whole trip, as baseline and as fallback. Tests. (M)
+- [x] 49. One command that scores the app and the script with no network. (M)
+- [ ] 50. Before phase 3: 30 harder goals that the script cannot do by design, with messages of real people. (M)
+- [ ] 51. Phase 3: the script with the planner's model as reader is a third baseline. (S)
+
+### Checkpoint E: the app reaches 37 of 100, the script 97. The 70 conversations stay at 66.

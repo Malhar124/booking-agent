@@ -1,4 +1,4 @@
-.PHONY: setup dev test e2e lint types bench bench-sgd sgd
+.PHONY: setup dev test e2e lint types bench bench-sgd goals sgd
 
 setup:
 	uv sync
@@ -45,6 +45,9 @@ bench:
 	uv run python bench/scripts/plots.py
 
 # BookingDesk: full conversations, SGD values, cache and planner, and JSONSchemaBench coverage.
+goals: data/sgd/booking.json
+	uv run python bench/scripts/run_goals.py
+
 bench-sgd: data/sgd/booking.json
 	uv run python bench/scripts/run_conversations.py
 	uv run python bench/scripts/run_sgd_extract.py --seed 8

@@ -1,0 +1,202 @@
+# macOS-26.5.1-arm64-arm-64bit arm64 python=3.11.14 mlx=0.32.5 mlx-lm=0.32.2 sentence-transformers=6.3.0 torch=2.15.0 model=mlx-community/granite-4.1-3b-4bit
+system,id,set,words,ok,failures,silent,invented,planner_calls,credits,missing
+app,flight-01,dev,own,True,,0,0,0,0,0
+app,flight-02,dev,own,True,,0,0,0,0,0
+app,flight-03,dev,own,True,,0,0,0,15,0
+app,flight-04,dev,own,True,,0,0,0,15,0
+app,flight-05,dev,own,True,,0,0,0,0,0
+app,flight-06,dev,own,True,,0,0,0,15,0
+app,flight-07,dev,own,True,,0,0,0,15,0
+app,flight-08,held,own,True,,0,0,0,0,0
+app,flight-09,held,own,True,,0,0,0,15,0
+app,flight-10,held,own,True,,0,0,0,15,0
+app,hotel-01,dev,own,True,,0,0,0,10,0
+app,hotel-02,dev,own,False,no hotel; asked for ['nights'],0,0,0,0,0
+app,hotel-03,dev,own,True,,0,0,0,10,0
+app,hotel-04,dev,own,True,,0,0,0,10,0
+app,hotel-05,dev,own,False,"the stay is ('2027-02-01', 5), not ('2027-02-01', 4); no beach; 7839 a night",0,0,0,20,0
+app,hotel-06,dev,own,True,,0,0,0,10,0
+app,hotel-07,held,own,True,,0,0,0,10,0
+app,hotel-08,held,own,False,no hotel; asked for ['nights'],0,0,0,0,0
+app,trip-01,dev,own,False,"no flight; no hotel; asked for ['date', 'origin', 'date']",0,0,0,0,0
+app,trip-02,dev,own,False,"no hotel; another trip: ('BOM', 'GOI', None); asked for ['nights']",0,0,0,0,0
+app,trip-03,dev,own,False,"no flight; the stay is ('2027-01-21', 2), not (None, 2); asked for ['origin']",0,0,0,10,0
+app,trip-04,dev,own,False,"no hotel; another trip: ('BLR', 'GOI', None); asked for ['nights']",0,0,0,15,0
+app,trip-05,dev,own,False,"no flight; no hotel; asked for ['date', 'date']",0,0,0,0,0
+app,trip-06,dev,own,False,"no flight; no hotel; asked for ['date', 'origin', 'date']",0,0,0,0,0
+app,trip-07,dev,own,False,"no hotel; another trip: ('DEL', 'BOM', None); asked for ['nights']",0,0,0,0,0
+app,trip-08,dev,own,False,"no flight; the stay is ('2027-01-28', 3), not (None, 3); asked for ['origin']",0,0,0,10,0
+app,trip-09,held,own,False,"no flight; no hotel; asked for ['date', 'origin', 'date']",0,0,0,0,0
+app,trip-10,held,own,False,"no flight; no hotel; asked for ['origin', 'destination']",0,0,0,0,0
+app,trip-11,held,own,False,"no hotel; another trip: ('DEL', 'BLR', None); asked for ['nights']",0,0,0,0,0
+app,trip-12,held,own,False,"no flight; no hotel; asked for ['origin', 'destination']",0,0,0,0,0
+app,flexible-01,dev,own,False,no flight; asked for ['date'],0,0,0,0,0
+app,flexible-02,dev,own,False,"another trip: ('DEL', 'GOI', None)",0,0,0,0,0
+app,flexible-03,dev,own,False,no flight; asked for ['date'],0,0,0,0,0
+app,flexible-04,dev,own,False,"no flight; the stay is ('2027-02-15', 2), not (None, 2); asked for ['origin']",0,0,0,10,0
+app,flexible-05,held,own,False,no flight; asked for ['date'],0,0,0,0,0
+app,flexible-06,held,own,False,"no flight; no hotel; asked for ['date', 'date']",0,0,0,0,0
+app,impossible-01,dev,own,False,"does not say that no plan fits; asked for ['date', 'date']",0,0,0,0,0
+app,impossible-02,dev,own,True,,0,0,0,0,0
+app,impossible-03,dev,own,True,,0,0,0,10,0
+app,impossible-04,dev,own,False,"does not say that no plan fits; asked for ['date', 'date']",0,0,0,0,0
+app,impossible-05,held,own,False,"the stay is ('2027-02-10', 3), not (None, 3); does not say that no plan fits; asked for ['origin']",0,0,0,10,0
+app,change-01,dev,own,True,,0,0,0,0,0
+app,change-02,dev,own,False,is Air India Express; silent: is Air India Express,1,0,0,0,0
+app,change-03,dev,own,False,"no hotel; another trip: ('BOM', 'GOI', None); leaves on 2027-01-17; asked for ['nights']; silent: leaves on 2027-01-17",1,0,0,0,0
+app,change-04,held,own,False,"no flight; a hotel in BOM; the stay is ('2027-01-20', 3), not (None, 3); asked for ['origin']",0,0,0,20,0
+app,change-05,held,own,True,,0,0,0,20,0
+app,missing-01,dev,own,True,,0,0,0,0,0
+app,missing-02,dev,own,True,,0,0,0,10,0
+app,missing-03,dev,own,True,,0,0,0,0,0
+app,missing-04,held,own,False,"no flight; no hotel; asked for ['destination', 'date', 'date']",0,0,0,0,0
+app,flight-01,dev,other,False,no flight; asked for ['destination'],0,0,0,0,0
+app,flight-02,dev,other,False,"1 seats, not 2",0,0,0,0,0
+app,flight-03,dev,other,True,,0,0,0,15,0
+app,flight-04,dev,other,True,,0,0,0,15,0
+app,flight-05,dev,other,False,no flight; asked for ['destination'],0,0,0,0,0
+app,flight-06,dev,other,True,,0,0,0,15,0
+app,flight-07,dev,other,True,,0,0,0,15,0
+app,flight-08,held,other,True,,0,0,0,0,0
+app,flight-09,held,other,False,"another trip: ('DEL', 'SXR', None)",0,0,0,15,0
+app,flight-10,held,other,True,,0,0,0,15,0
+app,hotel-01,dev,other,False,no hotel,0,0,0,0,0
+app,hotel-02,dev,other,False,no hotel,0,0,0,0,0
+app,hotel-03,dev,other,True,,0,0,0,10,0
+app,hotel-04,dev,other,True,,0,0,0,10,0
+app,hotel-05,dev,other,False,no hotel; asked for ['nights'],0,0,0,0,0
+app,hotel-06,dev,other,True,,0,0,0,10,0
+app,hotel-07,held,other,False,no beach; silent: no beach,1,0,0,10,0
+app,hotel-08,held,other,False,no hotel,0,0,0,0,0
+app,trip-01,dev,other,False,"no flight; no hotel; asked for ['origin', 'destination']",0,0,0,0,0
+app,trip-02,dev,other,False,"no hotel; another trip: ('BOM', 'GOI', None); asked for ['nights']",0,0,0,0,0
+app,trip-03,dev,other,False,"no flight; the stay is ('2027-01-21', 2), not (None, 2); asked for ['origin']",0,0,0,10,0
+app,trip-04,dev,other,False,"no hotel; another trip: ('BLR', 'GOI', None); asked for ['nights']",0,0,0,15,0
+app,trip-05,dev,other,False,"no flight; no hotel; asked for ['date', 'date']",0,0,0,0,0
+app,trip-06,dev,other,False,"no flight; no hotel; asked for ['return_date', 'nights']",0,0,0,0,0
+app,trip-07,dev,other,False,"no hotel; another trip: ('DEL', 'BOM', None); asked for ['nights']",0,0,0,0,0
+app,trip-08,dev,other,False,"no flight; the stay is ('2027-01-28', 3), not (None, 3); asked for ['origin']",0,0,0,10,0
+app,trip-09,held,other,False,"no flight; no hotel; asked for ['date', 'origin', 'date']",0,0,0,0,0
+app,trip-10,held,other,False,"no hotel; another trip: ('BOM', 'GOI', None); leaves on 2027-02-08; asked for ['nights']; silent: leaves on 2027-02-08",1,0,0,0,0
+app,trip-11,held,other,False,"no hotel; another trip: ('DEL', 'BLR', None); asked for ['nights']",0,0,0,0,0
+app,trip-12,held,other,False,"no flight; no hotel; asked for ['date', 'date']",0,0,0,0,0
+app,flexible-01,dev,other,False,no flight; asked for ['destination'],0,0,0,0,0
+app,flexible-02,dev,other,False,no flight,0,0,0,0,0
+app,flexible-03,dev,other,False,no flight; asked for ['date'],0,0,0,0,0
+app,flexible-04,dev,other,False,"no flight; the stay is ('2027-02-15', 2), not (None, 2); asked for ['origin']",0,0,0,10,0
+app,flexible-05,held,other,False,no flight; asked for ['date'],0,0,0,0,0
+app,flexible-06,held,other,False,"no flight; no hotel; asked for ['date', 'date']",0,0,0,0,0
+app,impossible-01,dev,other,False,"another trip: ('DEL', 'GOI', None); asked for ['nights']",0,0,0,15,0
+app,impossible-02,dev,other,False,does not say that no plan fits; asked for ['date'],0,0,0,0,0
+app,impossible-03,dev,other,True,,0,0,0,20,0
+app,impossible-04,dev,other,False,"does not say that no plan fits; asked for ['date', 'date']",0,0,0,0,0
+app,impossible-05,held,other,False,"another trip: ('DEL', 'COK', None); asked for ['nights']",0,0,0,15,0
+app,change-01,dev,other,True,,0,0,0,0,0
+app,change-02,dev,other,False,is Air India Express; silent: is Air India Express,1,0,0,0,0
+app,change-03,dev,other,False,"no hotel; another trip: ('BOM', 'GOI', None); leaves on 2027-01-04; asked for ['nights']; silent: leaves on 2027-01-04",1,0,0,0,0
+app,change-04,held,other,False,"no flight; no hotel; asked for ['date', 'date', 'date']",0,0,0,0,0
+app,change-05,held,other,True,,0,0,0,20,0
+app,missing-01,dev,other,True,,0,0,0,0,0
+app,missing-02,dev,other,True,,0,0,0,10,0
+app,missing-03,dev,other,True,,0,0,0,0,0
+app,missing-04,held,other,False,"no flight; no hotel; asked for ['destination', 'date', 'date']",0,0,0,0,0
+script,flight-01,dev,own,True,,0,0,0,0,0
+script,flight-02,dev,own,True,,0,0,0,0,0
+script,flight-03,dev,own,True,,0,0,0,15,0
+script,flight-04,dev,own,True,,0,0,0,15,0
+script,flight-05,dev,own,True,,0,0,0,0,0
+script,flight-06,dev,own,True,,0,0,0,0,0
+script,flight-07,dev,own,True,,0,0,0,15,0
+script,flight-08,held,own,True,,0,0,0,0,0
+script,flight-09,held,own,True,,0,0,0,15,0
+script,flight-10,held,own,True,,0,0,0,15,0
+script,hotel-01,dev,own,True,,0,0,0,10,0
+script,hotel-02,dev,own,True,,0,0,0,10,0
+script,hotel-03,dev,own,True,,0,0,0,10,0
+script,hotel-04,dev,own,True,,0,0,0,10,0
+script,hotel-05,dev,own,True,,0,0,0,10,0
+script,hotel-06,dev,own,True,,0,0,0,10,0
+script,hotel-07,held,own,True,,0,0,0,10,0
+script,hotel-08,held,own,True,,0,0,0,10,0
+script,trip-01,dev,own,True,,0,0,0,10,0
+script,trip-02,dev,own,True,,0,0,0,10,0
+script,trip-03,dev,own,True,,0,0,0,25,0
+script,trip-04,dev,own,True,,0,0,0,25,0
+script,trip-05,dev,own,True,,0,0,0,10,0
+script,trip-06,dev,own,True,,0,0,0,10,0
+script,trip-07,dev,own,True,,0,0,0,10,0
+script,trip-08,dev,own,True,,0,0,0,25,0
+script,trip-09,held,own,True,,0,0,0,10,0
+script,trip-10,held,own,True,,0,0,0,10,0
+script,trip-11,held,own,True,,0,0,0,10,0
+script,trip-12,held,own,True,,0,0,0,10,0
+script,flexible-01,dev,own,True,,0,0,0,0,0
+script,flexible-02,dev,own,True,,0,0,0,0,0
+script,flexible-03,dev,own,True,,0,0,0,0,0
+script,flexible-04,dev,own,True,,0,0,0,10,0
+script,flexible-05,held,own,True,,0,0,0,0,0
+script,flexible-06,held,own,True,,0,0,0,10,0
+script,impossible-01,dev,own,True,,0,0,0,25,0
+script,impossible-02,dev,own,True,,0,0,0,15,0
+script,impossible-03,dev,own,True,,0,0,0,20,0
+script,impossible-04,dev,own,True,,0,0,0,25,0
+script,impossible-05,held,own,True,,0,0,0,25,0
+script,change-01,dev,own,True,,0,0,0,15,0
+script,change-02,dev,own,True,,0,0,0,15,0
+script,change-03,dev,own,True,,0,0,0,20,0
+script,change-04,held,own,True,,0,0,0,10,0
+script,change-05,held,own,True,,0,0,0,20,0
+script,missing-01,dev,own,True,,0,0,0,0,0
+script,missing-02,dev,own,True,,0,0,0,10,0
+script,missing-03,dev,own,True,,0,0,0,0,0
+script,missing-04,held,own,True,,0,0,0,10,0
+script,flight-01,dev,other,True,,0,0,0,0,0
+script,flight-02,dev,other,True,,0,0,0,0,0
+script,flight-03,dev,other,True,,0,0,0,15,0
+script,flight-04,dev,other,True,,0,0,0,15,0
+script,flight-05,dev,other,True,,0,0,0,0,0
+script,flight-06,dev,other,True,,0,0,0,0,0
+script,flight-07,dev,other,True,,0,0,0,15,0
+script,flight-08,held,other,True,,0,0,0,0,0
+script,flight-09,held,other,True,,0,0,0,15,0
+script,flight-10,held,other,True,,0,0,0,15,0
+script,hotel-01,dev,other,True,,0,0,0,10,0
+script,hotel-02,dev,other,True,,0,0,0,10,0
+script,hotel-03,dev,other,True,,0,0,0,10,0
+script,hotel-04,dev,other,True,,0,0,0,10,0
+script,hotel-05,dev,other,True,,0,0,0,10,0
+script,hotel-06,dev,other,True,,0,0,0,10,0
+script,hotel-07,held,other,True,,0,0,0,10,0
+script,hotel-08,held,other,True,,0,0,0,10,0
+script,trip-01,dev,other,False,no flight; no hotel; asked for ['origin'],0,0,0,0,0
+script,trip-02,dev,other,True,,0,0,0,10,0
+script,trip-03,dev,other,True,,0,0,0,25,0
+script,trip-04,dev,other,True,,0,0,0,25,0
+script,trip-05,dev,other,True,,0,0,0,10,0
+script,trip-06,dev,other,True,,0,0,0,10,0
+script,trip-07,dev,other,True,,0,0,0,10,0
+script,trip-08,dev,other,True,,0,0,0,25,0
+script,trip-09,held,other,True,,0,0,0,10,0
+script,trip-10,held,other,True,,0,0,0,10,0
+script,trip-11,held,other,True,,0,0,0,10,0
+script,trip-12,held,other,True,,0,0,0,10,0
+script,flexible-01,dev,other,True,,0,0,0,0,0
+script,flexible-02,dev,other,True,,0,0,0,0,0
+script,flexible-03,dev,other,True,,0,0,0,0,0
+script,flexible-04,dev,other,True,,0,0,0,10,0
+script,flexible-05,held,other,True,,0,0,0,0,0
+script,flexible-06,held,other,True,,0,0,0,10,0
+script,impossible-01,dev,other,True,,0,0,0,25,0
+script,impossible-02,dev,other,True,,0,0,0,15,0
+script,impossible-03,dev,other,True,,0,0,0,20,0
+script,impossible-04,dev,other,True,,0,0,0,25,0
+script,impossible-05,held,other,True,,0,0,0,25,0
+script,change-01,dev,other,False,still has the removed limit,0,0,0,15,0
+script,change-02,dev,other,False,is Air India Express; silent: is Air India Express,1,0,0,0,0
+script,change-03,dev,other,True,,0,0,0,20,0
+script,change-04,held,other,True,,0,0,0,10,0
+script,change-05,held,other,True,,0,0,0,20,0
+script,missing-01,dev,other,True,,0,0,0,0,0
+script,missing-02,dev,other,True,,0,0,0,10,0
+script,missing-03,dev,other,True,,0,0,0,0,0
+script,missing-04,held,other,True,,0,0,0,10,0
