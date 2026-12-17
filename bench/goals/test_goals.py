@@ -4,7 +4,7 @@ from collections import Counter
 
 import pytest
 
-from bench.goals.goals import GOALS
+from bench.goals.goals import GOALS, GOALS_IN_OTHER_WORDS
 from bench.goals.score import Outcome, broken, plans, score
 from bench.goals.world import legs
 
@@ -23,6 +23,8 @@ def test_there_are_50_goals_and_15_are_held_back():
     }
     assert Counter(g["set"] for g in GOALS) == {"dev": 35, "held": 15}
     assert len(BY_ID) == 50
+    for a, b in zip(GOALS, GOALS_IN_OTHER_WORDS, strict=True):
+        assert len(a["say"]) == len(b["say"]) and a["answers"].keys() == b["answers"].keys()
 
 
 @pytest.mark.parametrize("goal", GOALS, ids=lambda g: g["id"])
@@ -56,6 +58,14 @@ FLIGHT = {
 def test_an_option_must_be_in_the_world_with_its_price_and_its_link(change, failure):
     got = score(BY_ID["flight-01"], Outcome(flight=FLIGHT | change))
     assert got["failures"] == ([failure] if failure else [])
+
+
+def test_the_seats_must_be_for_all_people():
+    got = score(BY_ID["flight-01"], Outcome(flight=FLIGHT | {"link": f"{FLIGHT['link'][:-1]}2"}))
+    assert got["failures"] == ["2 seats, not 1"]
+    link = {"link": f"{FLIGHT['link'][:-1]}2"}
+    told = Outcome(flight=FLIGHT | link, open=["seats for 2 travellers"])
+    assert score(BY_ID["flight-01"], told)["ok"]
 
 
 def test_a_broken_limit_is_worse_when_the_system_does_not_say_it():

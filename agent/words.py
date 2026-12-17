@@ -285,7 +285,7 @@ PLAIN = set(
     "hotel hotels husband i in is it less like low lower me more must my near nearby need needs "
     "nice night nights of ok okay on or our passenger passengers people person place please really "
     "restaurant restaurants room rooms should so some somewhere that the there this ticket tickets "
-    "to too very want we wife with would".split()
+    "to too total very want we wife with would".split()
 )
 
 
@@ -302,8 +302,8 @@ def split_wish(wish: str) -> list[str]:
 # shortcut: the words below only. A wish in other words is lost: it is not in "I could not check".
 STYLE = (
     "quiet|silent|cosy|cozy|romantic|modern|charming|luxury|luxurious|historic|trendy|fancy|stylish"
-    "|family[- ]run|central|downtown|beachfront|seaside|accessible|vegan|vegetarian|halal|kosher"
-    "|gluten[- ]free|organic"
+    "|family[- ]run|central|downtown|beachfront|beachside|seaside|accessible|vegan|vegetarian"
+    "|halal|kosher|gluten[- ]free|organic"
 )
 WISH_SAID = re.compile(
     r"\b(?:not )?(?:(?:with(?! (?:the |a )?(?:book|buy|purchas|find|mak|arrang|reserv|return)\w*)"
@@ -312,7 +312,8 @@ WISH_SAID = re.compile(
     r"|(?:arriv|land|leav|depart)(?:e|es|s|ing) (?:before|after|by|around|early|late|in the))\b"
     r"(?: [^\s,.;!?]+)*?"
     r"(?= (?:in|from|on|for|to|and|but|or|so|with|please|at|of|under|below)\b|[,.;!?\n]|$)"
-    rf"|(?:\w+[- ])?friendly\b|(?:{STYLE})\b)",
+    rf"|(?:\w+[- ])?friendly\b|(?:{STYLE})\b"
+    r"|(?:beach|pool|spa|gym)(?= (?:hotels?|resorts?|stay)\b))",
     re.I,
 )
 
@@ -385,8 +386,8 @@ def stops_said(message: str) -> str | None:
 
 LIMITS = (
     r"(?P<cue>\b(?:under|below|less than|(?:not|no) more than|cheaper than|at most|up ?to|within"
-    r"|max(?:imum)?(?: of| is)?|budget(?: is| of)?)"
-    r"|(?:n't|\bnot|\bcannot)(?: \w+){1,2} (?:more than|over|above))"
+    r"|max(?:imum)?(?: of| is)?|budget(?: is| of)?|cap(?:ped)?(?: at| of)?)"
+    r"|<=?|(?:n't|\bnot|\bcannot)(?: \w+){1,2} (?:more than|over|above))"
     rf"(?: about| around)?\s*{AMOUNT}",
     rf"(?P<cue>){AMOUNT}\s*(?:(?:a|per) night\s*)?"
     r"(?:or less|or under|max(?:imum)?\b|at most|tops|is (?:the|my|our) (?:max|limit))",

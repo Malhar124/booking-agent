@@ -126,7 +126,8 @@ _NAME = rf"({_NAME})(?!\w)"
 WORDS_TOO = {"male", "la", "dc", "sf"}
 # "return from Goa" is no origin, and "change the departure city to Delhi" is no destination.
 FROM_TO = {
-    "origin_city": rf"(?<!return )(?<!back )\bfrom {_NAME}|\b{_NAME} to (?={_NAME})",
+    "origin_city": rf"(?<!return )(?<!back )\bfrom {_NAME}|\b{_NAME}(?: to |-)(?={_NAME})"
+    rf"|\b{_NAME} se\b",  # Hindi: "delhi se goa"
     "destination_city": rf"(?<!city )\bto {_NAME}",
 }
 
@@ -136,7 +137,7 @@ def said_cities(message: str) -> dict[str, str]:
     same rule, with the cities of SGD, was right in 1,601 of 1,631. Two origins give none."""
     found = {}
     for slot, pattern in FROM_TO.items():
-        said = {m[1] or m[2]: None for m in re.finditer(pattern, message, re.IGNORECASE)}
+        said = {m[1] or m[2] or m[4]: None for m in re.finditer(pattern, message, re.IGNORECASE)}
         if len(said) == 1:
             found[slot] = next(iter(said))
     return found

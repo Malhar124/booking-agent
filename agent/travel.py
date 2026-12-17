@@ -195,7 +195,7 @@ CHECKED = WISHES | {
 # What users say, and the word that an amenity has for it.
 AMENITY = {"gym": "fitness", "swim": "pool", "dog": "pet", "cat": "pet", "child": "kid"}
 AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair": "accessible"}
-AMENITY |= {"wifi": "wi-?fi"}
+AMENITY |= {"wifi": "wi-?fi", "beachside": "beach", "beachfront": "beach", "seaside": "beach"}
 
 
 def name_wish(slot: str, value: str, currency: Currency) -> str:

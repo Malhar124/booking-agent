@@ -119,6 +119,8 @@ def score(goal: Goal, got: Outcome) -> Json:
         ends = (flight["origin"], flight["dest"], flight["nights"])
         if ends != (w["from"], w["to"], w["nights"]):
             failures.append(f"another trip: {ends}")
+        if flight["people"] != want["people"] and not any("seats" in w for w in got.open):
+            failures.append(f"{flight['people']} seats, not {want['people']}")
         if "cheap" in w:
             best = min(f["fare"] for f, _ in plans(goal, free=True) if f)
             if flight["fare"] > best * w["cheap"]:

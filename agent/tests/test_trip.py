@@ -62,6 +62,16 @@ def test_one_sentence_gives_the_whole_trip():
             {"budget_inr": 60000, "max_night": 5000},
         ),
         ("2 adults and 1 child from Delhi to Goa", {"people": 3}),
+        ("me and my wife, Delhi to Goa", {"people": 2}),
+        ("delhi se goa, 4 pax", {"origin": "delhi", "destination": "goa", "people": 4}),
+        ("delhi-goa return trip", {"origin": "delhi", "destination": "goa", "nights": 0}),
+        ("jaipur stay with swimming pool", {"hotel": True, "prefer": ["with swimming pool"]}),
+        ("goa me room chahiye", {"hotel": True, "destination": "goa", "flight": None}),
+        ("goa beachside hotel", {"prefer": ["beachside"]}),
+        ("pool hotel in goa", {"prefer": ["pool"]}),
+        ("delhi to goa with hotel total under 25000", {"budget_inr": 25000, "prefer": None}),
+        ("delhi to goa, flight + hotel, capped at 35000", {"budget_inr": 35000}),
+        ("delhi to goa, flight + hotel, budget < 30000", {"budget_inr": 30000}),
     ],
 )
 def test_what_a_message_says(said, facts):

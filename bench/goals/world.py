@@ -254,7 +254,7 @@ def true_flight(option: dict[str, str]) -> Json | None:
         return None
     nights = (date.fromisoformat(back) - date.fromisoformat(day)).days if back else None
     truth = {"origin": origin, "dest": dest, "day": day, "nights": nights, "fare": real[0]}
-    return truth | {"stops": real[1], "airlines": names}
+    return truth | {"people": int(adults), "stops": real[1], "airlines": names}
 
 
 def true_hotel(option: dict[str, str]) -> Json | None:

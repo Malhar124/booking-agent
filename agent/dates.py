@@ -97,7 +97,7 @@ def _each_day(said: str) -> str:
     """ "14 to 17 January" and "January 14 to 17" with the month at both days."""
     to = r"\s*(?:to|and|until|till|-|\u2013)\s*"
     said = re.sub(rf"\b{DAY}(?={to}{DAY}\s+(?:of\s+)?({MONTH})\b)", r"\1 \3 ", said, flags=re.I)
-    end = rf"({to}){DAY}\b(?!\s*(?:nights?|days?|people|persons?|adults?|of us|{MONTH})\b)"
+    end = rf"({to}){DAY}\b(?!\s*(?:{MONTH})\b)"
     return re.sub(rf"\b({MONTH})\s+{DAY}{end}", r"\1 \2\3\1 \4", said, flags=re.I)
 
 
@@ -110,13 +110,17 @@ PARTS = {  # of a month: the first and the last day
     r"mid|middle": (11, 20),
     r"late|end": (21, 31),
 }
+# A month with no day. "May" is also a verb, so it needs a word before it.
 IN_MONTH = re.compile(
-    rf"\b(?:(?P<part>{'|'.join(PARTS)}|last week)(?: of|-| in)? ?|in |during |of |any day in )"
+    rf"(?:\b(?P<part>{'|'.join(PARTS)}|last week)(?: of | in |-| )|\b(?P<cue>in|during|of) |\b)"
     rf"(?P<month>{MONTH})\b(?!\s+\d)",
     re.I,
 )
 SOON = rf"\b(?:day after tomorrow|tomorrow|today|tonight|(?:this )?(?:{'|'.join(WEEKDAYS)}))\b"
 NIGHTS = re.compile(rf"\b(\d{{1,2}}|{'|'.join(COUNTS)})[- ](?:nights?|days?)\b")
+# "21st january 2 nights" has one day, not two
+COUNTED = "nights?|days?|stars?|pax|people|persons?|adults?|of us"
+NO_DAY = rf"\b(?:\d{{1,2}}|{'|'.join(COUNTS)})[- ]?(?:{COUNTED})\b"
 A_CHOICE = r"\b(?:between|any ?time|sometime|any day|flexible)\b"
 
 
@@ -124,9 +128,10 @@ def trip_days(said: str, today: date) -> tuple[str | None, str | None, int | Non
     """The first and the last day to leave, and the nights: ("2027-01-01", "2027-01-31", 3) for "3
     nights in January". Two days are the start and the end of the trip, except when the text gives
     other nights or a choice ("any time from 10 to 20 January"): then they are days to leave on."""
-    said = _each_day(said.lower())
+    said = said.lower()
     m = NIGHTS.search(said)
     nights = to_count(m[1]) if m else 7 if re.search(r"\b(?:a|one) week\b", said) else None
+    said = _each_day(re.sub(NO_DAY, ";", said))
     days = sorted(d for day in month_days(said).values() if (d := to_date(day, today)))
     if not days and (soon := re.search(SOON, said)):
         days = [d for d in [to_date(soon[0], today)] if d]
@@ -136,7 +141,8 @@ def trip_days(said: str, today: date) -> tuple[str | None, str | None, int | Non
         if nights not in (None, apart) or re.search(A_CHOICE, said):
             return first, last, nights
         return first, first, nights or apart or None
-    if not (m := IN_MONTH.search(said)):
+    m = IN_MONTH.search(said)
+    if not m or (m["month"] == "may" and not (m["part"] or m["cue"])):
         return None, None, nights
     month = MONTHS[m["month"]]
     year = today.year + (month < today.month)

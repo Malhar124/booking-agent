@@ -45,15 +45,17 @@ class Trip(BaseModel):
 
 _N = rf"(\d{{1,2}}|{'|'.join(COUNTS)})"
 PEOPLE = (
-    rf"\b{_N} (?:\w+ )?(?:people|persons?|adults?|passengers?|travell?ers?)\b",
+    rf"\b{_N} (?:\w+ )?(?:people|persons?|adults?|passengers?|travell?ers?|pax)\b",
     rf"\b{_N} (?:tickets?|seats?|guests?)\b",
     rf"\b{_N} of us\b",
     rf"\b(?:family|group) of {_N}\b",
     rf"\bwe are {_N}\b",
     rf"\bfor {_N}(?=\s*(?:$|[.,;!?]|from|in|on|and|with|under)\b|$|[.,;!?])",
 )
+ONE_MORE = "my (?:wife|husband|partner|friend)"
+TWO = rf"\b(?:(?:me|i) and {ONE_MORE}|{ONE_MORE} and i)\b"
 CHILDREN = rf"\b{_N} (?:child(?:ren)?|kids?)\b"
-HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|(?:to|a place to) stay|stay in)\b"
+HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|stay|rooms?)\b"
 FLIGHT = r"\b(?:fly|flights?|flying|one[- ]way)\b"
 ROUND = r"\b(?:round[- ]?trip|return|and back|come back)\b"
 STARS = r"\b([1-5])[- ]?stars?\b"
@@ -79,6 +81,8 @@ def _people(said: str) -> tuple[int, str] | None:
         if (m := re.search(pattern, said)) and (n := to_count(m[1])):
             kids = re.search(CHILDREN, said)
             return n + (to_count(kids[1]) or 0 if kids else 0), m[0]
+    if m := re.search(TWO, said):
+        return 2, m[0]
     return None
 
 

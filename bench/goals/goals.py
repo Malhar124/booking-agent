@@ -10,12 +10,17 @@ want     what must be true of the answer. score.py checks it against the world:
                  not_airline, max_fare (all people), cheap (1.05: the best free price, or 5% more)
          hotel   city, stars (at least), wifi, amenity, max_night, min_rating, day, nights
          people, total_max (flights of all people, and the hotel before taxes)
+words    "own", or "other": the same goal in the words of another writer (other_words.json, from
+         gemini-3.5-flash on 2026-12-17, compared by hand). The author of the goals also wrote the
+         rules that read them, so "own" alone is too kind.
 asks     the only field that may be asked for
 no_plan  no answer can meet the goal: the words, one of which must be in what the system admits
 """
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 Goal = dict[str, Any]
@@ -30,6 +35,7 @@ def goal(
             "id": id,
             "group": id.rsplit("-", 1)[0],
             "set": "held" if held else "dev",
+            "words": "own",
             "say": [say] if isinstance(say, str) else say,
             "answers": {},
             "want": {"people": 1} | want,
@@ -364,3 +370,6 @@ goal(
     asks="destination",
     answers={"destination": "Goa"},
 )
+
+_OTHER = json.loads((Path(__file__).parent / "other_words.json").read_text())
+GOALS_IN_OTHER_WORDS: list[Goal] = [g | {"words": "other"} | _OTHER[g["id"]] for g in GOALS]

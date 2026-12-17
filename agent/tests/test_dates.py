@@ -143,6 +143,12 @@ def test_a_date_is_written_in_the_form_that_is_read(day, said):
         ("the second half of March", ("2027-03-16", "2027-03-31", None)),
         ("in mid-March", ("2027-03-11", "2027-03-20", None)),
         ("late March", ("2027-03-21", "2027-03-31", None)),
+        ("january me goa trip", ("2027-01-01", "2027-01-31", None)),
+        ("a March trip", ("2027-03-01", "2027-03-31", None)),
+        # a count next to a month is no day
+        ("21st january 2 nights", ("2027-01-21", "2027-01-21", 2)),
+        ("20-23 jan 4 star hotel", ("2027-01-20", "2027-01-20", 3)),
+        ("14-17 jan 2 people", ("2027-01-14", "2027-01-14", 3)),
         # nothing about days
         ("a hotel in Goa for 2 people", (None, None, None)),
         ("Make it 4 nights", (None, None, 4)),
