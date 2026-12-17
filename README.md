@@ -156,7 +156,10 @@ services (train split).
   fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
   checked by hand. Hotel and flight search were tested with real keys.
 - **Paid searches:** the same hotel or Google Flights search is paid once in 30 minutes, so a price
-  can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day, a search gives a link only.
+  can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day or
+  `HASDATA_MONTHLY_CREDITS` (500) in a month, a search gives a link only.
+- **Hotel prices in India** are before taxes and fees: Google gives no other price there. The page says
+  so, also in the result of a price limit.
 - **Google Flights:** the second source costs 15 HasData credits a search, from the credits that
   hotels use too. One real round trip took 48 s, and the agent stops waiting after 60 s. For a round
   trip it gives the way out and the price of both ways; the user chooses the return flight on Google

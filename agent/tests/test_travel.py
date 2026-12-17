@@ -695,6 +695,30 @@ async def test_a_wish_for_a_hotel_is_compared_with_its_amenities(wish, names, un
     assert [o["hotel_name"] for o in found.options] == names and found.unchecked == unchecked
 
 
+async def test_a_hotel_in_india_has_its_price_before_taxes():
+    """From a real answer of 2026-12-17: with gl=in there is no "lowest" price."""
+    rates = {"Moustache": 2311, "DoubleTree": 7839}
+    body = [
+        {
+            "name": name,
+            "type": "hotel",
+            "ratePerNight": {"beforeTaxesFees": f"₹{n:,}", "extractedBeforeTaxesFees": n},
+        }
+        for name, n in rates.items()
+    ]
+    answer = httpx.Response(200, json={"properties": body})
+    found = await travel([], hotels=answer, currency="INR", region="in").search(
+        "SearchHotel", STAY | {"max_price": "5000"}
+    )
+    prices = {o["hotel_name"]: o["price_per_night"] for o in found.options}
+    assert prices == {"Moustache": "₹2,311 before taxes"}
+
+
+def test_a_price_limit_is_met_before_taxes_when_the_source_gives_no_other_price():
+    got = checks({"max_price": "5000"}, (), [], {}, "INR", before_taxes=True)
+    assert [(c.wish, c.result) for c in got] == [("a price of at most ₹5,000 before taxes", "met")]
+
+
 async def test_a_hotel_price_limit_goes_to_the_service_and_is_checked():
     seen = []
     service = travel(seen, hotels=rooms(POOL, GYM, GYM))

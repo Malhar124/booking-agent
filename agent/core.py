@@ -25,6 +25,7 @@ from agent.money import Currency
 from agent.plan import DAY, FILTERS, PAID_STEPS, STEPS, Try, amount, borrow, tries, wishes
 from agent.sgd import SEARCHES
 from agent.travel import (
+    BEFORE_TAXES,
     LIVE,
     NEEDS,
     WHICH_CITY,
@@ -658,7 +659,8 @@ class Agent:
         if "Flight" in name:
             state.fare = _lowest(found.options, _people(args))[0]
         without = change.without if change else ()
-        state.checks = checks(asked, without, found.unchecked, avoid, self.currency)
+        net = any(BEFORE_TAXES in o.get("price_per_night", "") for o in found.options)
+        state.checks = checks(asked, without, found.unchecked, avoid, self.currency, net)
         if found.unchecked:
             trace["unchecked"] = found.unchecked
         return read + _listing(name, found.options, found.unchecked, then), trace

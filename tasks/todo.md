@@ -64,4 +64,5 @@
 - [x] 40. Met, not met or not checked for each wish, in the state and on the page. Tests. (M)
 - [x] 41. No restaurants in the app. The benchmarks keep them. Tests. (M)
 - [ ] 42. Phase 3: remove `select` and `confirm` from the agent API. Only the benchmarks use them now. (S)
-- [ ] 43. One real HasData answer in rupees, for a hotel (10 credits) and a flight (15). Needs an OK. (XS)
+- [x] 43. One real HasData answer in rupees, for a hotel (10 credits) and a flight (15). It found the price before taxes. Tests. (XS)
+- [x] 44. A limit of 500 paid credits a month. Tests. (XS)

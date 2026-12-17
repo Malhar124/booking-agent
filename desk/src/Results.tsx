@@ -80,8 +80,8 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
       <legend className="sr-only">Options</legend>
       {options.map((o, n) => {
         const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean);
-        const [price, total] = (o.price ?? o.price_per_night)?.split(/ (?=in total$|for 1 adult$)/) ?? [];
-        const per = total ?? (o.price_per_night && "per night");
+        const [price, note] = (o.price ?? o.price_per_night)?.split(/ (?=in total$|for 1 adult$|before taxes$)/) ?? [];
+        const per = [o.price_per_night && "per night", note].filter(Boolean).join(" ");
         return (
           <label
             key={n}

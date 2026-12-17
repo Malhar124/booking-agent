@@ -79,6 +79,17 @@ describe("Results", () => {
     expect(screen.getByText("for 1 adult")).toHaveClass("text-small");
   });
 
+  it("says that a hotel price has no taxes", () => {
+    show({
+      hotel_name: "Moustache",
+      price_per_night: "₹2,311 before taxes",
+      link: "https://a.example/",
+      site: "a.example",
+    });
+    expect(screen.getByText("₹2,311")).toBeVisible();
+    expect(screen.getByText("per night before taxes")).toHaveClass("text-small");
+  });
+
   it("says where to find the return stops when the service gives none", () => {
     show({ ...flight, inbound_departure_time: "18:59" });
     expect(screen.getByText("Return stops: see site")).toBeVisible();

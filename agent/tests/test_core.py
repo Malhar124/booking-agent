@@ -952,3 +952,18 @@ async def test_a_city_that_the_trip_has_is_changed_only_by_the_model():
     state = State(domain="flight", intent="SearchOnewayFlight", slots={"flight": trip})
     await say(agent, state, back)
     assert state.slots["flight"]["destination_city"] == "Goa"
+
+
+async def test_a_hotel_price_before_taxes_meets_the_limit_only_before_taxes():
+    message = "under ₹5,000 a night"
+    inn = {
+        "hotel_name": "Inn",
+        "price_per_night": "₹4,000 before taxes",
+        "link": "https://a.example/",
+    }
+    agent, state = trip_agent(FakeTravel(Found([inn])), message, {})
+    agent.currency = "INR"
+    await say(agent, state, message)
+    assert [(c.wish, c.result) for c in state.checks] == [
+        ("a price of at most ₹5,000 before taxes", "met")
+    ]

@@ -58,8 +58,10 @@ A saved conversation in another currency loses its limits, its budget and its re
   their tests need them. They go when the API changes (phase 3 of the plan).
 - The documented parameters of Travelpayouts could not be read (HTTP 403). Real calls show that
   `currency=inr` gives rupees and that `market=in` is accepted.
-- **Not checked:** a real HasData answer in rupees. Its documentation names `currency`, `gl` and `hl`,
-  but a call costs credits.
+- One real hotel search and one real flight search in rupees (2026-12-17, 25 credits): the flight
+  prices were correct. The hotels had no `extractedLowest`, only `extractedBeforeTaxesFees`, so no
+  price was shown and a price limit found nothing. The agent now reads that price and says
+  "before taxes", and a price limit is "met" only "before taxes".
 - Free prices are few on most routes in India. On 2026-12-17, 20 routes had a free price on 5.5 of the
   31 days of January 2027 (median) and on 1.5 days of March. 6 routes had one on more than half of the
   January days (Delhi to Goa, Mumbai, Bengaluru and Varanasi; Mumbai and Bengaluru to Goa), and 2 in

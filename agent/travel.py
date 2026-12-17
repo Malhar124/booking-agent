@@ -53,6 +53,7 @@ CABINS = {"Premium Economy": "premiumEconomy", "Business": "business", "First Cl
 # the place, both dates and the rooms. Upgrade: Booking.com's affiliate links, once approved.
 BOOKING = "https://www.booking.com/searchresults.html"
 SHOWN = 3
+BEFORE_TAXES = " before taxes"  # after a hotel price that has no taxes
 NEAR = 3  # how many days before or after a date are "other days"
 KEEP_S, KEPT = 30 * 60, 50  # how long, and how many, paid answers are used again
 LIVE = ("SearchHotel", "SearchOnewayFlight", "SearchRoundtripFlights")
@@ -136,7 +137,14 @@ class Itinerary(BaseModel):
 
 
 class Rate(BaseModel):
-    amount: float | None = Field(None, alias="extractedLowest")
+    """For the US the source gives the lowest price. For India it gives one before taxes and fees."""
+
+    lowest: float | None = Field(None, alias="extractedLowest")
+    before_taxes: float | None = Field(None, alias="extractedBeforeTaxesFees")
+
+    @property
+    def amount(self) -> float | None:
+        return self.lowest or self.before_taxes
 
 
 class Property(BaseModel):
@@ -189,9 +197,11 @@ def checks(
     unchecked: list[str],
     avoid: dict[str, list[str]],
     currency: Currency,
+    before_taxes: bool = False,
 ) -> list[Check]:
     """Each wish in `asked`. The options shown meet all of them, because a search drops the
-    others, except those that it ran `without` and those that no source can check."""
+    others, except those that it ran `without` and those that no source can check. With prices
+    `before_taxes`, a price limit is met only before taxes."""
     out: dict[str, Check] = {}
     for slot, value in asked.items():
         one = slot == "passengers" and to_count(value) == 1
@@ -199,7 +209,10 @@ def checks(
             continue
         for wish in split_wish(value) if slot == "wish" else [name_wish(slot, value, currency)]:
             open_ = "not checked" if wish in unchecked else "met"
-            out[wish] = Check(wish=wish, result="not met" if slot in without else open_)
+            result = "not met" if slot in without else open_
+            if slot == "max_price" and before_taxes and result == "met":
+                wish += BEFORE_TAXES
+            out[wish] = Check(wish=wish, result=result)
     if "other_days" in without:
         day = f"a flight on {asked['departure_date']}"
         out[day] = Check(wish=day, result="not met")
@@ -277,7 +290,7 @@ class Travel:
         today: Callable[[], date] = date.today,
         timeout_s: float = 60,  # shortcut: HasData advises 300 s; a chat cannot wait that long
         clock: Callable[[], float] = time.time,  # not monotonic: that stops while a Mac sleeps
-        spend: Callable[[int], Awaitable[bool]] = no_limit,  # False: no credits left for today
+        spend: Callable[[int], Awaitable[bool]] = no_limit,  # False: no credits left
         currency: Currency = "USD",
         region: str = "us",  # the country whose prices the sources show
     ) -> None:
@@ -525,7 +538,7 @@ class Travel:
         try:
             # Counted before the call, also if it fails: a late answer can cost credits too.
             if not await self.spend(CREDITS[url]):
-                why = "has no searches left for today"
+                why = "has no searches left for today or this month"
                 log.warning("paid_search_refused", url=url)
                 return {}, why
             log.info("paid_search", url=url)
@@ -668,7 +681,9 @@ class Travel:
             host = urlsplit(link).hostname if link else None
             option = {"hotel_name": p.name}
             if p.rate and p.rate.amount:
-                option["price_per_night"] = self._money(p.rate.amount)
+                option["price_per_night"] = self._money(p.rate.amount) + (
+                    "" if p.rate.lowest else BEFORE_TAXES
+                )
             if p.rating:
                 option["rating"] = f"{round(p.rating, 1):g} of 5" + (
                     f", {p.reviews:,} reviews" if p.reviews else ""
