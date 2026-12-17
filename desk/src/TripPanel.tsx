@@ -340,7 +340,7 @@ export function TripPanel({ trip, onSave }: { trip: Trip; onSave: (changes: Chan
       </h2>
       <ul
         aria-label="Details"
-        className="-mx-5 mt-3 flex gap-x-5 gap-y-2 overflow-x-auto px-5 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
+        className="-mx-5 -mb-1 mt-2 flex gap-x-5 gap-y-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
       >
         {details.map((d) => (
           <li key={d.name} className="shrink-0">
