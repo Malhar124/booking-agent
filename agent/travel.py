@@ -15,7 +15,7 @@ import itertools
 import math
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, TypeVar
@@ -95,6 +95,23 @@ class Ticket(BaseModel):
     origin_airport: str | None = None  # of the way out; the way back can use others
     destination_airport: str | None = None
     link: str
+
+
+class Fare(BaseModel):
+    """The lowest recent price of a day: one way, for one adult."""
+
+    time: str
+    airline: str
+    stops: int
+    price: float
+    ends: tuple[str, str]  # the two airports
+
+
+@dataclass
+class Scan:
+    route: tuple[str, str] = ("", "")  # the codes of the two cities
+    fares: dict[str, Fare] = field(default_factory=dict)  # ISO day -> its lowest price
+    note: str = ""  # why there are none, for the user
 
 
 class Check(BaseModel):
@@ -348,15 +365,9 @@ class Travel:
             return Found(note="I could not read the date. Please say it like March 5th.")
         if back and back < depart:
             return Found(note="The return date is before the departure date.")
-        ends, read = [], []
-        for slot in ("origin_city", "destination_city"):
-            city, told = await self._city(http, args[slot])
-            if city is None:
-                ask = f"Did you mean {told}?" if told else WHICH_CITY[slot]
-                note = f"I do not know an airport in {args[slot]}. {ask}"
-                return Found(note=note, guess={slot: told} if told else {})
-            ends.append(city)
-            read += [told] if told else []
+        ends, read, unknown = await self._ends(http, args)
+        if unknown:
+            return unknown
         origin, dest = (city.code for city in ends)
         people = to_count(args.get("passengers", "")) or 1
         path = f"/search/{origin}{_ddmm(depart)}{dest}{_ddmm(back) if back else ''}{people}"
@@ -414,6 +425,75 @@ class Travel:
             unchecked.append(name_wish("seating_class", args["seating_class"], self.currency))
         return Found(options, "", "Google Flights", link, unchecked, base.read)
 
+    async def _ends(
+        self, http: httpx.AsyncClient, args: dict[str, str]
+    ) -> tuple[list[City], list[str], Found | None]:
+        """The two cities of a flight, how their names were read, and the question about a name
+        that is not known."""
+        ends, read = [], []
+        for slot in ("origin_city", "destination_city"):
+            city, told = await self._city(http, args[slot])
+            if city is None:
+                ask = f"Did you mean {told}?" if told else WHICH_CITY[slot]
+                note = f"I do not know an airport in {args[slot]}. {ask}"
+                return [], [], Found(note=note, guess={slot: told} if told else {})
+            ends.append(city)
+            read += [told] if told else []
+        return ends, read, None
+
+    async def scan_dates(
+        self,
+        origin: str,
+        destination: str,
+        month: str,
+        most_stops: int | None = None,
+        avoid: tuple[str, ...] = (),
+    ) -> Scan:
+        """The lowest recent price of each day in a month (YYYY-MM). One free call of the price
+        service, in place of a search for each day. Many days have no price."""
+        if not self.token:
+            return Scan(note="Live flight prices are off.")
+        params = {"departure_at": month, "one_way": "true", "sorting": "price", "limit": "1000"}
+        params |= {"currency": self.currency.lower(), "market": self.region}
+        params |= {"direct": "true"} if most_stops == 0 else {}
+        try:
+            async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
+                cities = {"origin_city": origin, "destination_city": destination}
+                ends, _, unknown = await self._ends(http, cities)
+                if unknown:
+                    return Scan(note=unknown.note)
+                route = (ends[0].code, ends[1].code)
+                params |= {"origin": route[0], "destination": route[1]}
+                tickets = await self._tickets(http, params)
+                names = await self._airline_names(http)
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("scan_failed", error=type(e).__name__)
+            return Scan(note="The flight price service did not answer.")
+        scan = Scan(route)
+        for t in sorted(tickets, key=lambda t: t.price):
+            name, day = names.get(t.airline, t.airline), t.departure_at.date()
+            if name in avoid or t.transfers > (9 if most_stops is None else most_stops):
+                continue
+            if day >= self.today() and f"{day:%Y-%m}" == month:
+                airports = (t.origin_airport or route[0], t.destination_airport or route[1])
+                fare = Fare(
+                    time=f"{t.departure_at:%H:%M}",
+                    airline=name,
+                    stops=t.transfers,
+                    price=t.price,
+                    ends=airports,
+                )
+                scan.fares.setdefault(day.isoformat(), fare)
+        return scan
+
+    async def _tickets(
+        self, http: httpx.AsyncClient, params: Mapping[str, str | None]
+    ) -> list[Ticket]:
+        r = await http.get(PRICES, params=params, headers={"X-Access-Token": self.token})
+        r.raise_for_status()
+        body = r.json()
+        return _valid(Ticket, body.get("data") if isinstance(body, dict) else None)
+
     async def _aviasales(
         self,
         http: httpx.AsyncClient,
@@ -439,15 +519,12 @@ class Travel:
         try:
             for out, home in itertools.product(outs, homes):
                 asked = params | {"departure_at": out} | ({"return_at": home} if home else {})
-                r = await http.get(PRICES, params=asked, headers={"X-Access-Token": self.token})
-                if r.status_code == 401:
-                    return replace(base, note="The flight price service refused the token.")
-                r.raise_for_status()
-                body = r.json()
-                tickets += _valid(Ticket, body.get("data") if isinstance(body, dict) else None)
+                tickets += await self._tickets(http, asked)
         except (httpx.HTTPError, ValueError) as e:
             log.warning("flights_failed", error=type(e).__name__)
-            return replace(base, note="The flight price service did not answer.")
+            refused = isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 401
+            why = "refused the token" if refused else "did not answer"
+            return replace(base, note=f"The flight price service {why}.")
         names, today = await self._airline_names(http), self.today()
         options = []
         for t in sorted(tickets, key=lambda t: t.price):
@@ -662,6 +739,7 @@ class Travel:
             and p.name not in avoid
             and (stars is None or p.stars in (None, stars))
             and (limit is None or (p.rate and p.rate.amount and p.rate.amount <= limit))
+            and (p.rating or 0) >= float(args.get("min_rating", 0))
         ]
         for wish in split_wish(args.get("wish", "")):
             if some := [p for p in fit if _offers(p, wish)]:

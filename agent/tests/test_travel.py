@@ -904,3 +904,48 @@ async def test_wifi_is_met_only_when_each_hotel_shown_lists_it():
         hotels = httpx.Response(200, json={"properties": shown})
         found = await travel([], hotels=hotels).search("SearchHotel", STAY | {"has_wifi": "True"})
         assert (len(found.options), found.unchecked) == (len(shown), unchecked)
+
+
+async def test_a_month_scan_gives_the_lowest_price_of_each_day_in_one_free_call():
+    rows = [
+        ticket("2027-03-05", 90, airline="UA"),
+        ticket("2027-03-05", 70, transfers=1),
+        ticket("2027-03-07", 60),
+        ticket("2027-04-01", 10),  # another month
+        ticket("2027-03-09", 0.5) | {"departure_at": "soon"},
+    ]
+    seen, prices = [], httpx.Response(200, json={"data": rows})
+    t = travel(seen, prices=prices)
+    scan = await t.scan_dates("New York", "Chicago", "2027-03")
+    assert {day: fare.price for day, fare in scan.fares.items()} == {
+        "2027-03-05": 70,
+        "2027-03-07": 60,
+    }
+    assert scan.route == ("NYC", "CHI")
+    asked = [dict(r.url.params) for r in seen if r.url.path.endswith("prices_for_dates")]
+    assert [(a["departure_at"], a["one_way"], a["limit"]) for a in asked] == [
+        ("2027-03", "true", "1000")
+    ]
+    nonstop = await t.scan_dates("New York", "Chicago", "2027-03", 0, ("Delta Air Lines",))
+    assert {day: fare.price for day, fare in nonstop.fares.items()} == {"2027-03-05": 90}
+    assert not any(r.url.host == "api.hasdata.com" for r in seen)
+
+
+@pytest.mark.parametrize(
+    ("setup", "origin", "note"),
+    [
+        ({"token": ""}, "New York", "Live flight prices are off."),
+        ({"prices": httpx.Response(500)}, "New York", "The flight price service did not answer."),
+        ({}, "Atlantis", "I do not know an airport in Atlantis. Which city do you leave from?"),
+    ],
+)
+async def test_a_scan_with_no_prices_says_why(setup, origin, note):
+    scan = await travel([], **setup).scan_dates(origin, "Chicago", "2027-03")
+    assert (scan.fares, scan.note) == ({}, note)
+
+
+async def test_a_lowest_rating_removes_the_hotels_below_it_and_those_with_none():
+    found = await travel([]).search("SearchHotel", STAY | {"min_rating": "4.5"})
+    assert not found.options
+    found = await travel([]).search("SearchHotel", STAY | {"min_rating": "4.2"})
+    assert [o["hotel_name"] for o in found.options] == ["Bahia Resort Hotel"]
