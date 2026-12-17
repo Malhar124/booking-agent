@@ -928,3 +928,17 @@ async def test_yes_takes_the_city_that_the_agent_asked_about(answer, city, said)
     assert events[-1]["text"].startswith(said)
     assert state.slots["flight"] == flight | {"destination_city": city, "number_stops": "0"}
     assert state.guess == {}
+
+
+async def test_code_reads_the_cities_that_the_model_missed_and_the_model_wins():
+    message = "A flight from Bombay to Goa on May 1st"
+    agent = Agent(Dataset({"Flights_1": FLIGHT}, []), None, None, FakeTravel(Found()))
+    for read, origin in (({}, "Bombay"), ({"origin_city": "dontcare"}, "Bombay")):
+        agent.gate, state = FakeGate({message: read}, domain="flight"), State()
+        await say(agent, state, message)
+        slots = state.slots["flight"]
+        assert (slots["origin_city"], slots["destination_city"]) == (origin, "Goa")
+    correct = "Not from Bombay to Goa but from Pune to Goa on May 1st"
+    agent.gate, state = FakeGate({correct: {"origin_city": "Pune"}}, domain="flight"), State()
+    await say(agent, state, correct)
+    assert state.slots["flight"]["origin_city"] == "Pune"

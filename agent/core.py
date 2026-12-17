@@ -18,6 +18,7 @@ import jsonschema
 from pydantic import BaseModel, Field
 
 from agent import sgd
+from agent.cities import said_cities
 from agent.dates import to_count
 from agent.llm import LLMError, Reply
 from agent.money import Currency
@@ -329,6 +330,10 @@ class Agent:
                     values = ({"city": named[0]} if len(named) == 1 else {}) | values
                 if (field := DAY_FIELD.get(state.domain)) and (day := one_day(message)):
                     values = {field: day} | values
+                if state.domain == "flight":
+                    missed = (None, sgd.DONTCARE)
+                    cities = said_cities(message).items()
+                    values |= {k: v for k, v in cities if values.get(k) in missed}
                 no = denied(service, values, message, state.slots.get(state.domain))
                 values = {k: v for k, v in values.items() if k not in no.cleared | no.dropped}
                 kept, dropped = ground(service, values, f"{heard}\n{message}")
