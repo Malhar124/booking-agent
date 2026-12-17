@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from agent.dates import clock_times, month_days, say_date, to_count, to_date
+from agent.dates import clock_times, month_days, say_date, to_count, to_date, trip_days
 
 TODAY = date(2026, 12, 15)  # a Tuesday
 
@@ -117,3 +117,38 @@ def test_a_month_with_a_letter_like_a_latin_one_is_no_month(said):
 def test_a_date_is_written_in_the_form_that_is_read(day, said):
     assert say_date(date(2027, 5, day)) == said
     assert to_date(said, date(2027, 2, 1)) == f"2027-05-{day:02}"
+
+
+@pytest.mark.parametrize(
+    ("said", "days"),
+    [
+        # one start, or a start and an end
+        ("Delhi to Goa on January 14th", ("2027-01-14", "2027-01-14", None)),
+        ("3 nights from January 14th", ("2027-01-14", "2027-01-14", 3)),
+        ("January 14 to 17", ("2027-01-14", "2027-01-14", 3)),
+        ("14-17 January", ("2027-01-14", "2027-01-14", 3)),
+        ("from 28 January to 2 February", ("2027-01-28", "2027-01-28", 5)),
+        ("leaving January 12th and back on January 17th", ("2027-01-12", "2027-01-12", 5)),
+        ("30 December to 3 January", ("2026-12-30", "2026-12-30", 4)),
+        ("2027-01-14 to 2027-01-17", ("2027-01-14", "2027-01-14", 3)),
+        ("tomorrow for a week", ("2026-12-16", "2026-12-16", 7)),
+        ("next Friday, two nights", ("2026-12-18", "2026-12-18", 2)),
+        # days to choose from
+        ("3 nights in January", ("2027-01-01", "2027-01-31", 3)),
+        ("in December", ("2026-12-15", "2026-12-31", None)),  # not a day that is past
+        ("3 nights, any time from 10 to 20 January", ("2027-01-10", "2027-01-20", 3)),
+        ("sometime between 1 and 15 February", ("2027-02-01", "2027-02-15", None)),
+        ("the first week of February", ("2027-02-01", "2027-02-07", None)),
+        ("the last week of February", ("2027-02-22", "2027-02-28", None)),
+        ("the second half of March", ("2027-03-16", "2027-03-31", None)),
+        ("in mid-March", ("2027-03-11", "2027-03-20", None)),
+        ("late March", ("2027-03-21", "2027-03-31", None)),
+        # nothing about days
+        ("a hotel in Goa for 2 people", (None, None, None)),
+        ("Make it 4 nights", (None, None, 4)),
+        ("I may go to Goa", (None, None, None)),
+        ("January 14 and 2 people", ("2027-01-14", "2027-01-14", None)),
+    ],
+)
+def test_the_days_of_a_trip(said, days):
+    assert trip_days(said, TODAY) == days

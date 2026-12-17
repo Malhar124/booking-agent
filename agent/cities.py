@@ -123,6 +123,7 @@ def known_city(said: str) -> tuple[str, str] | None:
 
 _NAME = "|".join(r"\W+".join(key.split()) for key in sorted(KNOWN, key=len, reverse=True))
 _NAME = rf"({_NAME})(?!\w)"
+WORDS_TOO = {"male", "la", "dc", "sf"}
 # "return from Goa" is no origin, and "change the departure city to Delhi" is no destination.
 FROM_TO = {
     "origin_city": rf"(?<!return )(?<!back )\bfrom {_NAME}|\b{_NAME} to (?={_NAME})",
@@ -139,3 +140,11 @@ def said_cities(message: str) -> dict[str, str]:
         if len(said) == 1:
             found[slot] = next(iter(said))
     return found
+
+
+def cities_in(message: str) -> list[str]:
+    """Each city of the table in a text, in the words of the user, but not the one in "not Delhi".
+    A short name that is also a word ("male", "la") counts only with a capital."""
+    found = re.finditer(rf"(?<!\w)(?<!not )(?<!except ){_NAME}", message, re.IGNORECASE)
+    said = [m[1] for m in found if m[1][0].isupper() or plain(m[1]) not in WORDS_TOO]
+    return list(dict.fromkeys(said))

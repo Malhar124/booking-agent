@@ -333,6 +333,11 @@ def _wishes(names: set[str], values: Json, message: str) -> list[str]:
     ]
 
 
+def free_wishes(message: str) -> list[str]:
+    """The wishes about a flight or a hotel that only the words of the user hold."""
+    return _wishes({"star_rating", "has_wifi", "number_stops", "max_price"}, {}, message)
+
+
 KIND_OF_FOOD = r"(?<!\bfast)(?<!\bsoul)(?<!\bstreet) (?:food|cuisine|restaurants?|places?)$"
 
 
@@ -430,6 +435,22 @@ def trip_budget(message: str, currency: Currency = "USD") -> int | None:
 def price_limit(message: str, currency: Currency = "USD") -> int | None:
     """The highest price that the user names. Another currency is not read."""
     return _first(_limits(message), currency)
+
+
+def price_limits(message: str, currency: Currency) -> list[tuple[int, str, bool]]:
+    """Each amount that the user names in this currency, its words, and whether it is for one night.
+    A number with no mark counts only next to a word such as "under" or "total"."""
+    sure = {number(m) for m in chain(_totals(message), _limits(message))}
+    said, out = digits(_lower(message)), []
+    for m in re.finditer(AMOUNT, said):
+        marked = m["before"] or m["after"]
+        if marked and not is_in(m, currency):
+            continue
+        named = re.search(r"\b(?:total|budget)(?: (?:of|is))? ?$", said[: m.start()])
+        if marked or number(m) in sure or (named and number(m) >= 100):
+            a_night = re.match(r"\s*(?:a|per|each|/)\s*night", said[m.end() :])
+            out.append((number(m), m[0].strip(), a_night is not None))
+    return out
 
 
 def asks_cheaper(message: str) -> bool:
