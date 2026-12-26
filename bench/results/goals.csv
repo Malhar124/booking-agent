@@ -69,7 +69,7 @@ app,hotel-06,dev,other,True,,0,0,0,10,0
 app,hotel-07,held,other,False,no beach; silent: no beach,1,0,0,10,0
 app,hotel-08,held,other,False,no hotel,0,0,0,0,0
 app,trip-01,dev,other,False,"no flight; no hotel; asked for ['origin', 'destination']",0,0,0,0,0
-app,trip-02,dev,other,False,"no hotel; another trip: ('BOM', 'GOI', None); asked for ['nights']",0,0,0,0,0
+app,trip-02,dev,other,False,"another trip: ('BOM', 'GOI', None)",0,0,0,10,0
 app,trip-03,dev,other,False,"no flight; the stay is ('2027-01-21', 2), not (None, 2); asked for ['origin']",0,0,0,10,0
 app,trip-04,dev,other,False,"no hotel; another trip: ('BLR', 'GOI', None); asked for ['nights']",0,0,0,15,0
 app,trip-05,dev,other,False,"no flight; no hotel; asked for ['date', 'date']",0,0,0,0,0
