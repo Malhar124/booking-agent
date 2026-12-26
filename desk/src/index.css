@@ -6,8 +6,8 @@
    Tailwind's own colours and sizes, so bg-black or text-lg do nothing. */
 @theme {
   --color-*: initial;
-  --color-blue: #1d2fd0;
-  --color-white: #ffffff;
+  --color-blue: #1b2a52;
+  --color-white: #f4f6fa;
   --color-error: #b3261e;
 
   --text-*: initial;

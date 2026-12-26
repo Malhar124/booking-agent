@@ -64,3 +64,11 @@ mark, the list of sample bookings, and the chips that chose from an old results 
   colour values that draw nothing here.
 - Checked in Chromium at 320, 390, 768, 1024 and 1440 px, with emulation only. Not checked on a real
   phone.
+
+## Update, 2026-12-26: Ink navy
+The bright blue of ADR-007 was too strong on a full-screen map. The two tones are now Ink navy
+`#1B2A52` and a softer white `#F4F6FA`. Red `#B3261E` stays, for errors only. There is no yellow.
+
+Contrast of text rises from 8.9 to 12.9. Red on the new white has 6.0. The usual minimum is 4.5.
+Met, Not met and Not checked use words and dots, not new colours. Not met is not an error, so it is
+not red.

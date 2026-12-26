@@ -13,7 +13,7 @@ files.push(["index.html", readFileSync(join(src, "..", "index.html"), "utf8")]);
 describe("colours", () => {
   it("uses only the three tones of the design", () => {
     const hex = files.flatMap(([, text]) => [...text.matchAll(/(?:#|%23)([0-9a-f]{3,8})\b/gi)].map((m) => m[1]!));
-    expect(new Set(hex.map((h) => h.toLowerCase()))).toEqual(new Set(["1d2fd0", "ffffff", "b3261e"]));
+    expect(new Set(hex.map((h) => h.toLowerCase()))).toEqual(new Set(["1b2a52", "f4f6fa", "b3261e"]));
   });
 
   it("makes no third tone with a colour function or opacity", () => {

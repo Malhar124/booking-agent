@@ -16,7 +16,7 @@ line of text. The design needed a picture that means something, not a decoration
 the map; below 1024 px it is a sheet under the map. On a screen under 640 px high, the sheet covers
 the map after the first message: the results need the room.
 
-**Two tones.** Blue `#1D2FD0` is the sea and the panel. White is the land, the text and the keys. Red
+**Two tones.** Ink navy `#1B2A52` (see [ADR-006](006-two-tone-desk.md)) is the sea and the panel. White `#F4F6FA` is the land, the text and the keys. Red
 `#B3261E` is only for the dot and the title of an error, on a white block.
 
 **Motion follows the agent** (`desk/src/map/atlas.ts`):
