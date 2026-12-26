@@ -104,5 +104,6 @@
 - [x] 69. Phase E: the seller list with one real answer (45 credits). It found that the airline itself was dropped: fixed. (S)
 - [x] 70. Phase F: login by link, the trips of an account, limits for each user, delete account (ADR-023). Tests. (M)
 - [ ] 71. Phase G, before a public address: send the link by email, limit the links for each network address, and use a hosted database. (M)
+- [x] 72. Refine the page: boarding pass, rows, parts that open, and a map that opens on India (ADR-024). Tests. (M)
 
 ### Checkpoint F: the script stays at 97 of 100 with the hotel tax in the budget.
