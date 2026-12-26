@@ -216,7 +216,14 @@ describe("Desk", () => {
   });
 
   it("shows the sellers, and the sources that were and were not checked", async () => {
-    const sellers = { note: "1 seller found.", back: "", found: [{ name: "MakeMyTrip", price: 16010 }] };
+    const sellers = {
+      note: "2 sellers found.",
+      back: "",
+      found: [
+        { name: "MakeMyTrip", price: 16010 },
+        { name: "IndiGo", price: null },
+      ],
+    };
     const flight = { ...FLIGHT, source: "Google Flights" };
     stubFetch(
       sse(begin(), done({ flight, sellers, checked: ["Aviasales", "Google Hotels"], unchecked: ["MakeMyTrip"] })),
@@ -224,7 +231,7 @@ describe("Desk", () => {
     render(<App />);
     await say("Delhi to Goa");
     expect(await screen.findByRole("region", { name: "Sellers" })).toHaveTextContent(
-      "1 seller found.MakeMyTrip₹16,010",
+      "2 sellers found.MakeMyTrip₹16,010IndiGoPrice not given",
     );
     expect(screen.queryByRole("button", { name: "Other sellers" })).toBeNull();
     expect(screen.getByRole("region", { name: "Sources" })).toHaveTextContent(

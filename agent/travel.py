@@ -130,7 +130,7 @@ class Found:
 
 class Seller(BaseModel):
     name: str
-    price: int  # all travellers, both ways
+    price: int | None  # all travellers, both ways. None: Google names the seller with no price
 
 
 class Sellers(BaseModel):
@@ -243,11 +243,11 @@ class Itinerary(BaseModel):
 
 
 class Booking(BaseModel):
-    """shortcut: only the sellers of all flights together. The documentation has no example of
-    another kind, and one of these is from a blog of HasData: check it with a real answer."""
+    """shortcut: only the sellers of all flights together. All 14 of a real answer were of this
+    kind, on 2026-12-26. Upgrade when an answer has another kind."""
 
     seller: str = Field(min_length=1, alias="bookWith")
-    price: float = Field(gt=0, allow_inf_nan=False)
+    price: float | None = Field(None, gt=0, allow_inf_nan=False)
 
 
 class BookingOption(BaseModel):
@@ -845,12 +845,15 @@ class Travel:
             return Sellers(note=gone), spent
         if why := await ask({"bookingToken": pick.booking_token}):
             return Sellers(note=f"The live price service {why}."), spent
-        lowest: dict[str, int] = {}
+        lowest: dict[str, float] = {}
         for option in _valid(BookingOption, body.get("bookingOptions")):
-            name, price = option.together.seller, round(option.together.price)
+            name, price = option.together.seller, option.together.price or math.inf
             lowest[name] = min(price, lowest.get(name, price))
-        ranked = sorted(lowest.items(), key=lambda s: (s[1], s[0]))
-        found.found = [Seller(name=name, price=price) for name, price in ranked]
+        ranked = sorted(lowest.items(), key=lambda s: (s[1], s[0]))  # with no price: the last
+        found.found = [
+            Seller(name=name, price=round(price) if price < math.inf else None)
+            for name, price in ranked
+        ]
         n = len(ranked)
         found.note = f"{n} seller{'' if n == 1 else 's'} found." if n else "No seller found."
         return found, spent

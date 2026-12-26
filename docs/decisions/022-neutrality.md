@@ -36,11 +36,16 @@ and credit limits. The key on the page says how many paid searches it can use.
 - 40 of 40: the source line has the services that answered. The same with each source broken.
 - The saved real answers of 2026-12-26 are read correctly: 24 flights, each with the key for the flights
   back, and the seller of 3 hotels.
+- One real round trip cost 45 credits: 23 flights, then 5 flights back, then 14 sellers from ₹15,350 to
+  ₹17,353. It took 45 s for the live price and 26 s for the sellers. It found a fault: the app dropped
+  the only seller with no price, which was the airline itself. Such a seller is now the last in the list,
+  with "Price not given".
 - The 50 goals stay at 97 of 100.
 
 ## Limits
-- **The seller list was never tested with a real answer.** Its format is from an example in a blog of
-  HasData. The documentation has no example. A real test costs up to 45 credits.
+- The seller list was tested with one real round trip only (Delhi to Goa, 10 to 13 February 2027).
+- The app cannot open the page of one seller: Google gives a form for it and not a link. The user opens
+  the flight on Google Flights and chooses the seller there.
 - A round trip of two single tickets is compared with a round trip on Google Flights: the same flight out,
   and a flight back that the user chooses. The two are not the same product.
 - The seller prices of a round trip are for the cheapest flight back.

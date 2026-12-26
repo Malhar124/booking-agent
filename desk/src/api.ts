@@ -195,7 +195,7 @@ export interface Plan {
   trades?: string[]; // what one change of the plan costs or saves
   ways?: string[]; // when no plan fits: what would fit
   news?: string; // what the live price is, after the user asked for it
-  sellers?: { found: { name: string; price: number }[]; back: string; note: string } | null;
+  sellers?: { found: { name: string; price: number | null }[]; back: string; note: string } | null;
   checked?: string[]; // the sources that answered
   unchecked?: string[]; // where the app did not look
   lines?: { text: string; amount: number }[]; // they add up to `total`

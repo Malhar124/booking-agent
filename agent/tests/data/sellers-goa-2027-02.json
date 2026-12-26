@@ -1,0 +1,141 @@
+[
+ {
+  "together": {
+   "bookWith": "wego",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 15350
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Agoda",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16487
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Goibibo",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16918
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Booking.com",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 17353
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Air India Express",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ]
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Trip.com",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 17072
+  }
+ },
+ {
+  "together": {
+   "bookWith": "EaseMyTrip",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16928
+  }
+ },
+ {
+  "together": {
+   "bookWith": "BudgetAir",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 15683
+  }
+ },
+ {
+  "together": {
+   "bookWith": "ixigo",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16928
+  }
+ },
+ {
+  "together": {
+   "bookWith": "CheapTicket.in",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16252
+  }
+ },
+ {
+  "together": {
+   "bookWith": "ly.com",
+   "marketedAs": [
+    "AI 9567",
+    "AI 9840"
+   ],
+   "price": 16470
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Gotogate",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16928
+  }
+ },
+ {
+  "together": {
+   "bookWith": "Flightnetwork",
+   "marketedAs": [
+    "IX 1196",
+    "IX 2224"
+   ],
+   "price": 16928
+  }
+ },
+ {
+  "together": {
+   "bookWith": "kiss&fly",
+   "marketedAs": [
+    "AI 9567",
+    "AI 9840"
+   ],
+   "price": 16597
+  }
+ }
+]

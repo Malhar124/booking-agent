@@ -101,6 +101,6 @@
 - [x] 66. Phase D: "Check live price" on the page, then all plans are compared again. 15 credits, only when the user asks (ADR-022). Tests. (M)
 - [ ] 67. Phase D: "morning flight" as a cost and not a limit, and the travel time of paid flight answers. (S)
 - [x] 68. Phase E: the solver sees no seller, the source line, "Other sellers" (ADR-022). Tests. (M)
-- [ ] 69. Phase E: check the seller list with one real answer. Up to 45 credits: it needs an OK. (S)
+- [x] 69. Phase E: the seller list with one real answer (45 credits). It found that the airline itself was dropped: fixed. (S)
 
 ### Checkpoint F: the script stays at 97 of 100 with the hotel tax in the budget.

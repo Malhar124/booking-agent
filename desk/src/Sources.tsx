@@ -51,7 +51,7 @@ export function SellerList({ sellers }: { sellers: NonNullable<Plan["sellers"]> 
         {sellers.found.map((s) => (
           <li key={s.name} className="flex justify-between gap-4 py-1">
             <span className="min-w-0 break-words">{s.name}</span>
-            <span className="font-semibold">{rupees(s.price)}</span>
+            <span className="font-semibold">{s.price === null ? "Price not given" : rupees(s.price)}</span>
           </li>
         ))}
       </ul>

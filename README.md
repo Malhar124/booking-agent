@@ -174,7 +174,7 @@ services (train split).
   guesses that the user can change ([ADR-021](docs/decisions/021-the-solver.md)).
 - **Sources:** each plan names the sources that answered and those that were not checked. No rule sees
   the seller. "Check live price" costs 15 credits, and "Other sellers" up to 45, only when the user asks.
-  The seller list was not tested with a real answer yet ([ADR-022](docs/decisions/022-neutrality.md)).
+  The seller list was tested with one real round trip ([ADR-022](docs/decisions/022-neutrality.md)).
 - **Holidays** are the 17 of central government offices in Delhi, for 2027 only. State holidays are not
   there, and four dates depend on the moon.
 - **Free flight prices** are rare on many routes: for 20 routes in February 2027, the median has a

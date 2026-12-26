@@ -5,6 +5,7 @@ import json
 import sqlite3
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -378,6 +379,26 @@ def test_a_seller_with_no_name_or_price_is_dropped(tmp_path):
     assert plan["sellers"]["found"] == [{"name": "MakeMyTrip", "price": 5000}]
     assert plan["sellers"]["note"] == "1 seller found."
     assert "MakeMyTrip" not in plan["unchecked"]  # its own site was not checked: say that
+
+
+def test_a_real_answer_shows_the_airline_that_gives_no_price(tmp_path):
+    """Delhi to Goa, read on 2026-12-26: 14 sellers. Only the airline itself had no price."""
+    rows = json.loads((Path(__file__).parent / "data/sellers-goa-2027-02.json").read_text())
+    world = World()
+
+    def answer(request):
+        r = world.answer(request)
+        if "bookingToken" not in request.url.params:
+            return r
+        return httpx.Response(200, json=json.loads(r.content) | {"bookingOptions": rows})
+
+    with desk(tmp_path, httpx.MockTransport(answer)) as client:
+        tid = run(client, "A flight from Delhi to Goa on January 18th")[0]["trip_id"]
+        about(client, tid, "live")
+        sellers = about(client, tid, "sellers")["plan"]["sellers"]
+    assert sellers["note"] == "14 sellers found."
+    assert sellers["found"][0] == {"name": "wego", "price": 15350}
+    assert sellers["found"][-1] == {"name": "Air India Express", "price": None}
 
 
 def test_a_trip_that_was_saved_with_no_offers_keeps_its_hotel(client, tmp_path):
