@@ -299,7 +299,7 @@ describe("App", () => {
       out.write(new TextEncoder().encode(`event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`));
     stubFetch(new Response(readable, { headers: { "Content-Type": "text/event-stream" } }));
     render(<App />);
-    expect(screen.getByRole("img", { name: "Map of the world" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Map of India" })).toBeInTheDocument();
     await say("Delhi to Goa");
     void put("step", { type: "step", step: "route", domain: "flight" });
     void put("step", { type: "step", step: "extract", values: slots.flight, dropped: {} });
@@ -330,7 +330,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "New request" })).toBeDisabled();
     answer(sse([["reply", reply("Hello.", { domain: null })]]));
     await screen.findByText("Hello.");
-    expect(screen.getByRole("img", { name: "Map of the world" })).toBeInTheDocument(); // the agent found no city
+    expect(screen.getByRole("img", { name: "Map of India" })).toBeInTheDocument(); // the agent found no city
   });
 
   it("shows the name of the message box, and no text that looks typed", () => {

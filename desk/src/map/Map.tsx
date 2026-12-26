@@ -76,11 +76,7 @@ export function WorldMap(props: {
   useEffect(() => map?.atlas.search(searching), [map, searching]);
 
   return (
-    <div
-      role="img"
-      aria-label={names.length ? `Map: ${names.join(" to ")}` : "Map of the world"}
-      className="fixed inset-0"
-    >
+    <div role="img" aria-label={names.length ? `Map: ${names.join(" to ")}` : "Map of India"} className="fixed inset-0">
       <canvas ref={base} className="absolute size-full" />
       <canvas ref={top} className="absolute size-full" />
     </div>
