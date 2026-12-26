@@ -11,21 +11,23 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
+from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
 import aiosqlite
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
-from pydantic import BaseModel, Field, SecretStr, StringConstraints
+from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
-from agent import ledger, sgd
+from agent import accounts, ledger, sgd
 from agent.audit import check as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
@@ -39,6 +41,7 @@ from agent.words import asks_cheaper
 from gateway.middleware import LOCAL_HOSTS, install
 
 log = structlog.get_logger()
+payer: ContextVar[str] = ContextVar("payer", default="")  # whose run pays for a search
 SESSION_ID = r"^[0-9a-f]{32}$"
 MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns keeps every turn
 SCHEMA = """
@@ -87,8 +90,21 @@ class AgentSettings(BaseSettings):
     # The header in which a web server with a login names the user (deploy/README.md). Empty: one
     # user on one computer. Only that web server may reach this port, because it is believed.
     user_header: str = ""
+    # "email": each user logs in with a link (agent/accounts.py). "off": see `user_header`.
+    login: Literal["off", "email"] = "off"
+    public_url: str = "http://localhost:5174"  # of the page: a login link opens it
     user_daily_messages: int = Field(100, ge=1)
+    user_daily_credits: int = Field(60, ge=0)  # of `hasdata_daily_credits`, for each user
     sgd_path: Path = sgd.DATA_PATH
+
+    @model_validator(mode="after")
+    def login_can_work(self) -> Self:
+        if self.login == "email":
+            if urlsplit(self.public_url).hostname not in LOCAL_HOSTS:
+                raise ValueError("LOGIN=email writes the link to the log: PUBLIC_URL must be local")
+            if self.user_header or self.planner == "classic":
+                raise ValueError("LOGIN=email works with PLANNER=script and with no USER_HEADER")
+        return self
 
 
 Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -98,6 +114,33 @@ ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1
 class ChatRequest(BaseModel):
     session_id: str | None = Field(None, pattern=SESSION_ID)  # none: start a session
     message: Message
+
+
+class LoginRequest(BaseModel):
+    email: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, to_lower=True, max_length=254, pattern=accounts.EMAIL
+        ),
+    ]
+
+
+class LinkRequest(BaseModel):
+    token: str = Field(pattern=accounts.KEY)
+
+
+class Account(BaseModel):
+    email: str
+
+
+class TripRow(BaseModel):
+    trip_id: str
+    trip: Trip
+    updated: str
+
+
+class TripList(BaseModel):
+    trips: list[TripRow]
 
 
 class RunRequest(BaseModel):
@@ -182,12 +225,11 @@ def create_app(
         app.state.travel = live = travel or Travel(
             cfg.travelpayouts_token.get_secret_value(),
             cfg.hasdata_api_key.get_secret_value(),
-            spend=lambda credits: claim(
-                "credits", credits, cfg.hasdata_daily_credits, cfg.hasdata_monthly_credits
-            ),
+            spend=spend,
             currency=cfg.currency,
             region=cfg.region,
         )
+        app.state.spend = spend
         app.state.agent = None  # the script needs no model, no SchemaGate and no SGD data
         if cfg.planner == "classic":
             app.state.agent = Agent(
@@ -202,7 +244,7 @@ def create_app(
         async with aiosqlite.connect(cfg.agent_db_path) as db:
             await db.execute("PRAGMA journal_mode=WAL")  # a reader does not stop a save
             await db.execute("PRAGMA secure_delete=ON")  # deleted text does not stay in the file
-            await db.executescript(SCHEMA + ledger.SCHEMA)
+            await db.executescript(SCHEMA + ledger.SCHEMA + accounts.SCHEMA)
             async with db.execute("PRAGMA table_info(sessions)") as cur:
                 if "user" not in [column[1] async for column in cur]:  # from before the users
                     await db.execute(
@@ -220,8 +262,13 @@ def create_app(
         """One turn at a time for each session."""
         return locks.setdefault(sid, asyncio.Lock())
 
-    def user_of(request: Request) -> str:
+    async def user_of(request: Request) -> str:
         """Who sends this request. Nobody has a name when there is no login."""
+        if cfg.login == "email":
+            cookie = request.cookies.get(accounts.COOKIE, "")
+            if user := await accounts.user_of(app.state.db, cookie):
+                return user
+            raise _error(401, "no_login", "You are logged out. Reload the page to log in.")
         if not cfg.user_header:
             return ""
         if name := request.headers.get(cfg.user_header):
@@ -279,25 +326,44 @@ def create_app(
     async def forget_old() -> None:
         oldest = datetime.now(UTC) - timedelta(days=cfg.keep_days)
         await forget("updated < ?", oldest.isoformat())
+        await accounts.forget_old(app.state.db)
 
-    async def claim(what: str, n: int, limit: int, monthly: int | None = None) -> bool:
-        """Count n uses of `what` today. False, and nothing is counted, when they pass the limit of
-        the day or of the month."""
+    async def wipe() -> None:
+        """Deleted text is also in the write-ahead log: empty it now."""
+        async with writing:
+            await app.state.db.execute_fetchall("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    async def claim(n: int, *limits: tuple[str, int, int | None]) -> bool:
+        """Count n uses today of each (what, the most a day, the most a month). False, and nothing
+        is counted, when one of them passes its limit."""
         day = date.today().isoformat()
         async with transaction() as db:
             await db.execute("DELETE FROM used WHERE day < ?", (f"{day[:8]}01",))  # older months
-            await db.execute("INSERT OR IGNORE INTO used VALUES (?, ?, 0)", (day, what))
-            done = await db.execute(
-                "UPDATE used SET n = n + :n WHERE day = :day AND what = :what AND n + :n <= :limit "
-                "AND (:monthly IS NULL OR :n + "
-                "(SELECT sum(n) FROM used WHERE what = :what) <= :monthly)",
-                {"n": n, "day": day, "what": what, "limit": limit, "monthly": monthly},
-            )
-        return done.rowcount == 1
+            for what, limit, monthly in limits:
+                await db.execute("INSERT OR IGNORE INTO used VALUES (?, ?, 0)", (day, what))
+                done = await db.execute(
+                    "UPDATE used SET n = n + :n "
+                    "WHERE day = :day AND what = :what AND n + :n <= :limit "
+                    "AND (:monthly IS NULL OR :n + "
+                    "(SELECT sum(n) FROM used WHERE what = :what) <= :monthly)",
+                    {"n": n, "day": day, "what": what, "limit": limit, "monthly": monthly},
+                )
+                if done.rowcount != 1:
+                    await db.rollback()
+                    return False
+        return True
+
+    async def spend(credits: int) -> bool:
+        limits: list[tuple[str, int, int | None]] = [
+            ("credits", cfg.hasdata_daily_credits, cfg.hasdata_monthly_credits)
+        ]
+        if user := payer.get():
+            limits.append((f"credits of {user}", cfg.user_daily_credits, None))
+        return await claim(credits, *limits)
 
     async def count_message(user: str) -> None:
         most = cfg.user_daily_messages
-        if user and not await claim(f"messages of {user}", 1, most):
+        if user and not await claim(1, (f"messages of {user}", most, None)):
             raise _error(429, "daily_limit", f"You sent {most} messages today. Come back tomorrow.")
 
     async def keep(db: aiosqlite.Connection, sid: str, user: str, state: BaseModel) -> None:
@@ -488,6 +554,7 @@ def create_app(
                 todo = (
                     ask_about(state, req, tools) if req.about else work(state, req.message, tools)
                 )
+                payer.set(user)  # the task gets a copy, and so does each paid search
                 task = asyncio.create_task(todo)
                 task.add_done_callback(lambda _: queue.put_nowait(None))
                 try:
@@ -539,6 +606,21 @@ def create_app(
             raise _error(404, "run_not_found", "this search has already ended")
         run.stop.set()
 
+    @app.get("/v1/agent/trips", response_model=TripList)
+    async def trips(user: str = Depends(user_of)) -> TripList:
+        """The trips of this user, the newest first. shortcut: the last 20, with no next page."""
+        query = (
+            "SELECT id, json_extract(state, '$.trip'), updated FROM sessions "
+            "WHERE user = ? AND json_extract(state, '$.trip') IS NOT NULL "
+            "ORDER BY updated DESC LIMIT 20"
+        )
+        async with app.state.db.execute(query, (user,)) as cur:
+            rows = [
+                TripRow(trip_id=row[0], trip=Trip.model_validate_json(row[1]), updated=row[2])
+                async for row in cur
+            ]
+        return TripList(trips=rows)
+
     @app.get("/v1/agent/trips/{tid}", response_model=TripView)
     async def trip(tid: SessionId, user: str = Depends(user_of)) -> TripView:
         state = await need_trip(tid, user)
@@ -578,8 +660,7 @@ def create_app(
         async with turns_of(sid):
             async with transaction():
                 await forget("id = ? AND user = ?", sid, user)
-            async with writing:  # the text is also in the write-ahead log: empty it now
-                await app.state.db.execute_fetchall("PRAGMA wal_checkpoint(TRUNCATE)")
+            await wipe()
 
     @app.post("/v1/agent/sessions/{sid}/select")
     async def select(
@@ -604,6 +685,62 @@ def create_app(
             await save(sid, user, state, "confirm", str(req.accept), events)
             return events
 
+    async def login_on() -> None:
+        if cfg.login == "off":
+            raise _error(404, "login_off", "this agent has no accounts")
+
+    @app.post("/v1/agent/login", status_code=204, dependencies=[Depends(login_on)])
+    async def login(req: LoginRequest) -> None:
+        """Send a link to this address. The answer does not say if it has an account."""
+        what = f"links of {accounts.user_id(req.email)}"
+        if not await claim(1, (what, accounts.LINKS_A_DAY, None)):
+            raise _error(429, "too_many_links", "This address got too many links today.")
+        async with transaction() as db:
+            await accounts.forget_old(db)
+            key = await accounts.new_link(db, req.email)
+        accounts.send(cfg.public_url.rstrip("/"), key)
+
+    @app.post("/v1/agent/login/confirm", response_model=Account, dependencies=[Depends(login_on)])
+    async def confirm_login(req: LinkRequest, response: Response) -> Account:
+        """The link opens the page, and the page sends this when the user presses. So a program
+        that opens each link of an email does not use it up."""
+        async with transaction() as db:
+            done = await accounts.use_link(db, req.token)
+        if done is None:
+            raise _error(401, "old_link", "This link is old or was used. Ask for a new one.")
+        email, cookie = done
+        response.set_cookie(
+            accounts.COOKIE,
+            cookie,
+            max_age=accounts.LOGIN_DAYS * 24 * 3600,
+            httponly=True,  # no script can read it
+            samesite="strict",  # no other site can use it
+            secure=cfg.public_url.startswith("https:"),
+        )
+        return Account(email=email)
+
+    @app.post("/v1/agent/logout", status_code=204, dependencies=[Depends(login_on)])
+    async def logout(request: Request, response: Response, user: str = Depends(user_of)) -> None:
+        async with transaction() as db:
+            await accounts.log_out(db, request.cookies[accounts.COOKIE])
+        response.delete_cookie(accounts.COOKIE)
+
+    @app.get("/v1/agent/me", response_model=Account, dependencies=[Depends(login_on)])
+    async def me(user: str = Depends(user_of)) -> Account:
+        return Account(email=await accounts.email_of(app.state.db, user))
+
+    @app.delete("/v1/agent/me", status_code=204, dependencies=[Depends(login_on)])
+    async def delete_me(response: Response, user: str = Depends(user_of)) -> None:
+        """The account and all its trips. The counts of today stay, with no address."""
+        async with transaction() as db:  # first: no new request gets in
+            await accounts.remove(db, user)
+        async with app.state.db.execute("SELECT id FROM sessions WHERE user = ?", (user,)) as cur:
+            ids = [row[0] async for row in cur]
+        for sid in ids:
+            await delete(sid, user)
+        await wipe()
+        response.delete_cookie(accounts.COOKIE)
+
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         agent: Agent | None = app.state.agent
@@ -615,6 +752,7 @@ def create_app(
             "hotels": hasdata,
             "currency": cfg.currency,
             "planner": cfg.planner,
+            "login": cfg.login,
             "model": "ok" if not agent or await agent.gate.ready() else "down",
         }
 

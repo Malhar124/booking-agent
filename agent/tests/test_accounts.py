@@ -1,0 +1,212 @@
+"""Login by a link, the trips of an account, and the limits of each user."""
+
+import json
+import re
+import sqlite3
+from contextlib import closing
+
+import pytest
+import structlog
+from pydantic import ValidationError
+
+from agent.api import AgentSettings
+from agent.tests.test_trips import FLIGHT, desk, run
+
+LINK = re.compile(r"http://localhost:5174/#login=([\w-]{43})$")
+OPEN = {"/v1/agent/login", "/v1/agent/login/confirm", "/healthz"}
+
+
+def public(tmp_path, **settings):
+    return desk(tmp_path, login="email", **settings)
+
+
+@pytest.fixture
+def client(tmp_path):
+    with public(tmp_path) as c:
+        yield c
+
+
+def ask(client, email) -> str:
+    """Ask for a link, and read its key where the prototype writes it: in the log."""
+    with structlog.testing.capture_logs() as logs:
+        assert client.post("/v1/agent/login", json={"email": email}).status_code == 204
+    (entry,) = [e for e in logs if e["event"] == "login_link"]
+    assert email not in str(logs)
+    return LINK.match(entry["link"])[1]
+
+
+def confirm(client, token):
+    return client.post("/v1/agent/login/confirm", json={"token": token})
+
+
+def log_in(client, email) -> dict[str, str]:
+    """The header of a browser that is logged in. The client itself stays logged out."""
+    r = confirm(client, ask(client, email))
+    assert r.status_code == 200 and r.json() == {"email": email.strip().lower()}
+    client.cookies.clear()
+    return {"Cookie": r.headers["set-cookie"].split(";")[0]}
+
+
+def rows(tmp_path, query):
+    with closing(sqlite3.connect(tmp_path / "agent.db")) as db:
+        out = db.execute(query).fetchall()
+        db.commit()
+        return out
+
+
+def test_only_the_owner_can_read_change_or_delete_a_trip(client):
+    ann, bob = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+    tid = run(client, FLIGHT, headers=ann)[0]["trip_id"]
+    trip, runs = f"/v1/agent/trips/{tid}", "/v1/agent/runs"
+    before = client.get(trip, headers=ann).json()
+    edit = {"field": "nights", "value": 9}
+    for who, status in ((bob, 404), ({}, 401)):
+        assert client.get(trip, headers=who).status_code == status
+        assert client.patch(trip, json=edit, headers=who).status_code == status
+        for body in ({"message": "in May"}, {}, {"about": "live"}, {"about": "sellers"}):
+            r = client.post(runs, json={"trip_id": tid} | body, headers=who)
+            assert r.status_code == status, body
+    # A delete says nothing about the trip of another user, and the trip stays.
+    assert client.delete(f"/v1/agent/sessions/{tid}", headers=bob).status_code == 204
+    assert client.get(trip, headers=ann).json() == before
+    assert client.patch(trip, json=edit, headers=ann).json()["trip"]["nights"]["value"] == 9
+
+
+def test_each_path_of_the_api_needs_a_login(client):
+    """Also a path that somebody adds later."""
+    seen = 0
+    for path, methods in client.app.openapi()["paths"].items():
+        if path in OPEN:
+            continue
+        for method in methods:
+            url = path.replace("{run_id}", "1").replace("{tid}", "0" * 32)
+            url = url.replace("{sid}", "0" * 32)
+            r = client.request(method, url, json={})
+            assert r.status_code == 401 and r.json()["detail"]["code"] == "no_login", path
+            seen += 1
+    assert seen >= 11
+
+
+def test_a_link_works_once_and_only_for_15_minutes(client, tmp_path):
+    token = ask(client, "ann@example.com")
+    assert confirm(client, token).status_code == 200
+    again = confirm(client, token)
+    assert again.status_code == 401 and again.json()["detail"]["code"] == "old_link"
+    late = ask(client, "ann@example.com")
+    rows(tmp_path, "UPDATE links SET expires = '2020-01-01T00:00:00+00:00'")
+    assert confirm(client, late).status_code == 401
+    assert confirm(client, "x" * 43).status_code == 401
+    assert confirm(client, "x").status_code == 422
+
+
+def test_the_cookie_is_hidden_from_scripts_and_the_database_has_no_key(client, tmp_path):
+    token = ask(client, "ann@example.com")
+    waiting = rows(tmp_path, "SELECT * FROM links")
+    set_cookie = confirm(client, token).headers["set-cookie"]
+    key = set_cookie.split(";")[0].split("=", 1)[1]
+    assert "HttpOnly" in set_cookie and "samesite=strict" in set_cookie.lower()
+    assert token not in str(waiting) and key not in str(rows(tmp_path, "SELECT * FROM browsers"))
+
+
+def test_an_old_or_wrong_cookie_is_no_login(client, tmp_path):
+    ann = log_in(client, "ann@example.com")
+    assert client.get("/v1/agent/me", headers=ann).json() == {"email": "ann@example.com"}
+    assert client.get("/v1/agent/me", headers={"Cookie": "desk=x"}).status_code == 401
+    rows(tmp_path, "UPDATE browsers SET expires = '2020-01-01T00:00:00+00:00'")
+    assert client.get("/v1/agent/me", headers=ann).status_code == 401
+
+
+def test_log_out_ends_this_browser_only(client):
+    one, two = log_in(client, "ann@example.com"), log_in(client, "ann@example.com")
+    assert client.post("/v1/agent/logout", headers=one).status_code == 204
+    assert client.get("/v1/agent/me", headers=one).status_code == 401
+    assert client.get("/v1/agent/me", headers=two).status_code == 200
+
+
+def test_the_trips_of_an_account_are_there_on_another_browser(client):
+    ann, bob = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+    first = run(client, FLIGHT, headers=ann)[0]["trip_id"]
+    second = run(client, "Mumbai to Goa on January 20th", headers=ann)[0]["trip_id"]
+    phone = log_in(client, " Ann@Example.com ")  # the same address
+    trips = client.get("/v1/agent/trips", headers=phone).json()["trips"]
+    assert [t["trip_id"] for t in trips] == [second, first]
+    assert trips[1]["trip"]["origin"]["value"] == "Delhi"
+    assert set(trips[0]) == {"trip_id", "trip", "updated"}  # no offers and no plan
+    assert client.get("/v1/agent/trips", headers=bob).json() == {"trips": []}
+
+
+def test_a_deleted_account_leaves_nothing_of_the_user(client, tmp_path):
+    ann, bob = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+    run(client, FLIGHT, headers=ann)
+    kept = run(client, FLIGHT, headers=bob)[0]["trip_id"]
+    ask(client, "ann@example.com")  # a link that waits
+    assert client.delete("/v1/agent/me", headers=ann).status_code == 204
+    assert client.get("/v1/agent/me", headers=ann).status_code == 401
+    assert rows(tmp_path, "SELECT email FROM users") == [("bob@example.com",)]
+    assert rows(tmp_path, "SELECT * FROM links") == []
+    for table, column in (("sessions", "id"), ("turns", "session_id"), ("facts", "trip_id")):
+        assert rows(tmp_path, f"SELECT DISTINCT {column} FROM {table}") == [(kept,)], table
+    assert b"ann@example.com" not in b"".join(p.read_bytes() for p in tmp_path.iterdir())
+
+
+def test_an_account_that_nobody_uses_is_forgotten(client, tmp_path):
+    log_in(client, "ann@example.com")
+    bob = log_in(client, "bob@example.com")
+    ask(client, "carl@example.com")
+    old = "'2020-01-01T00:00:00+00:00'"
+    rows(tmp_path, f"UPDATE links SET expires = {old}")
+    ann = "(SELECT id FROM users WHERE email = 'ann@example.com')"
+    rows(tmp_path, f"UPDATE browsers SET expires = {old} WHERE user = {ann}")
+    run(client, FLIGHT, headers=bob)  # each new run cleans
+    assert rows(tmp_path, "SELECT email FROM users") == [("bob@example.com",)]
+    assert rows(tmp_path, "SELECT * FROM links") == []
+
+
+def test_one_address_gets_five_links_a_day(client):
+    for _ in range(5):
+        ask(client, "ann@example.com")
+    r = client.post("/v1/agent/login", json={"email": "ANN@example.com"})
+    assert r.status_code == 429 and r.json()["detail"]["code"] == "too_many_links"
+    ask(client, "bob@example.com")
+
+
+@pytest.mark.parametrize("email", ["", "ann", "a b@example.com", "a@b.c\nBcc: x@y.z", "a@b@c.de"])
+def test_a_wrong_address_is_refused(client, email):
+    assert client.post("/v1/agent/login", json={"email": email}).status_code == 422
+
+
+def test_each_user_has_a_number_of_paid_credits_a_day(tmp_path):
+    """One hotel search costs 10. The limit of the app has room for both users."""
+    hotel = "A hotel in Goa from January 18th for 3 nights"
+    other = "A hotel in Jaipur from January 18th for 3 nights"
+    with public(tmp_path, user_daily_credits=10) as client:
+        client.app.state.travel.spend = client.app.state.spend  # the test brings its own Travel
+        ann, bob = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+        assert run(client, hotel, headers=ann)[-1]["plan"]["hotel"]
+        refused = run(client, other, headers=ann)[-1]["plan"]
+        assert refused["hotel"] is None and "no searches left" in json.dumps(refused)
+        assert run(client, other, headers=bob)[-1]["plan"]["hotel"]
+    used = dict(rows(tmp_path, "SELECT what, n FROM used WHERE what LIKE 'credits%'"))
+    assert used.pop("credits") == 20 and list(used.values()) == [10, 10]
+
+
+def test_with_no_login_there_is_no_account(tmp_path):
+    with desk(tmp_path) as client:
+        assert client.get("/healthz").json()["login"] == "off"
+        body = {"email": "ann@example.com"}
+        assert client.post("/v1/agent/login", json=body).status_code == 404
+        assert client.get("/v1/agent/me").status_code == 404
+        assert client.delete("/v1/agent/me").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"public_url": "https://desk.example.com"},  # the link would only go to the log
+        {"user_header": "x-desk-user"},  # two ways to name the user
+        {"planner": "classic"},
+    ],
+)
+def test_a_login_that_cannot_work_stops_the_start(wrong):
+    with pytest.raises(ValidationError):
+        AgentSettings(_env_file=None, login="email", **wrong)
