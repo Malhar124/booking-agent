@@ -12,6 +12,12 @@ export const OUTLINE = `${KEY} border-white bg-blue text-white hover:shadow-[ins
 export const ON_WHITE = `${KEY} border-blue bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] focus-visible:outline-blue active:bg-white active:text-blue`;
 export const TEXT_KEY =
   "min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed";
+/** A row over the full width of the panel, in a list with a rule between the rows. */
+export const ROWS = "-mx-5 divide-y-2 divide-white border-y-2 border-white lg:-mx-6";
+export const ROW =
+  "min-h-14 w-full px-5 py-3 text-left hover:shadow-[inset_0_0_0_2px_var(--color-white)] focus-visible:-outline-offset-4 active:bg-white active:text-blue lg:px-6";
+/** The key of a part that opens. index.css draws its plus and minus. */
+export const SUMMARY = "mb-1 flex min-h-13 items-center justify-between gap-4 border-t-2 border-white font-semibold";
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);
 
 /** The panel over the map, and its height on a phone before there is a conversation. */

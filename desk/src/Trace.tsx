@@ -1,4 +1,5 @@
 import type { Fields, StepEvent } from "./api";
+import { SUMMARY } from "./ui";
 
 const fields = (f: Fields) =>
   Object.entries(f)
@@ -58,9 +59,7 @@ export function Trace({ steps }: { steps: StepEvent[] }) {
   if (steps.length === 0) return null;
   return (
     <details className="text-small">
-      <summary className="inline-flex min-h-12 items-center underline underline-offset-4">
-        How this answer was made
-      </summary>
+      <summary className={SUMMARY}>How this answer was made</summary>
       <ol className="space-y-2 border-l-2 border-white pl-4">
         {steps.map((s, i) => {
           const [label, detail] = describe(s);

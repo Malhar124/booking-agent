@@ -2,7 +2,7 @@
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { type Domain, type Fields, type Health, agentApi } from "./api";
 import { isoDay, sayDate } from "./Trip";
-import { key } from "./ui";
+import { ROW, ROWS, key } from "./ui";
 
 /** Each example also has its place: the map shows it before the user presses. */
 export interface Example {
@@ -69,12 +69,12 @@ export function Start(props: {
     <div className="space-y-5 pt-2 lg:space-y-7 lg:pt-8">
       <h2 className="animate-wipe text-display font-bold tracking-tighter">Where to?</h2>
       <p className="text-pretty">{intro}</p>
-      <ul aria-label="Examples" className="-mx-3 space-y-1">
+      <ul aria-label="Examples" className={ROWS}>
         {examples.map((x) => (
           <li key={x.text}>
             <button
               type="button"
-              className="min-h-13 w-full rounded-xl px-3 py-2 text-left font-semibold hover:bg-white hover:text-blue active:bg-white active:text-blue"
+              className={`${ROW} font-semibold text-pretty`}
               onPointerEnter={(e) => e.pointerType === "mouse" && onPreview(x)}
               onFocus={() => onPreview(x)}
               onClick={() => {

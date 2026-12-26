@@ -18,7 +18,7 @@ import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
 import { WorldMap } from "./map/Map";
-import { Dot, HALF, OUTLINE, PANEL, TEXT_KEY, solidKey } from "./ui";
+import { Dot, HALF, OUTLINE, PANEL, SUMMARY, TEXT_KEY, solidKey } from "./ui";
 
 /** One message and what the agent did with it. */
 interface Run {
@@ -288,7 +288,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                 const now = i === runs.length - 1;
                 return (
                   <li key={i} ref={now ? turn : undefined} className="space-y-4 border-white pt-4 not-first:border-t-2">
-                    <p className="animate-wipe font-semibold">
+                    <p className="animate-wipe text-small font-semibold text-pretty">
                       <span className="sr-only">You: </span>
                       {r.said}
                     </p>
@@ -335,9 +335,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                     )}
                     {r.plan && now && r.steps.length > 0 && (
                       <details className="text-small">
-                        <summary className="inline-flex min-h-12 items-center underline underline-offset-4">
-                          How I found this
-                        </summary>
+                        <summary className={`${SUMMARY} text-body`}>How I found this</summary>
                         <Steps steps={r.steps} />
                       </details>
                     )}
