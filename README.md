@@ -45,7 +45,9 @@ also shows if the local model is ready (`"model": "ok"`).
 ## How it works
 
 With `PLANNER=script`, the default, `agent/trip.py` reads the trip from the messages, `agent/script.py`
-searches, and `agent/verify.py` checks the plan against each limit. The page is `desk/src/Desk.tsx`.
+searches, and `agent/verify.py` checks the plan against each limit. `agent/ledger.py` keeps each fact
+with its source, and `agent/audit.py` checks the text of the plan (ADR-020). The page is
+`desk/src/Desk.tsx`.
 The rest of this section is about `PLANNER=classic`.
 
 ```

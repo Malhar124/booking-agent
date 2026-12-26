@@ -91,10 +91,11 @@
 
 - [x] 57. Ink navy, a softer white, and room for the lower name on the map. Tests. (S)
 - [x] 58. Phase A: on how many days the free source has a price, for 20 routes. (S)
-- [ ] 59. Phase A: check in real HasData answers if sellers, taxes and ads are marked. It costs 25 credits, so it needs an OK. (S)
+- [x] 59. Phase A: real HasData answers (25 credits). Ads are apart, hotel prices are before taxes, few sellers are named, no expiry time (ADR-020). (S)
 - [ ] 60. Phase A: the same 50 goals for a general chat assistant, scored by the same code. It needs a choice of assistant. (M)
 - [x] 61. Phase C: hotel tax in the total and the budget, holidays, long weekends, train booking dates, airports, number format (ADR-019). Tests. (M)
 - [ ] 62. Phase C: a place with no airport names the nearest ones, and the user chooses. State holidays. (M)
-- [ ] 63. Phase B: fact ledger, number and name checks, source lines, "Why this plan". (M, more than one task)
+- [x] 63. Phase B: fact ledger, number and name checks, source lines, "Why this plan" (ADR-020). Tests. (M)
+- [ ] 64. Before a model writes the text of a plan: find a true amount in the wrong place, and numbers in words. (S)
 
 ### Checkpoint F: the script stays at 97 of 100 with the hotel tax in the budget.
