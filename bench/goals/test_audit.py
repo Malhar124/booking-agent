@@ -1,0 +1,129 @@
+"""The audit of a reply, on the replies of the script to the 100 goals: none is refused, and each
+planted error is caught."""
+
+import re
+
+import pytest
+
+from agent.audit import check
+from agent.script import Script
+from agent.tools import Tools
+from agent.travel import Travel
+from agent.trip import Trip, read
+from bench.goals.goals import GOALS, GOALS_IN_OTHER_WORDS
+from bench.goals.world import TODAY, World
+
+
+async def answer(goal):
+    """The last trip and plan of a goal."""
+    travel = Travel(
+        "token", "key", World().transport, lambda: TODAY, currency="INR", region="in"
+    )  # fmt: skip
+    trip, plan, answers = Trip(), None, dict(goal["answers"])
+    for line in goal["say"]:
+        say, field = line, None
+        while say:
+            trip = read(say, trip, TODAY, field)
+            plan = await Script(Tools(travel, trip)).run()
+            field = plan.ask
+            say = answers.pop(field, None)
+    return trip, plan
+
+
+ALL = [*GOALS, *GOALS_IN_OTHER_WORDS]
+
+
+@pytest.mark.parametrize("goal", ALL, ids=lambda g: f"{g['id']}-{g['words']}")
+async def test_no_true_reply_is_refused(goal):
+    trip, plan = await answer(goal)
+    if not plan.ask:
+        assert check(plan.text, trip, plan) == []
+
+
+MONEY, DATE = r"₹([\d,]+)", r"(January|February|March) (\d+)(?:st|nd|rd|th)"
+
+
+def other_price(text, plan):
+    return re.sub(MONEY, lambda m: f"₹{int(m[1].replace(',', '')) + 137:,}", text, count=1)
+
+
+def one_digit(text, plan):
+    """Two digits of the last price change places, or its last digit grows."""
+    m = list(re.finditer(MONEY, text))[-1]
+    n = m[1]
+    swapped = n[:-2] + n[-1] + n[-2]
+    new = swapped if swapped != n else n[:-1] + str((int(n[-1]) + 1) % 10)
+    return text[: m.start(1)] + new + text[m.end(1) :]
+
+
+def other_day(text, plan):
+    return re.sub(DATE, lambda m: f"{m[1]} {int(m[2]) % 28 + 1}th", text, count=1)
+
+
+def other_airline(text, plan):
+    name = plan.flight.option["airlines"].split(" / ")[0]
+    return text.replace(name, "Vistara", 1)
+
+
+def other_hotel(text, plan):
+    return text.replace(plan.hotel.option["hotel_name"], "Taj Exotica", 1)
+
+
+def new_time(text, plan):
+    return text + "\nThe flight leaves at 03:17."
+
+
+def other_city(text, plan):
+    return text + "\nThe flight has a stop in Hyderabad."
+
+
+def new_rating(text, plan):
+    return text + "\nThe place is rated 4.95."
+
+
+def new_airport(text, plan):
+    return text + "\nYou land at HYD."
+
+
+def spelled_price(text, plan):
+    return text + "\nBreakfast is 450 rupees more."
+
+
+FLIGHT_ERRORS = [other_price, one_digit, other_day, other_airline, new_time, other_city]
+HOTEL_ERRORS = [other_hotel, new_rating, new_airport, spelled_price]
+TRIPS = [g for g in GOALS if g["id"].startswith(("trip", "flexible", "impossible"))]
+
+
+async def planted():
+    """30 replies: ten kinds of error, each in the replies of three goals."""
+    plans = [await answer(g) for g in TRIPS]
+    both = [(t, p) for t, p in plans if p.flight and p.hotel]
+    for n, plant in enumerate([*FLIGHT_ERRORS, *HOTEL_ERRORS] * 3):
+        yield plant, *both[n % len(both)]
+
+
+async def test_each_of_30_planted_errors_is_caught():
+    caught, missed = 0, []
+    async for plant, trip, plan in planted():
+        wrong = plant(plan.text, plan)
+        assert wrong != plan.text
+        if check(wrong, trip, plan):
+            caught += 1
+        else:
+            missed.append((plant.__name__, wrong))
+    assert (caught, missed) == (30, [])
+
+
+async def test_a_reply_cannot_hide_a_wish_or_say_that_it_is_met():
+    seen = 0
+    for goal in ALL:
+        trip, plan = await answer(goal)
+        for c in [] if plan.ask else plan.checks:
+            if c.result == "met" or c.wish in ("a flight", "a hotel"):
+                continue
+            seen += 1
+            silent = "\n".join(x for x in plan.text.split("\n") if c.wish not in x)
+            assert any(c.wish in p for p in check(silent, trip, plan)), silent
+            boast = f"{silent}\nIt has {c.wish}."
+            assert any(c.wish in p for p in check(boast, trip, plan)), boast
+    assert seen >= 20

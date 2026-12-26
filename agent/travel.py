@@ -17,9 +17,9 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, TypeVar
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import structlog
@@ -93,6 +93,24 @@ class Offer(BaseModel):
     rating: float | None = None
     amenities: list[str] = Field(default_factory=list)
     open: list[str] = Field(default_factory=list)  # what the source does not say about it
+    # Where the facts are from. All "" in a plan that was saved before the ledger.
+    source: str = ""
+    # Who sells at this price. shortcut: only from Aviasales. Google names the seller of some hotels
+    # in `prices`: read it with the seller list of phase E.
+    seller: str = ""
+    found: str = ""  # ISO: the day on which Aviasales got this price from the seller
+    people: int = 1  # how many travellers `price` of a flight is for
+    fetched_at: str = ""  # ISO, UTC
+    fresh_until: str = ""
+
+
+def stamp(at: float) -> dict[str, str]:
+    """When a source answered, and until when its answer counts as fresh. No source gives an expiry
+    time, so it is the time for which a paid answer is kept."""
+    times = (
+        datetime.fromtimestamp(t, UTC).isoformat(timespec="seconds") for t in (at, at + KEEP_S)
+    )
+    return dict(zip(("fetched_at", "fresh_until"), times, strict=True))
 
 
 @dataclass
@@ -120,6 +138,16 @@ class Ticket(BaseModel):
     origin_airport: str | None = None  # of the way out; the way back can use others
     destination_airport: str | None = None
     link: str
+    gate: str = ""  # who sells it: "Kupi.com"
+
+    @property
+    def found(self) -> str:
+        """The day in the link, "search_date=26122026". Not documented, so it can be missing."""
+        said = parse_qs(urlsplit(self.link).query).get("search_date", [""])[0]
+        try:
+            return datetime.strptime(said, "%d%m%Y").date().isoformat()
+        except ValueError:
+            return ""
 
 
 class Fare(BaseModel):
@@ -131,6 +159,9 @@ class Fare(BaseModel):
     price: float
     ends: tuple[str, str]  # the two airports
     minutes: int | None = None
+    seller: str = ""
+    found: str = ""
+    at: float = 0  # when the source answered
 
 
 @dataclass
@@ -514,7 +545,7 @@ class Travel:
         except (httpx.HTTPError, ValueError) as e:
             log.warning("scan_failed", error=type(e).__name__)
             return Scan(note="The flight price service did not answer.")
-        scan = Scan(route)
+        scan, at = Scan(route), self.clock()
         for t in sorted(tickets, key=lambda t: t.price):
             name, day = names.get(t.airline, t.airline), t.departure_at.date()
             if name in avoid or t.transfers > (9 if most_stops is None else most_stops):
@@ -530,6 +561,9 @@ class Travel:
                     price=t.price,
                     ends=airports,
                     minutes=t.duration,
+                    seller=t.gate,
+                    found=t.found,
+                    at=at,
                 )
                 scan.fares.setdefault(day.isoformat(), fare)
         return scan
@@ -574,6 +608,7 @@ class Travel:
             why = "refused the token" if refused else "did not answer"
             return replace(base, note=f"The flight price service {why}.")
         names, today = await self._airline_names(http), self.today()
+        times = stamp(self.clock())
         offers: list[Offer] = []
         for t in sorted(tickets, key=lambda t: t.price):
             name = names.get(t.airline, t.airline)
@@ -612,6 +647,11 @@ class Travel:
                     stops=stops,
                     time=option["outbound_departure_time"],
                     minutes=t.duration,
+                    source="Aviasales",
+                    seller=t.gate,
+                    found=t.found,
+                    people=people,
+                    **times,
                 )
             )
         if not offers:
@@ -665,6 +705,9 @@ class Travel:
                     airlines=name.split(", "),
                     stops=len(t.flights) - 1,
                     time=option["outbound_departure_time"],
+                    source="Google Flights",
+                    people=int(trip["adults"]),
+                    **stamp(body["fetched_at"]),
                 )
             )
             named.append(all(x.cabin for x in t.flights))
@@ -709,7 +752,7 @@ class Travel:
         finally:
             if why:  # a failure is not kept: the next search tries again
                 self.paid.pop(search, None)
-        return body, why
+        return body | {"fetched_at": self.clock()}, why
 
     async def _airports(self, http: httpx.AsyncClient, city: City) -> str:
         """The airports of a city, "JFK,EWR,LGA": Google Flights takes no city code ("NYC")."""
@@ -857,6 +900,8 @@ class Travel:
                     stars=p.stars,
                     rating=p.rating,
                     amenities=p.amenities or [],
+                    source="Google Hotels",
+                    **stamp(body["fetched_at"]),
                 )
             )
         if not offers:

@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import sqlite3
 import threading
 import time
 
 import httpx
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 
 from agent.api import AgentSettings, create_app
@@ -218,3 +220,35 @@ def test_a_new_message_replaces_the_run_that_is_busy(tmp_path):
         work.join(5)
     assert first[-1]["stopped"] and not then[-1]["stopped"]
     assert then[-1]["plan"]["hotel"]["nights"] == then[-1]["plan"]["flight"]["nights"] == 4
+
+
+def rows(tmp_path, query="SELECT * FROM facts"):
+    with sqlite3.connect(tmp_path / "agent.db") as db:
+        return db.execute(query).fetchall()
+
+
+def test_each_price_on_the_page_is_in_the_ledger(client, tmp_path):
+    events = run(client, FLIGHT + ", with a hotel")
+    tid, run_id = events[0]["trip_id"], events[0]["run_id"]
+    plan = events[-1]["plan"]
+    query = "SELECT trip_id, run_id, value, source, fetched_at FROM facts WHERE kind = 'price'"
+    known = set(rows(tmp_path, query))
+    for offer in (plan["flight"], plan["hotel"]):
+        fact = (tid, run_id, str(offer["price"]), offer["source"], offer["fetched_at"])
+        assert fact in known
+    assert sum(line["amount"] for line in plan["lines"]) == plan["total"]
+
+
+def test_a_deleted_trip_takes_its_facts_with_it(client, tmp_path):
+    tid = run(client, FLIGHT)[0]["trip_id"]
+    other = run(client, FLIGHT)[0]["trip_id"]
+    client.delete(f"/v1/agent/sessions/{tid}")
+    assert {r[0] for r in rows(tmp_path, "SELECT trip_id FROM facts")} == {other}
+
+
+def test_a_reply_that_the_audit_refuses_is_recorded(client, monkeypatch):
+    monkeypatch.setattr("agent.api.audit", lambda *_: ["the amount ₹1"])
+    with structlog.testing.capture_logs() as logs:
+        assert run(client, FLIGHT)[-1]["type"] == "plan"
+    [refused] = [e for e in logs if e["event"] == "audit_refused"]
+    assert refused["problems"] == ["the amount ₹1"]

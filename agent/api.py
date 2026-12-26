@@ -25,13 +25,14 @@ from pydantic import BaseModel, Field, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
-from agent import sgd
+from agent import ledger, sgd
+from agent.audit import check as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
 from agent.money import Currency
 from agent.script import Script
 from agent.tools import RUN_CREDITS, Tools
-from agent.travel import Travel
+from agent.travel import Offer, Travel
 from agent.trip import Refused, Trip, TripField, change, cheaper, read
 from agent.verify import Plan
 from agent.words import asks_cheaper
@@ -191,7 +192,7 @@ def create_app(
         async with aiosqlite.connect(cfg.agent_db_path) as db:
             await db.execute("PRAGMA journal_mode=WAL")  # a reader does not stop a save
             await db.execute("PRAGMA secure_delete=ON")  # deleted text does not stay in the file
-            await db.executescript(SCHEMA)
+            await db.executescript(SCHEMA + ledger.SCHEMA)
             async with db.execute("PRAGMA table_info(sessions)") as cur:
                 if "user" not in [column[1] async for column in cur]:  # from before the users
                     await db.execute(
@@ -262,6 +263,7 @@ def create_app(
         db = app.state.db
         ids = f"SELECT id FROM sessions WHERE {where}"
         await db.execute(f"DELETE FROM turns WHERE session_id IN ({ids})", values)
+        await db.execute(f"DELETE FROM facts WHERE trip_id IN ({ids})", values)
         await db.execute(f"DELETE FROM sessions WHERE {where}", values)
 
     async def forget_old() -> None:
@@ -389,6 +391,10 @@ def create_app(
         if plan.ask:
             state.asked = plan.ask
             return {"type": "question", "field": plan.ask, "text": plan.text}
+        if problems := audit(plan.text, state.trip, plan):
+            # The text is the template, and nothing safer can replace it: record the failure. After
+            # the colon are the words of the user, and they do not go in a log.
+            log.error("audit_refused", problems=[p.partition(": ")[0] for p in problems])
         state.plan = plan
         return {"type": "plan", "plan": plan.model_dump(), "stopped": tools.stop.is_set()}
 
@@ -430,6 +436,7 @@ def create_app(
                 queue: asyncio.Queue[Event | None] = asyncio.Queue()
                 tools = Tools(app.state.travel, state.trip, queue.put_nowait, run.stop)
                 began, events = time.perf_counter(), list[Event]()
+                written: dict[str, Offer] = {}  # the offers whose facts are in the ledger
                 task = asyncio.create_task(work(state, req.message, tools))
                 task.add_done_callback(lambda _: queue.put_nowait(None))
                 try:
@@ -440,8 +447,12 @@ def create_app(
                             e |= {"trip_id": tid, "run_id": run_id}
                         if e.get("done", True):  # each step is saved before the page gets it
                             events.append(e)
+                            new = {i: o for i, o in tools.offers.items() if written.get(i) is not o}
+                            facts = [(tid, run_id, *f) for f in ledger.facts_of(new)]
+                            written |= new
                             async with transaction() as db:
                                 await keep(db, tid, user, state)
+                                await db.executemany(ledger.INSERT, facts)
                                 await db.execute(
                                     "UPDATE turns SET events = ? WHERE id = ?",
                                     (json.dumps(events, ensure_ascii=False), run_id),

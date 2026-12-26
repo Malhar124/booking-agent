@@ -22,6 +22,13 @@ class Link(BaseModel):
     url: str
 
 
+class Line(BaseModel):
+    """One line of the calculation of the total."""
+
+    text: str
+    amount: int
+
+
 class Plan(BaseModel):
     """What the user gets. `ask`: a question comes first, and there is no plan yet."""
 
@@ -36,6 +43,8 @@ class Plan(BaseModel):
     # The hotel tax in `total` that code added: an estimate. None: the price may have it, or no rate
     # is known.
     tax: int | None = None
+    lines: list[Line] = Field(default_factory=list)  # they add up to `total`
+    limits: list[int] = Field(default_factory=list)  # price limits of the searches, for the audit
     tips: list[str] = Field(default_factory=list)  # holidays and trains: not about the offers
     checks: list[Check] = Field(default_factory=list)
 
@@ -88,6 +97,22 @@ def total(trip: Trip, flight: Offer | None, hotel: Offer | None) -> int | None:
             return None
         rooms = hotel.price * trip.rooms * hotel.nights + (hotel_tax(trip, hotel) or 0)
     return fare + rooms
+
+
+def lines_of(trip: Trip, flight: Offer | None, hotel: Offer | None) -> list[Line]:
+    """How the total is calculated."""
+    out = []
+    if flight and flight.price:
+        n = trip.travellers
+        out.append(Line(text=f"Flight, {n} traveller{'s' * (n > 1)}", amount=flight.price))
+    if hotel and hotel.price:
+        n = trip.rooms
+        rooms = f" x {n} rooms" if n > 1 else ""
+        text = f"Hotel, {rupees(hotel.price)} x {hotel.nights} night{'s' * (hotel.nights > 1)}"
+        out.append(Line(text=text + rooms, amount=hotel.price * n * hotel.nights))
+    if tax := hotel_tax(trip, hotel):
+        out.append(Line(text="Hotel tax, an estimate", amount=tax))
+    return out
 
 
 def verify(trip: Trip, flight: Offer | None, hotel: Offer | None) -> list[Check]:
@@ -204,6 +229,7 @@ def make_plan(
     plan.tax = hotel_tax(trip, hotel)
     # For a flight alone, its price says it.
     plan.total = cost if hotel and (flight or not trip.wants_flight) else None
+    plan.lines = lines_of(trip, flight, hotel) if plan.total is not None else []
     lost = {"flight": trip.wants_flight and not flight, "hotel": bool(trip.hotel) and not hotel}
     lines = []
     if flight or hotel:

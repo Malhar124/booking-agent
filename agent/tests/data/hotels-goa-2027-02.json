@@ -1,0 +1,202 @@
+{
+ "properties": [
+  {
+   "name": "Moustache Goa Luxuria",
+   "type": "hotel",
+   "link": "https://moustachescapes.com/hostel/luxury-hostel/moustache-goa",
+   "checkInTime": "1:30 PM",
+   "totalRate": {
+    "beforeTaxesFees": "₹4,110",
+    "extractedBeforeTaxesFees": 4110
+   },
+   "ratePerNight": {
+    "beforeTaxesFees": "₹1,370",
+    "extractedBeforeTaxesFees": 1370
+   },
+   "overallRating": 4.4,
+   "reviews": 4176,
+   "hotelClass": "4-star hotel",
+   "extractedHotelClass": 4,
+   "amenities": [
+    "Breakfast ($)",
+    "Free Wi-Fi",
+    "Free parking",
+    "Outdoor pool",
+    "Air conditioning",
+    "Bar",
+    "Restaurant",
+    "Airport shuttle",
+    "Full-service laundry",
+    "Kid-friendly"
+   ],
+   "gpsCoordinates": {
+    "latitude": 15.602938300000002,
+    "longitude": 73.7498425
+   }
+  },
+  {
+   "name": "Zostel Goa (Morjim)",
+   "type": "hotel",
+   "link": "https://www.zostel.com/zostel/goa/zostel-goa-morjim-goah407",
+   "checkInTime": "1:00 PM",
+   "totalRate": {
+    "beforeTaxesFees": "₹6,714",
+    "extractedBeforeTaxesFees": 6714
+   },
+   "ratePerNight": {
+    "beforeTaxesFees": "₹2,238",
+    "extractedBeforeTaxesFees": 2238
+   },
+   "overallRating": 4.6,
+   "reviews": 4193,
+   "amenities": [
+    "Breakfast ($)",
+    "Free Wi-Fi",
+    "Free parking",
+    "Outdoor pool",
+    "Air conditioning",
+    "Bar",
+    "Restaurant"
+   ],
+   "gpsCoordinates": {
+    "latitude": 15.6294791,
+    "longitude": 73.73567539999999
+   }
+  },
+  {
+   "name": "Beach Home stay Calangute - Small Double Room",
+   "type": "vacation rental",
+   "link": "https://www.bluepillow.com/search/69f97b8aa8387c9ba63c88f8?dest=bkng&cat=House&p_id=589de8a17c00cb10c8d98242&language=en",
+   "totalRate": {
+    "beforeTaxesFees": "₹5,065",
+    "extractedBeforeTaxesFees": 5065
+   },
+   "ratePerNight": {
+    "beforeTaxesFees": "₹1,688",
+    "extractedBeforeTaxesFees": 1688
+   },
+   "amenities": [
+    "Air conditioning",
+    "Kid-friendly",
+    "Hot tub",
+    "Indoor pool",
+    "Kitchen",
+    "Smoke-free",
+    "Free parking"
+   ],
+   "prices": [
+    {
+     "source": "Bluepillow.in",
+     "numGuests": 4,
+     "ratePerNight": {
+      "beforeTaxesFees": "₹1,688",
+      "extractedBeforeTaxesFees": 1688
+     }
+    }
+   ],
+   "gpsCoordinates": {
+    "latitude": 15.548600196838379,
+    "longitude": 73.76030731201172
+   }
+  },
+  {
+   "name": "Resort Park Avenue Calangute Goa",
+   "type": "hotel",
+   "link": "https://www.fabhotels.com/hotels-in-goa/fabhotel-park-avenue-uiwrtxrd.html",
+   "checkInTime": "12:00 PM",
+   "totalRate": {
+    "beforeTaxesFees": "₹4,190",
+    "extractedBeforeTaxesFees": 4190
+   },
+   "ratePerNight": {
+    "beforeTaxesFees": "₹1,397",
+    "extractedBeforeTaxesFees": 1397
+   },
+   "overallRating": 4,
+   "reviews": 1940,
+   "hotelClass": "2-star hotel",
+   "extractedHotelClass": 2,
+   "amenities": [
+    "Breakfast ($)",
+    "Free Wi-Fi",
+    "Free parking",
+    "Outdoor pool",
+    "Air conditioning",
+    "Bar",
+    "Restaurant",
+    "Room service",
+    "Kitchen in some rooms",
+    "Full-service laundry",
+    "Kid-friendly"
+   ],
+   "deal": "57% less than usual",
+   "dealDescription": "Great Deal",
+   "gpsCoordinates": {
+    "latitude": 15.547134,
+    "longitude": 73.7602734
+   }
+  }
+ ],
+ "ads": [
+  {
+   "name": "W Goa",
+   "source": "MakeMyTrip.com",
+   "price": "₹37,740",
+   "extractedPrice": 37740,
+   "freeCancellation": true,
+   "hotelClass": 5,
+   "overallRating": 4.5,
+   "reviews": 8084,
+   "amenities": [
+    "Spa",
+    "Pool",
+    "Pet-friendly",
+    "Free parking",
+    "Parking",
+    "Fitness center",
+    "Free Wi-Fi",
+    "Wi-Fi",
+    "Outdoor pool",
+    "Free breakfast"
+   ]
+  },
+  {
+   "name": "Novotel Goa Candolim",
+   "source": "Novotel Goa Candolim",
+   "price": "₹15,379",
+   "extractedPrice": 15379,
+   "hotelClass": 5,
+   "overallRating": 4.6,
+   "reviews": 19263,
+   "amenities": [
+    "Spa",
+    "Pool",
+    "Free parking",
+    "Parking",
+    "Fitness center",
+    "Free Wi-Fi",
+    "Wi-Fi",
+    "Outdoor pool",
+    "Free breakfast",
+    "Tennis"
+   ]
+  },
+  {
+   "name": "Henmil Vagator",
+   "source": "Booking.com",
+   "price": "₹1,860",
+   "extractedPrice": 1860,
+   "freeCancellation": true,
+   "hotelClass": 3,
+   "overallRating": 4.4,
+   "reviews": 205,
+   "amenities": [
+    "Pool",
+    "Free parking",
+    "Parking",
+    "Free Wi-Fi",
+    "Outdoor pool"
+   ]
+  }
+ ]
+}

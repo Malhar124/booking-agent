@@ -22,6 +22,7 @@ from agent.travel import (
     Offer,
     Scan,
     Travel,
+    stamp,
 )
 from agent.trip import Trip
 from agent.verify import Link, Plan, after, make_plan, rupees, say
@@ -58,6 +59,7 @@ class Tools:
         self.offers: dict[str, Offer] = {}  # its ID -> the offer
         self.notes: list[str] = []  # why a search gave nothing
         self.links: dict[str, Link] = {}  # "flight", "hotel" -> the same search on the site
+        self.limits: set[int] = set()  # the prices that the searches had as limit
         self.left = RUN_CREDITS
         self.no_hotels = False  # the hotel source does not answer
         self.best_day = ""  # the day to search, when no day has a price for both ways
@@ -111,7 +113,7 @@ class Tools:
         """The IDs of these offers. The same offer has one ID in a run."""
         ids = []
         for offer in offers:
-            old = next((i for i, o in self.offers.items() if o == offer), None)
+            old = next((i for i, o in self.offers.items() if o.option == offer.option), None)
             ids.append(old or f"{letter}{sum(i[0] == letter for i in self.offers) + 1}")
             self.offers[ids[-1]] = offer
         return ids
@@ -216,6 +218,7 @@ class Tools:
             "departure_date": say(day),
             "number_stops": str(out.stops),
         }
+        fares = [out, home] if home else [out]
         price, stops, minutes, airlines = out.price, out.stops, out.minutes, [out.airline]
         if home:
             price, stops = price + home.price, max(stops, home.stops)
@@ -237,6 +240,11 @@ class Tools:
             stops=stops,
             time=out.time,
             minutes=minutes,
+            source="Aviasales",
+            seller=" / ".join(dict.fromkeys(f.seller for f in fares if f.seller)),
+            found=min((f.found for f in fares if f.found), default=""),
+            people=people,
+            **stamp(min(f.at for f in fares)),
             open=[f"seats for {people} travellers"] if people > 1 else [],
         )
 
@@ -265,6 +273,7 @@ class Tools:
             args["number_stops"] = str(stops)
         if max_fare is not None:
             args["max_price"] = str(max_fare)
+            self.limits.add(max_fare)
         if "cabin" in trip.must:
             args["seating_class"] = str(trip.must["cabin"].value)
         kind = "SearchRoundtripFlights" if nights else "SearchOnewayFlight"
@@ -324,6 +333,7 @@ class Tools:
             args["wish"] = "; ".join(str(f.value) for f in trip.prefer)
         if max_price is not None:
             args["max_price"] = str(max_price)
+            self.limits.add(max_price)
 
         async def work() -> list[Offer]:
             found = await self.travel.search("SearchHotel", args, cheapest=cheapest)
@@ -351,6 +361,7 @@ class Tools:
 
     def plan(self, flight: Offer | None, hotel: Offer | None) -> Plan:
         plan = make_plan(self.trip, flight, hotel, self.notes, self.links)
+        plan.limits = sorted(self.limits)
         if part := flight or hotel:
             plan.tips = self._tips(part.day)
         return plan
