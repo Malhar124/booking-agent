@@ -98,6 +98,7 @@ NAMES = {
     "SGN": "Ho Chi Minh City, Saigon",
     "WAS": "Washington, Washington DC, Washington D.C., DC",
 }
+ABROAD = {"BJS", "DPS", "IEV", "LAS", "LAX", "MLE", "NYC", "PHL", "RGN", "SFO", "SGN", "WAS"}
 
 
 def plain(name: str) -> str:

@@ -11,6 +11,7 @@ mkdir "$out/agent" "$out/gateway"
 pnpm --dir desk build
 cp -R desk/dist "$out/public"
 cp agent/*.py "$out/agent/"
+cp -R agent/data "$out/agent/data" # tax rates, holidays and airports, not user data
 cp gateway/__init__.py gateway/middleware.py "$out/gateway/"
 cp $here/app.py $here/vercel.json "$out/"
 echo 3.13 >"$out/.python-version"

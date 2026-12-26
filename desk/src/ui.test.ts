@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { solidKey } from "./ui";
+import { shown, solidKey } from "./ui";
 
 describe("solidKey", () => {
   // Each case also sets every later rule, to show that the first rule that applies wins.
@@ -20,4 +20,9 @@ describe("solidKey", () => {
   it("makes Send solid otherwise", () => {
     expect(solidKey(none)).toBe("send");
   });
+});
+
+it("writes a limit in rupees with Indian groups", () => {
+  expect(shown("max_price", "120000", "₹")).toBe("₹1,20,000");
+  expect(shown("max_price", "120000", "$")).toBe("$120,000");
 });

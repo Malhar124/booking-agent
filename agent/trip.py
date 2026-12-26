@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from agent.cities import cities_in, known_city, said_cities
 from agent.dates import COUNTS, to_count, to_date, trip_days
+from agent.money import money
 from agent.words import denied, free_wishes, price_limits, split_wish, stops_said
 
 AIRLINES = ("IndiGo", "Air India Express", "Air India", "Akasa Air", "SpiceJet", "Star Air")
@@ -253,7 +254,7 @@ def _valid(name: str, value: object, today: date) -> Value:
         low, high = NUMBERS[name]
         n = value if isinstance(value, int | float) and not isinstance(value, bool) else low - 1
         if not low <= n <= high or (name != "min_rating" and n != int(n)):
-            raise Refused(f"Give a number from {low} to {high:,}.")
+            raise Refused(f"Give a number from {low} to {money(high, 'INR')[1:]}.")
         return float(n) if name == "min_rating" else int(n)
     if name in TIMES:
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value)):

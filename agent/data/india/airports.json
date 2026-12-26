@@ -1,0 +1,5 @@
+{
+  "about": "The cities in India with more than one airport for airlines: city code -> its airports.",
+  "checked": "2026-12-17",
+  "airports": {"DEL": ["DEL", "DXN"], "BOM": ["BOM", "NMI"], "GOI": ["GOI", "GOX"]}
+}

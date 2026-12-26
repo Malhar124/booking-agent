@@ -1,0 +1,12 @@
+{
+  "about": "GST on a hotel room, by the price of one room for one night before tax. A new rate is a new item with its first day.",
+  "sources": [
+    "Notification 15/2025-Central Tax (Rate): 5% up to 7,500, 18% above, from 2025-09-22",
+    "Rooms up to 1,000 have no exemption since 2022-07-18 (Notification 04/2022): https://taxguru.in/goods-and-service-tax/hospitality-sector-account-gst-2-0-practical-faqs.html",
+    "https://www.bajajfinserv.in/all-about-gst-on-hotel-rooms says that they are exempt. The text of the notification was not read."
+  ],
+  "checked": "2026-12-26",
+  "rates": [
+    {"from": "2025-09-22", "bands": [{"up_to": 7500, "percent": 5}, {"up_to": null, "percent": 18}]}
+  ]
+}

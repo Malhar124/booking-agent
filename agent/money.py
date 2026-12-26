@@ -22,7 +22,11 @@ UNITS = {"k": 1_000, "t": 1_000, "l": 100_000}
 
 
 def money(n: float, currency: Currency) -> str:
-    return f"{SYMBOLS[currency]}{round(n):,}"
+    text = f"{round(n):,}"
+    if currency == "INR":  # 1,20,000: groups of two before the last three digits
+        text = re.sub(r"(?<=\d)(?=(?:\d\d)+\d{3}$)", ",", str(round(n)))
+        text = re.sub(r"(?<=\d)(?=\d{3}$)", ",", text)
+    return SYMBOLS[currency] + text
 
 
 def digits(said: str) -> str:

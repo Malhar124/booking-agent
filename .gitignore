@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 .env
-data/
+/data/
 .hypothesis/
 .mypy_cache/
 .pytest_cache/
