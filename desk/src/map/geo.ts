@@ -133,14 +133,8 @@ export function fit(places: Place[], box: Box): View {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - rise, k };
 }
 
-const INDIA = { x: 47750, y: 28600, w: 6400, h: 6600 }; // the middle and the size, with some sea around it
-
-/** India, for the first screen: the app finds trips there. */
-export const home = (box: Box): View => ({
-  x: INDIA.x,
-  y: INDIA.y,
-  k: Math.min(box.w / INDIA.w, box.h / INDIA.h),
-});
+/** The whole world, for the first screen. */
+export const world = (box: Box): View => ({ x: SIZE * 0.42, y: SIZE * 0.365, k: Math.max(box.w, box.h) / SIZE });
 
 /**
  * A flight from one view to another that zooms out, moves, and zooms in, at a speed that looks

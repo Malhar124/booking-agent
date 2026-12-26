@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { citiesOf } from "./Map";
-import { type CityRow, SIZE, findCity, fit, flight, home, shortWay } from "./geo";
+import { type CityRow, SIZE, findCity, fit, flight, shortWay } from "./geo";
 
 const rows = JSON.parse(readFileSync(join(import.meta.dirname, "cities.json"), "utf8")) as CityRow[];
 /** Map units to degrees, to check a place against an atlas. */
@@ -88,20 +88,6 @@ describe("the view", () => {
       const places = [tokyo, shortWay(tokyo, la)];
       const v = fit(places, box);
       for (const p of places) {
-        expect(Math.abs((p.x - v.x) * v.k)).toBeLessThan(box.w / 2);
-        expect(Math.abs((p.y - v.y) * v.k)).toBeLessThan(box.h / 2);
-      }
-    }
-  });
-
-  it("opens on the whole of India, on a desktop and on a small phone", () => {
-    const ends = ["Srinagar", "Dibrugarh", "Thiruvananthapuram", "Jamnagar"].map((n) => findCity(rows, n)!);
-    for (const box of [
-      { x: 490, y: 0, w: 950, h: 900 },
-      { x: 0, y: 0, w: 320, h: 160 },
-    ]) {
-      const v = home(box);
-      for (const p of ends) {
         expect(Math.abs((p.x - v.x) * v.k)).toBeLessThan(box.w / 2);
         expect(Math.abs((p.y - v.y) * v.k)).toBeLessThan(box.h / 2);
       }

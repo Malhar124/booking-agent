@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { type Offer, type Plan, type Trip, isSafe } from "./api";
-import { Checks, OpenLink, about, stops } from "./Results";
+import { Checks, OpenLink, about } from "./Results";
 import { type Ask, FlightKeys, SellerList, Sources } from "./Sources";
 import { sayDate } from "./Trip";
 import { rupees } from "./TripPanel";
-import { ON_WHITE, OUTLINE, SUMMARY, nameOf } from "./ui";
+import { ON_WHITE, OUTLINE, nameOf } from "./ui";
 
 const SOURCES: Record<string, string> = {
   Aviasales: "Flight prices that Aviasales users found in the last 48 hours.",
@@ -44,56 +44,11 @@ function after(day: string, nights: number): string {
   return new Date(y, m - 1, d + nights).toLocaleDateString("en-CA"); // YYYY-MM-DD
 }
 
-/** The two round cuts at a tear line. They have the tone of the panel, so they look like holes. */
-const CUTS =
-  "not-first:relative not-first:before:absolute not-first:before:-top-2.25 not-first:before:-left-2 not-first:before:size-4 not-first:before:rounded-full not-first:before:bg-blue not-first:after:absolute not-first:after:-top-2.25 not-first:after:-right-2 not-first:after:size-4 not-first:after:rounded-full not-first:after:bg-blue";
-
-function Leg({ name, time, how }: { name: string; time?: string; how: string }) {
-  return (
-    <div role="group" aria-label={name} className="min-w-0">
-      <p className="text-small">{name}</p>
-      {time && <p className="text-data font-semibold">{time}</p>}
-      <p className="text-small">{how}</p>
-    </div>
-  );
-}
-
-/** The way as on a boarding pass. The line has a dot for each stop on the way out. */
-function Way({ o }: { o: Offer["option"] }) {
-  const [from, to, n] = [o.origin_airport, o.destination_airport, o.number_stops];
-  const known = (stop?: string) => (stop ? stops(stop) : "Stops: see site");
-  return (
-    <div className="space-y-2">
-      {from && to && (
-        <p className="flex items-center gap-3 text-title font-bold tracking-tight">
-          {from}
-          <span className="sr-only"> to </span>
-          <span aria-hidden="true" className="flex h-0.5 min-w-0 grow items-center justify-evenly bg-blue">
-            {Array.from({ length: Math.min(Number(n) || 0, 3) }, (_, i) => (
-              <span key={i} className="size-3 rounded-full border-2 border-blue bg-white" />
-            ))}
-          </span>
-          {to}
-        </p>
-      )}
-      <div className="grid grid-cols-2 gap-4">
-        <Leg name="Out" time={o.outbound_departure_time} how={known(n)} />
-        {/* The source does not name the airports of the way back: they can be others. */}
-        {o.return_flight ? (
-          <Leg name="Return" how={o.return_flight} />
-        ) : (
-          o.inbound_departure_time && <Leg name="Return" time={o.inbound_departure_time} how={known(o.return_stops)} />
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** One part of the trip: what, when, for how much, and the key to the site that sells it. */
 export function Part({ offer, people }: { offer: Offer; people: number }) {
   const { option: o, kind, day, nights } = offer;
   const { departure_date: _, return_date: __, ...rest } = o; // the line with the days says them
-  const flies = Boolean(o.outbound_departure_time);
+  const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean).join(" / ");
   const stay = `${nights} ${nights === 1 ? "night" : "nights"}`;
   const when = [sayDate(day), nights > 0 && sayDate(after(day, nights))].filter(Boolean).join(" to ");
   const per =
@@ -101,29 +56,28 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
       ? `a night${o.price_per_night?.endsWith("before taxes") ? ", before taxes" : ""}`
       : [people > 1 && `for ${people} travellers`, nights > 0 && "both ways"].filter(Boolean).join(", ");
   return (
-    <section aria-label={kind === "hotel" ? "Hotel" : "Flight"} className={`${CUTS} space-y-3 p-4`}>
+    <section aria-label={kind === "hotel" ? "Hotel" : "Flight"} className="space-y-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <div className="min-w-0 grow basis-32 break-words">
+        <div className="min-w-0 grow basis-40 break-words">
           <h3 className="font-semibold">{nameOf(o)}</h3>
           <p className="text-small">{kind === "hotel" ? `${when}, ${stay}` : when}</p>
-          {!flies &&
-            about(rest)
-              .filter(Boolean)
-              .map((line) => (
-                <p key={line} className="text-small">
-                  {line}
-                </p>
-              ))}
+          {times && <p className="text-small">Leaves at {times}</p>}
+          {about(rest)
+            .filter(Boolean)
+            .map((line) => (
+              <p key={line} className="text-small">
+                {line}
+              </p>
+            ))}
           {o.tickets && <p className="text-small first-letter:uppercase">{o.tickets}</p>}
         </div>
         {offer.price !== null && (
           <p className="ml-auto shrink-0 text-right">
             <span className="block text-data font-semibold">{rupees(offer.price)}</span>
-            {per && <span className="ml-auto block max-w-28 text-small text-balance">{per}</span>}
+            {per && <span className="block text-small">{per}</span>}
           </p>
         )}
       </div>
-      {flies && <Way o={o} />}
       {sourceOf(offer) && <p className="text-small">{sourceOf(offer)}</p>}
       {!(o.link && isSafe(o.link)) && (
         <p className="text-small">
@@ -150,7 +104,7 @@ function Lines({ title, lines }: { title: string; lines?: string[] }) {
   return (
     <section aria-label={title}>
       <h3 className="font-semibold">{title}</h3>
-      <ul className="mt-1 space-y-2">
+      <ul>
         {lines.map((line) => (
           <li key={line} className="text-pretty">
             {line}
@@ -190,7 +144,7 @@ export function PlanView(props: {
             <Part key={o.kind} offer={o} people={people} />
           ))}
           {plan.total !== null && (
-            <p className={`${CUTS} flex items-baseline justify-between gap-4 p-4 font-semibold`}>
+            <p className="flex items-baseline justify-between gap-4 p-4 font-semibold">
               <span>
                 Total
                 {taxed && (
@@ -224,14 +178,20 @@ export function PlanView(props: {
       {plan.links.map((l) => (
         <OpenLink key={l.url} link={l} solid={parts.length === 0} />
       ))}
-      <Lines title="Good to know" lines={plan.tips} />
+      {plan.tips?.map((t) => (
+        <p key={t} className="text-pretty">
+          {t}
+        </p>
+      ))}
       {(plan.checks.length > 0 || parts.length > 0) && (
         <details open>
-          <summary className={SUMMARY}>Why this plan</summary>
-          <div className="space-y-4 pb-4">
+          <summary className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
+            Why this plan
+          </summary>
+          <div className="space-y-4">
             {plan.checks.length > 0 && <Checks checks={plan.checks} />}
             {plan.lines && plan.lines.length > 0 && plan.total !== null && (
-              <table className="w-full text-small tabular-nums">
+              <table className="w-full text-small">
                 <caption className="text-left font-semibold">How the total is calculated</caption>
                 <tbody>
                   {[...plan.lines, { text: "Total", amount: plan.total }].map((l) => (

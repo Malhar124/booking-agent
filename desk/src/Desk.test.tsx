@@ -119,43 +119,6 @@ describe("Desk", () => {
     expect(calls()).toEqual([["POST", "/v1/agent/runs", { message: "Delhi to Goa in January", trip_id: null }]]);
   });
 
-  it("shows a flight as a boarding pass, and says nothing about the airports of the way back", async () => {
-    const both = { inbound_departure_time: "11:45", return_stops: "1", tickets: "two single tickets" };
-    const flight = { ...FLIGHT, option: { ...FLIGHT.option, ...both } };
-    stubFetch(sse(begin(), done({ flight })));
-    render(<App />);
-    await say("Delhi to Goa");
-    const pass = await screen.findByRole("region", { name: "Flight" });
-    expect(pass).toHaveTextContent("DEL to GOI");
-    expect(pass).not.toHaveTextContent("GOI to DEL"); // the source does not say it
-    expect(within(pass).getByRole("group", { name: "Out" })).toHaveTextContent("Out19:55Nonstop");
-    expect(within(pass).getByRole("group", { name: "Return" })).toHaveTextContent("Return11:451 stop");
-    expect(pass).toHaveTextContent("two single tickets");
-  });
-
-  it("says what is not known about the way back", async () => {
-    const back = (more: object) => ({ ...FLIGHT, option: { ...FLIGHT.option, ...more } });
-    stubFetch(
-      sse(begin(), done({ flight: back({ inbound_departure_time: "11:45" }) })),
-      sse(begin(), done({ flight: back({ return_flight: "choose it on Google Flights" }) })),
-    );
-    render(<App />);
-    await say("Delhi to Goa");
-    expect(await screen.findByRole("group", { name: "Return" })).toHaveTextContent("Return11:45Stops: see site");
-    await say("again");
-    expect(await screen.findByText("choose it on Google Flights")).toBeVisible();
-  });
-
-  it("shows a flight with no airports in lines", async () => {
-    const { origin_airport: _, destination_airport: __, ...option } = FLIGHT.option;
-    stubFetch(sse(begin(), done({ flight: { ...FLIGHT, option } })));
-    render(<App />);
-    await say("Delhi to Goa");
-    const pass = await screen.findByRole("region", { name: "Flight" });
-    expect(pass).toHaveTextContent("19:55Nonstop");
-    expect(pass).not.toHaveTextContent("undefined");
-  });
-
   it("shows the hotel tax in the total, and the tips", async () => {
     stubFetch(sse(begin(), done({ total: 25460, tax: 450, tips: ["January 26th is a holiday: Republic Day."] })));
     render(<App />);

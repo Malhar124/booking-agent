@@ -1,6 +1,6 @@
 // Draws the map on two canvases: the world, redrawn only while the view moves, and the trip on top.
 // Nothing runs between movements: the local model needs the GPU.
-import { type Box, type Place, SIZE, type View, fit, flight, home, shortWay } from "./geo";
+import { type Box, type Place, SIZE, type View, fit, flight, shortWay, world } from "./geo";
 
 type Layer = { path: Path2D; box: [number, number, number, number] }[];
 export interface Shapes {
@@ -11,7 +11,7 @@ export interface Shapes {
   states: number[][];
 }
 export interface Trip {
-  places: Place[]; // none: India; one: a city; two: a flight
+  places: Place[]; // none: the whole world; one: a city; two: a flight
   back: boolean; // a round trip has a second line
 }
 
@@ -161,7 +161,7 @@ export class Atlas {
   }
 
   private target(): View {
-    return this.trip.places.length ? fit(this.trip.places, this.box) : home(this.box);
+    return this.trip.places.length ? fit(this.trip.places, this.box) : world(this.box);
   }
 
   /** Starts a flight and returns its time. A flight that still runs is left from where it is. */

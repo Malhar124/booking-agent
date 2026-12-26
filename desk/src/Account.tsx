@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { type TripRow, accountApi } from "./api";
 import { days, title } from "./TripPanel";
-import { ROW, ROWS, TEXT_KEY } from "./ui";
+import { TEXT_KEY } from "./ui";
 
 /** On the first screen: the trips of this user, and the way out. */
 export function Account(props: { email: string; onOpen: (id: string) => void; onOut: () => void }) {
@@ -36,10 +36,14 @@ export function Account(props: { email: string; onOpen: (id: string) => void; on
       {trips.length > 0 && (
         <>
           <h3 className="font-bold">Your trips</h3>
-          <ul aria-label="Your trips" className={ROWS}>
+          <ul aria-label="Your trips" className="-mx-3 space-y-1">
             {trips.map(({ trip_id, trip }) => (
               <li key={trip_id}>
-                <button type="button" className={ROW} onClick={() => onOpen(trip_id)}>
+                <button
+                  type="button"
+                  className="min-h-13 w-full rounded-xl px-3 py-2 text-left hover:bg-white hover:text-blue active:bg-white active:text-blue"
+                  onClick={() => onOpen(trip_id)}
+                >
                   <span className="block font-semibold">{title(trip)}</span>
                   {trip.date_from && (
                     <span className="block text-small">

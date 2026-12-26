@@ -73,15 +73,6 @@
   label:has(> input) {
     cursor: pointer;
   }
-  summary::after {
-    font-size: var(--text-data);
-    content: "+";
-    content: "+" / ""; /* a screen reader says open or closed itself */
-  }
-  details[open] > summary::after {
-    content: "\2212";
-    content: "\2212" / "";
-  }
   a,
   button,
   summary,

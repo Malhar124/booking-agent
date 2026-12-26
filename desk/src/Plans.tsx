@@ -3,7 +3,7 @@ import { COSTS, type Cost, type Plan, type Trip } from "./api";
 import { PlanView } from "./PlanView";
 import type { Ask } from "./Sources";
 import { type Change, rupees } from "./TripPanel";
-import { OUTLINE, SUMMARY } from "./ui";
+import { OUTLINE } from "./ui";
 
 const WORTH: [Cost, string][] = [
   ["stop", "One stop less, for each traveller"],
@@ -21,14 +21,16 @@ function Priorities({ trip, onSave }: { trip: Trip; onSave: (changes: Change[]) 
   const changes = asked.filter(([c]) => now[c] !== before(c)).map(([c]): Change => [`cost_${c}`, now[c]]);
   return (
     <details>
-      <summary className={SUMMARY}>What matters to you</summary>
-      <div className="space-y-3 pb-4">
+      <summary className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
+        What matters to you
+      </summary>
+      <div className="space-y-3">
         <p>How much more do you pay for these?</p>
         {asked.map(([c, label]) => (
           <label key={c} className="block text-small">
             <span className="flex justify-between gap-4">
               {label}
-              <span className="font-semibold tabular-nums">{rupees(now[c])}</span>
+              <span className="font-semibold">{rupees(now[c])}</span>
             </span>
             <input
               type="range"
