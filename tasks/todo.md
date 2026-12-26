@@ -102,5 +102,7 @@
 - [ ] 67. Phase D: "morning flight" as a cost and not a limit, and the travel time of paid flight answers. (S)
 - [x] 68. Phase E: the solver sees no seller, the source line, "Other sellers" (ADR-022). Tests. (M)
 - [x] 69. Phase E: the seller list with one real answer (45 credits). It found that the airline itself was dropped: fixed. (S)
+- [x] 70. Phase F: login by link, the trips of an account, limits for each user, delete account (ADR-023). Tests. (M)
+- [ ] 71. Phase G, before a public address: send the link by email, limit the links for each network address, and use a hosted database. (M)
 
 ### Checkpoint F: the script stays at 97 of 100 with the hotel tax in the budget.

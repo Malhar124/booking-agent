@@ -192,7 +192,10 @@ services (train split).
   message with no known topic word needs two calls. On a busy computer (load average 32) one answer
   took 40 s.
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
-- **No login:** each program accepts requests from this computer only. Do not put one on a network
+- **Accounts** are off. `LOGIN=email` gives each user a login link, their own trips and their own
+  limits. The link goes to the log of the agent, not to a mailbox, so it works on this computer only
+  ([ADR-023](docs/decisions/023-accounts.md)).
+- **No login:** by default, each program accepts requests from this computer only. Do not put one on a network
   without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel, in
   use since 2026-12-17, and for a server of your own, not yet used.
 - **On Vercel:** there is no lasting disk. A trip and the count of paid credits are lost when the
