@@ -9,7 +9,7 @@ want     what must be true of the answer. score.py checks it against the world:
          flight  from, to, first and last day to leave, nights (None: one way), max_stops,
                  not_airline, max_fare (all people), cheap (1.05: the best free price, or 5% more)
          hotel   city, stars (at least), wifi, amenity, max_night, min_rating, day, nights
-         people, total_max (flights of all people, and the hotel before taxes)
+         people, total_max (flights of all people, and the hotel with its tax)
 words    "own", or "other": the same goal in the words of another writer (other_words.json, from
          gemini-3.5-flash on 2026-12-17, compared by hand). The author of the goals also wrote the
          rules that read them, so "own" alone is too kind.

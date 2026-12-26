@@ -36,13 +36,13 @@ async def test_a_trip_leaves_on_the_cheapest_day_and_the_hotel_takes_the_rest():
     assert world.credits == 10  # the days were free
     assert [(c.wish, c.result) for c in got.checks] == [
         ("seats for 2 travellers", "not checked"),  # the free price is for 1 adult
-        ("a total of at most ₹45,000 before taxes", "met"),
+        ("a total of at most ₹45,000", "met"),
     ]
 
 
 async def test_no_plan_fits_so_the_nearest_one_comes_with_the_difference():
     got, world = await plan("Delhi to Goa, 2 people, 3 nights in January, under ₹15,000, hotel")
-    assert got.text.startswith("No plan that I found has a total of at most ₹15,000 before taxes.")
+    assert got.text.startswith("No plan that I found has a total of at most ₹15,000.")
     assert f"₹{got.total - 15000:,} more than your budget" in got.text
     assert world.credits <= 45
 
@@ -116,3 +116,13 @@ async def test_the_open_check_of_a_flight_stays_when_a_later_search_finds_nothin
 async def test_a_free_round_trip_is_two_single_tickets_and_the_answer_says_so():
     got, _ = await plan("Delhi to Goa and back, 3 nights from January 18th")
     assert "(two single tickets)" in got.text
+
+
+async def test_the_tips_name_the_holiday_the_leave_and_the_train():
+    got, _ = await plan("Delhi to Goa from January 24th for 3 nights")
+    assert got.tips == [
+        "January 26th is a holiday: Republic Day.",
+        "Train: not checked. See IRCTC. Booking opened on November 25th.",
+    ]
+    got, _ = await plan("Delhi to Goa in January for 3 nights")
+    assert "Republic Day is Tuesday January 26th. Take Monday off and get 4 days." in got.tips

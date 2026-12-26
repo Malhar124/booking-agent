@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any, TypeVar
 
+from agent import india
 from agent.travel import (
     AVIASALES,
     CREDITS,
@@ -349,4 +350,21 @@ class Tools:
     # --- The plan ---------------------------------------------------------------------------
 
     def plan(self, flight: Offer | None, hotel: Offer | None) -> Plan:
-        return make_plan(self.trip, flight, hotel, self.notes, self.links)
+        plan = make_plan(self.trip, flight, hotel, self.notes, self.links)
+        if part := flight or hotel:
+            plan.tips = self._tips(part.day)
+        return plan
+
+    def _tips(self, day: str) -> list[str]:
+        """What a traveller in India wants to know about the days, and that code can prove."""
+        trip, tips = self.trip, []
+        for at in [after(day, n) for n in range(self.nights + 1)]:
+            if name := india.holiday(at):
+                tips.append(f"{say(at)} is a holiday: {name}.")
+        if trip.date_from and trip.date_to and trip.date_from.value != trip.date_to.value:
+            first, last = str(trip.date_from.value), str(trip.date_to.value)
+            tips += filter(None, [india.leave_tip(first, last, self.nights)])
+        ends = [str(f.value) for f in (trip.origin, trip.destination) if f]
+        if trip.wants_flight and all(india.is_in_india(c) for c in ends):
+            tips.append(india.train_tip(day, self.travel.today()))
+        return tips

@@ -178,7 +178,9 @@ export interface Plan {
   links: Link[];
   flight: Offer | null;
   hotel: Offer | null;
-  total: number | null;
+  total: number | null; // with `tax`
+  tax?: number | null; // the hotel tax that code added: an estimate. A saved plan can lack it
+  tips?: string[]; // holidays and trains
   checks: Check[];
 }
 

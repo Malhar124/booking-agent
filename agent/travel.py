@@ -25,6 +25,7 @@ import httpx
 import structlog
 from pydantic import BaseModel, Field, ValidationError
 
+from agent import india
 from agent.cities import KNOWN, known_city, plain
 from agent.dates import say_date, to_count, to_date
 from agent.money import Currency, money
@@ -712,6 +713,8 @@ class Travel:
 
     async def _airports(self, http: httpx.AsyncClient, city: City) -> str:
         """The airports of a city, "JFK,EWR,LGA": Google Flights takes no city code ("NYC")."""
+        if city.code in {code for code, _ in KNOWN.values()} and (own := india.airports(city.code)):
+            return ",".join(own)
         try:
             asked = {"term": city.name, "locale": "en", "types[]": "airport"}
             r = await http.get(PLACES, params=asked)

@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, Field
 
+from agent import india
 from agent.dates import say_date
 from agent.money import money
 from agent.travel import BEFORE_TAXES, Check, Offer, name_wish, offers_wish
@@ -31,14 +32,20 @@ class Plan(BaseModel):
     ask: TripField | None = None
     flight: Offer | None = None
     hotel: Offer | None = None
-    total: int | None = None  # for all people, with the hotel before its taxes
+    total: int | None = None  # for all people, with `tax`
+    # The hotel tax in `total` that code added: an estimate. None: the price may have it, or no rate
+    # is known.
+    tax: int | None = None
+    tips: list[str] = Field(default_factory=list)  # holidays and trains: not about the offers
     checks: list[Check] = Field(default_factory=list)
 
     @property
     def price(self) -> int | None:
-        """What a cheaper plan must beat: the total, or the price of its only part."""
+        """What a cheaper plan must beat: the total, or the price of its only part (one night)."""
+        if self.flight and self.hotel:
+            return self.total
         part = self.flight or self.hotel
-        return self.total or (part.price if part else None)
+        return part.price if part else None
 
     @property
     def missed(self) -> list[str]:
@@ -57,9 +64,20 @@ def say(day: str) -> str:
     return say_date(date.fromisoformat(day))
 
 
+def hotel_tax(trip: Trip, hotel: Offer | None) -> int | None:
+    """The GST for all rooms and nights, when the source gives a price before taxes. None: nothing
+    to add, or no rate is known."""
+    if not hotel or not hotel.price or not _before_taxes(hotel):
+        return None
+    if not trip.destination or not india.is_in_india(str(trip.destination.value)):
+        return None
+    tax = india.room_tax(hotel.price, hotel.day)
+    return None if tax is None else tax * trip.rooms * hotel.nights
+
+
 def total(trip: Trip, flight: Offer | None, hotel: Offer | None) -> int | None:
-    """The flights of all people, and the rooms for all nights, when the trip wants them. None: a
-    part has no price."""
+    """The flights of all people, and the rooms for all nights with their tax, when the trip wants
+    them. None: a part has no price."""
     fare = rooms = 0
     if trip.wants_flight:
         if not flight or not flight.price:
@@ -68,7 +86,7 @@ def total(trip: Trip, flight: Offer | None, hotel: Offer | None) -> int | None:
     if trip.hotel:
         if not hotel or not hotel.price:
             return None
-        rooms = hotel.price * trip.rooms * hotel.nights
+        rooms = hotel.price * trip.rooms * hotel.nights + (hotel_tax(trip, hotel) or 0)
     return fare + rooms
 
 
@@ -132,6 +150,8 @@ def _hotel(trip: Trip, offer: Offer | None) -> Iterator[Check]:
         yield _is("a hotel", False)
         return
     must = trip.must
+    if offer.price and not _before_taxes(offer):
+        yield _is("the hotel tax in the price", None)  # the source does not say it
     if "stars" in must:
         stars = int(must["stars"].value)
         met = None if offer.stars is None else offer.stars >= stars
@@ -150,14 +170,23 @@ def _hotel(trip: Trip, offer: Offer | None) -> Iterator[Check]:
         yield _is(str(fact.value), offers_wish(offer.amenities, str(fact.value)) or None)
 
 
+def _before_taxes(hotel: Offer) -> bool:
+    return hotel.option.get("price_per_night", "").endswith(BEFORE_TAXES)
+
+
 def _net(hotel: Offer) -> str:
-    return BEFORE_TAXES if hotel.option.get("price_per_night", "").endswith(BEFORE_TAXES) else ""
+    return BEFORE_TAXES if _before_taxes(hotel) else ""
+
+
+def _total_net(trip: Trip, hotel: Offer | None) -> str:
+    """ " before taxes" when the total has no hotel tax."""
+    return _net(hotel) if hotel and hotel_tax(trip, hotel) is None else ""
 
 
 def _budget(trip: Trip, flight: Offer | None, hotel: Offer | None) -> Iterator[Check]:
     if trip.budget_inr and (flight or hotel):
         most, cost = int(trip.budget_inr.value), total(trip, flight, hotel)
-        net = _net(hotel) if hotel else ""
+        net = _total_net(trip, hotel)
         yield _is(f"a total of at most {rupees(most)}{net}", None if cost is None else cost <= most)
 
 
@@ -172,7 +201,9 @@ def make_plan(
     the site, by "flight" and "hotel"."""
     plan = Plan(text="", flight=flight, hotel=hotel, checks=verify(trip, flight, hotel))
     cost = total(trip, flight, hotel)
-    plan.total = cost if flight and hotel else None  # for one part, its price says it
+    plan.tax = hotel_tax(trip, hotel)
+    # For a flight alone, its price says it.
+    plan.total = cost if hotel and (flight or not trip.wants_flight) else None
     lost = {"flight": trip.wants_flight and not flight, "hotel": bool(trip.hotel) and not hotel}
     lines = []
     if flight or hotel:
@@ -198,7 +229,8 @@ def make_plan(
             f"{price}, for a night."
         )
     if plan.total is not None and hotel:
-        net = f"{BEFORE_TAXES} of the hotel" if _net(hotel) else ""
+        net = f"{BEFORE_TAXES} of the hotel" if _total_net(trip, hotel) else ""
+        net = f", with about {rupees(plan.tax)} hotel tax" if plan.tax is not None else net
         lines.append(f"In total: {rupees(plan.total)}{net}.")
     if trip.budget_inr and cost is not None and (over := cost - int(trip.budget_inr.value)) > 0:
         plan.notes.append(f"That is {rupees(over)} more than your budget.")

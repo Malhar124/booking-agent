@@ -17,8 +17,9 @@ def flight(**facts):
 
 def hotel(**facts):
     option = {"hotel_name": "Sea", "price_per_night": "₹3,000 before taxes"}
-    base = {"price": 3000, "day": "2027-01-14", "nights": 3, "stars": 4, "rating": 4.2}
-    return Offer(kind="hotel", option=option, **(base | facts))
+    base = {"option": option, "price": 3000, "day": "2027-01-14", "nights": 3}
+    base |= {"stars": 4, "rating": 4.2}
+    return Offer(kind="hotel", **(base | facts))
 
 
 def results(said, *offers):
@@ -78,15 +79,15 @@ def test_each_wish_about_a_hotel(said, facts, wish, result):
 
 def test_the_total_has_all_rooms_and_nights():
     trip = read("Delhi to Goa, 3 people, 3 nights from January 14th, hotel, 33000", Trip(), TODAY)
-    assert total(trip, flight(price=15000, nights=3), hotel()) == 15000 + 3000 * 2 * 3
+    assert total(trip, flight(price=15000, nights=3), hotel()) == 15000 + (3000 + 150) * 2 * 3
     assert total(trip, flight(price=15000, nights=3), hotel(price=None)) is None
 
 
 def test_a_plan_over_the_budget_says_by_how_much():
     said = "Delhi to Goa, 3 nights from January 14th, hotel, total under ₹10,000"
     plan = make_plan(read(said, Trip(), TODAY), flight(nights=3), hotel(), [])
-    assert plan.missed == ["a total of at most ₹10,000 before taxes"]
-    assert "That is ₹4,000 more than your budget." in plan.text
+    assert plan.missed == ["a total of at most ₹10,000"]
+    assert "That is ₹4,450 more than your budget." in plan.text
 
 
 def test_a_part_that_was_not_found_is_not_met():
@@ -101,8 +102,8 @@ def test_a_part_that_was_not_found_is_not_met():
     [
         (FLY, (flight(), None), "met"),
         (FLY, (flight(price=9001), None), "not met"),
-        (STAY, (None, hotel(price=3001)), "not met"),
-        (STAY, (None, hotel()), "met"),
+        (STAY, (None, hotel(price=2858)), "not met"),
+        (STAY, (None, hotel(price=2857)), "met"),  # with 5% tax: 3000 a night,
         (FLY + ", 3 nights, with a hotel", (flight(nights=3), None), "not checked"),
     ],
 )
@@ -119,3 +120,26 @@ def test_the_lead_says_only_what_is_known():
     assert lost.lead == "I found no hotel with a price."
     both = make_plan(trip, flight(nights=3, stops=1), None, [])
     assert both.lead == "I found no hotel with a price. No plan that I found has nonstop."
+
+
+@pytest.mark.parametrize("price, tax", [(7500, 375), (7600, 1368)])
+def test_the_hotel_tax_is_added_once_and_named(price, tax):
+    option = {"hotel_name": "Sea", "price_per_night": f"₹{price:,} before taxes"}
+    trip = read("Delhi to Goa, 3 people, 3 nights from January 14th, hotel", Trip(), TODAY)
+    plan = make_plan(trip, flight(nights=3), hotel(price=price, option=option), [])
+    assert plan.tax == tax * 2 * 3
+    assert plan.total == 5000 + (price + tax) * 2 * 3
+    assert f"with about ₹{plan.tax:,} hotel tax" in plan.text
+
+
+def test_no_tax_is_added_when_the_source_does_not_say_that_it_is_missing():
+    option = {"hotel_name": "Sea", "price_per_night": "₹3,000"}
+    plan = make_plan(read(STAY, Trip(), TODAY), None, hotel(option=option), [])
+    assert (plan.tax, plan.total) == (None, 9000)
+    assert "the hotel tax in the price" in [c.wish for c in plan.checks if c.result != "met"]
+
+
+def test_a_hotel_abroad_gets_no_indian_tax():
+    trip = read("A hotel in Bali from January 14th for 3 nights", Trip(), TODAY)
+    plan = make_plan(trip, None, hotel(), [])
+    assert plan.tax is None and "before taxes of the hotel" in plan.text

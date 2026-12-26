@@ -70,7 +70,8 @@ export function PlanView({ plan, trip }: { plan: Plan; trip: Trip }) {
   const source = plan.flight && SOURCES[plan.flight.option.site ?? ""];
   const unsure = plan.checks.some((c) => c.result === "not checked");
   const fits = unsure ? "This plan meets every limit that I could check." : "This plan meets all your limits.";
-  const net = plan.hotel?.option.price_per_night?.endsWith("before taxes");
+  const taxed = plan.tax != null;
+  const net = !taxed && plan.hotel?.option.price_per_night?.endsWith("before taxes");
   return (
     <div className="space-y-4">
       <p className="animate-wipe text-pretty">
@@ -85,6 +86,9 @@ export function PlanView({ plan, trip }: { plan: Plan; trip: Trip }) {
             <p className="flex items-baseline justify-between gap-4 p-4 font-semibold">
               <span>
                 Total
+                {taxed && (
+                  <span className="block text-small font-normal">with about {rupees(plan.tax!)} hotel tax</span>
+                )}
                 {net && <span className="block text-small font-normal">before the taxes of the hotel</span>}
               </span>
               <span className="text-title">{rupees(plan.total)}</span>
@@ -99,6 +103,11 @@ export function PlanView({ plan, trip }: { plan: Plan; trip: Trip }) {
       ))}
       {plan.links.map((l) => (
         <OpenLink key={l.url} link={l} solid={parts.length === 0} />
+      ))}
+      {plan.tips?.map((t) => (
+        <p key={t} className="text-pretty">
+          {t}
+        </p>
       ))}
       {plan.checks.length > 0 && <Checks checks={plan.checks} />}
       {parts.length > 0 && (

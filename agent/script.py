@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from statistics import median
 
+from agent import india
 from agent.tools import Stopped, Tools
 from agent.travel import Offer
 from agent.trip import Trip, TripField, missing
-from agent.verify import Plan, verify
+from agent.verify import Plan, total, verify
 
 QUESTIONS: dict[TripField, str] = {
     "origin": "Which city do you leave from?",
@@ -65,7 +66,8 @@ class Script:
         fare = (self.flight.price or 0) if self.flight else 0
         await self._hotel(day, fare)
         if trip.budget_inr and self.flight and self.hotel and self.hotel.price:
-            left = int(trip.budget_inr.value) - self.hotel.price * trip.rooms * t.nights
+            stay = (total(trip, self.flight, self.hotel) or 0) - fare
+            left = int(trip.budget_inr.value) - stay
             if fare > left:  # not all prices are free: a paid search can find a lower one
                 self.flight = await self._one_day(day, left) or self.flight
 
@@ -102,6 +104,8 @@ class Script:
         limit = t.must("max_night")
         if trip.budget_inr:
             left = max(int(trip.budget_inr.value) - fare, 0) // (t.nights * trip.rooms)
+            if trip.destination and india.is_in_india(str(trip.destination.value)):
+                left = india.before_tax(left, day)  # the source filters on the price before tax
             limit = min(left, limit) if limit else left
         if limit:
             self.hotel = best_hotel(trip, await t.hotels(day, max_price=limit), limited=True)

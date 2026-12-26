@@ -74,10 +74,12 @@ def broken(want: Json, flight: Json | None, hotel: Json | None) -> dict[str, str
 
 
 def total_of(want: Json, flight: Json | None, hotel: Json | None) -> int:
-    """The flights of all people, and the hotel for all nights, with 2 people in a room."""
+    """The flights of all people, and the hotel for all nights with its tax, 2 people in a room."""
     people = want["people"]
     nights = (want.get("flight") or {}).get("nights") or (want.get("hotel") or {}).get("nights", 0)
-    night = hotel["price"] * rooms(people) if hotel else 0
+    # GST, written here again on purpose: the score must not trust the rule that it checks.
+    price = hotel["price"] if hotel else 0
+    night = (price + round(price * (0.05 if price <= 7500 else 0.18) + 1e-9)) * rooms(people)
     return (flight["fare"] * people if flight else 0) + night * (nights or 0)
 
 

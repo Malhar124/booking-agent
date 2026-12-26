@@ -114,6 +114,15 @@ describe("Desk", () => {
     expect(calls()).toEqual([["POST", "/v1/agent/runs", { message: "Delhi to Goa in January", trip_id: null }]]);
   });
 
+  it("shows the hotel tax in the total, and the tips", async () => {
+    stubFetch(sse(begin(), done({ total: 25460, tax: 450, tips: ["January 26th is a holiday: Republic Day."] })));
+    render(<App />);
+    await say("Delhi to Goa in January");
+    expect(await screen.findByText("with about ₹450 hotel tax")).toBeVisible();
+    expect(screen.queryByText("before the taxes of the hotel")).toBeNull();
+    expect(screen.getByText("January 26th is a holiday: Republic Day.")).toBeVisible();
+  });
+
   it("changes a detail with a control, with no message, and searches again", async () => {
     const changed = { ...TRIP, nights: { value: 5, source: "edit" } };
     const calls = stubFetch(
