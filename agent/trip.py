@@ -24,6 +24,13 @@ TripField = Literal["origin", "destination", "date", "nights"]  # what the agent
 Value = str | int | float | bool
 
 
+# How many rupees a better plan can cost: a flight with one stop less, for each traveller; a hotel
+# rated one point higher, and one with a wish that the source confirms, for each room and night.
+# shortcut: guesses, not measured. The user changes them on the page.
+COSTS = {"stop": 1000, "rating": 1000, "wish": 3000}
+MAX_COST = 20_000
+
+
 class Fact(BaseModel):
     value: Value
     source: Literal["user", "result", "edit", "default"]
@@ -44,6 +51,7 @@ class Trip(BaseModel):
     must: dict[str, Fact] = Field(default_factory=dict)
     avoid: dict[str, Fact] = Field(default_factory=dict)  # "airlines"
     prefer: list[Fact] = Field(default_factory=list)  # "near the beach"
+    costs: dict[str, Fact] = Field(default_factory=dict)  # the keys of COSTS
 
     @property
     def wants_flight(self) -> bool:
@@ -56,6 +64,10 @@ class Trip(BaseModel):
     @property
     def rooms(self) -> int:
         return (self.travellers + 1) // 2  # shortcut: two people share a room
+
+    def cost(self, name: str) -> int:
+        """What a lack is worth to the user, in rupees."""
+        return int(self.costs[name].value) if name in self.costs else COSTS[name]
 
     @property
     def avoided(self) -> tuple[str, ...]:
@@ -81,6 +93,7 @@ NUMBERS: dict[str, tuple[int, int]] = {
 TIMES = ("leave_after", "leave_before")  # of the way out, HH:MM
 FIELDS = (
     *("origin", "destination", "date_from", "date_to", "flight", "hotel", *NUMBERS, *TIMES),
+    *(f"cost_{name}" for name in COSTS),
     *("cabin", "wifi", "airlines", "prefer"),  # "airlines": those that the user does not want
 )
 DAYS_AHEAD = 330  # airlines sell no later flight
@@ -112,6 +125,7 @@ LIMITS = {
     "has_wifi": ("wifi",),
 }
 CABIN = r"\b(premium economy|(?:economy|business|first)(?=[- ]class\b))"
+CHEAPEST = r"\b(?:cheapest|as cheap(?:ly)? as|lowest (?:price|rate|fare|cost))\b"
 CLOCK = r"\b(after|before) (\d{1,2})(?:[:.](\d\d))? ?([ap])\.?m\b"
 PART = (
     r"\b(morning|afternoon|evening|night) (?:flights?|departure)\b"
@@ -211,6 +225,9 @@ def read(message: str, trip: Trip, today: date, asked: TripField | None = None) 
         else:
             trip.must["max_fare"] = fact(amount, quote)
 
+    if m := match(CHEAPEST):  # then only the price counts
+        trip.costs = {name: fact(0, m[0]) for name in COSTS}
+
     kept = "; ".join(str(f.value) for f in trip.prefer)
     no = denied(SLOTS, {}, message, {"wish": kept})
     if (m := match(WIFI)) and "has_wifi" not in no.cleared:
@@ -299,6 +316,14 @@ def change(
         if unknown := [v for v in items if v.lower() not in names]:
             raise Refused(f"I do not know {unknown[0][:40]}. I know {', '.join(AIRLINES)}.")
         trip.avoid = {"airlines": fact(", ".join(names[v.lower()] for v in items))} if items else {}
+        return trip
+    if (cost := name.removeprefix("cost_")) in COSTS and name != cost:
+        if value is None:
+            trip.costs.pop(cost, None)
+            return trip
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= MAX_COST:
+            raise Refused(f"Give a number from 0 to {MAX_COST:,}.")
+        trip.costs[cost] = fact(value)
         return trip
     if name in Trip.model_fields:
         if value is None:

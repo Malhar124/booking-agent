@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any, TypeVar
 
 from agent import india
+from agent.solver import solve
 from agent.travel import (
     AVIASALES,
     CREDITS,
@@ -25,7 +26,7 @@ from agent.travel import (
     stamp,
 )
 from agent.trip import Trip
-from agent.verify import Link, Plan, after, make_plan, rupees, say
+from agent.verify import Link, Plan, after, rupees, say
 
 Event = dict[str, Any]
 T = TypeVar("T")
@@ -136,8 +137,8 @@ class Tools:
     # --- Flights ----------------------------------------------------------------------------
 
     async def scan(self, nights: int | None = None, max_stops: int | None = None) -> list[Offer]:
-        """The lowest free price of each day that the user accepts, the cheapest day first: one
-        way, or the sum of two single tickets."""
+        """The free prices of the days that the user accepts, the cheapest first: one way, or the
+        sum of two single tickets."""
         nights = self.nights if nights is None else nights
         window = self.window
         ends = say(window[0]) + (f" to {say(window[-1])}" if len(window) > 1 else "")
@@ -148,7 +149,8 @@ class Tools:
             best = f"{say(offers[0].day)}, {rupees(offers[0].price or 0)}"
             if len(window) == 1:
                 return f"Found a recent price for {best}."
-            return f"Compared {len(window)} days, {len(offers)} with a price. The cheapest: {best}."
+            priced = len({o.day for o in offers})
+            return f"Compared {len(window)} days, {priced} with a price. The cheapest: {best}."
 
         work = self._scan(window, nights, max_stops)
         return await self._step("scan_dates", f"Comparing flight prices, {ends}", work, told)
@@ -162,17 +164,17 @@ class Tools:
         stops = self.must("max_stops") if max_stops is None else max_stops
         origin, dest = str(trip.origin.value), str(trip.destination.value)
         outs, route = await self._fares(origin, dest, window, stops, self._leaves())
-        homes = dict[str, Fare]()
+        homes = dict[str, list[Fare]]()
         if nights:
             backs = [after(d, nights) for d in window]
             homes, _ = await self._fares(dest, origin, backs, stops)
         offers = []
         for day in window:
-            out, home = outs.get(day), homes.get(after(day, nights))
-            if out and (home or not nights):
-                offers.append(self._two_tickets(route, day, nights, out, home))
+            for out in outs.get(day, []):
+                for home in homes.get(after(day, nights), []) if nights else [None]:
+                    offers.append(self._two_tickets(route, day, nights, out, home))
         if outs and not offers:  # the lowest price of one way is the best day to ask for
-            self.best_day = min(outs, key=lambda d: outs[d].price)
+            self.best_day = min(outs, key=lambda d: outs[d][0].price)
         offers.sort(key=lambda o: (o.price or 0, o.day))
         self._keep(offers, "f")
         self._early(offers)
@@ -189,8 +191,8 @@ class Tools:
         days: list[str],
         stops: int | None,
         leaves: tuple[str, str] = ("00:00", "24:00"),
-    ) -> tuple[dict[str, Fare], tuple[str, str]]:
-        fares, scan, avoid = dict[str, Fare](), Scan(), self.trip.avoided
+    ) -> tuple[dict[str, list[Fare]], tuple[str, str]]:
+        fares, scan, avoid = dict[str, list[Fare]](), Scan(), self.trip.avoided
         for month in dict.fromkeys(d[:7] for d in days):
             key = (origin, dest, month, str(stops), *leaves, *avoid)
             if key not in self.months:
@@ -198,7 +200,7 @@ class Tools:
                     origin, dest, month, stops, avoid, leaves
                 )
             scan = self.months[key]
-            fares |= scan.fares
+            fares |= scan.days
             self._note(scan.note)
             self._silent = scan.note or self._silent
         return {d: f for d, f in fares.items() if d in days}, scan.route
@@ -307,11 +309,10 @@ class Tools:
         day: str,
         nights: int | None = None,
         max_price: int | None = None,
-        stars: int | None = None,
-        cheapest: bool = False,
+        wide: bool = False,
     ) -> list[Offer]:
-        """Hotels for a stay, in the order of the source or the `cheapest` first. 10 credits.
-        `max_price` is for one room and one night. `stars`: 0 takes every class."""
+        """Hotels for a stay. 10 credits. `max_price` is for one room and one night. `wide`: with no
+        limit of the user, the cheapest first, to say what would fit."""
         trip, must = self.trip, self.trip.must
         assert trip.destination
         if self.no_hotels:
@@ -323,20 +324,18 @@ class Tools:
         args = {"destination": city, "check_in_date": day, "number_of_days": str(nights)}
         if trip.rooms > 1:
             args["number_of_rooms"] = str(trip.rooms)
-        if stars := self.must("stars") if stars is None else stars:
+        if (stars := self.must("stars")) and not wide:
             args["star_rating"] = str(stars)
-        if "min_rating" in must:
+        if "min_rating" in must and not wide:
             args["min_rating"] = str(must["min_rating"].value)
-        if "wifi" in must:
+        if "wifi" in must and not wide:
             args["has_wifi"] = "True"
-        if trip.prefer:
-            args["wish"] = "; ".join(str(f.value) for f in trip.prefer)
         if max_price is not None:
             args["max_price"] = str(max_price)
             self.limits.add(max_price)
 
         async def work() -> list[Offer]:
-            found = await self.travel.search("SearchHotel", args, cheapest=cheapest)
+            found = await self.travel.search("SearchHotel", args, cheapest=wide)
             self.left -= found.credits
             if not found.offers:
                 self._lost("hotel", found)
@@ -359,12 +358,15 @@ class Tools:
 
     # --- The plan ---------------------------------------------------------------------------
 
-    def plan(self, flight: Offer | None, hotel: Offer | None) -> Plan:
-        plan = make_plan(self.trip, flight, hotel, self.notes, self.links)
-        plan.limits = sorted(self.limits)
-        if part := flight or hotel:
-            plan.tips = self._tips(part.day)
-        return plan
+    def plan(self, flights: list[Offer], hotels: list[Offer]) -> Plan:
+        """The best plan of these offers, with the others and the trade-offs."""
+        got = solve(self.trip, flights, hotels, self.notes, self.links)
+        for plan in (got.best, *got.others):
+            plan.limits = sorted(self.limits)
+            if part := plan.flight or plan.hotel:
+                plan.tips = self._tips(part.day)
+        got.best.others, got.best.trades, got.best.ways = got.others, got.trades, got.ways
+        return got.best
 
     def _tips(self, day: str) -> list[str]:
         """What a traveller in India wants to know about the days, and that code can prove."""

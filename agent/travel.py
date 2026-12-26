@@ -54,7 +54,7 @@ CABINS = {"Premium Economy": "premiumEconomy", "Business": "business", "First Cl
 # the place, both dates and the rooms. Upgrade: Booking.com's affiliate links, once approved.
 BOOKING = "https://www.booking.com/searchresults.html"
 SHOWN = 3
-KEPT_OFFERS = 10  # of one search
+KEPT_OFFERS = 20  # of one search: a page of Google Hotels
 BEFORE_TAXES = " before taxes"  # after a hotel price that has no taxes
 NEAR = 3  # how many days before or after a date are "other days"
 KEEP_S, KEPT = 30 * 60, 50  # how long, and how many, paid answers are used again
@@ -167,8 +167,13 @@ class Fare(BaseModel):
 @dataclass
 class Scan:
     route: tuple[str, str] = ("", "")  # the codes of the two cities
-    fares: dict[str, Fare] = field(default_factory=dict)  # ISO day -> its lowest price
+    days: dict[str, list[Fare]] = field(default_factory=dict)  # ISO day -> the cheapest first
     note: str = ""  # why there are none, for the user
+
+    @property
+    def fares(self) -> dict[str, Fare]:
+        """The lowest price of each day."""
+        return {day: fares[0] for day, fares in self.days.items()}
 
 
 class Check(BaseModel):
@@ -525,7 +530,7 @@ class Travel:
         avoid: tuple[str, ...] = (),
         leaves: tuple[str, str] = ("00:00", "24:00"),  # the first and the last time to leave
     ) -> Scan:
-        """The lowest recent price of each day in a month (YYYY-MM). One free call of the price
+        """The recent prices of each day in a month (YYYY-MM). One free call of the price
         service, in place of a search for each day. Many days have no price."""
         if not self.token:
             return Scan(note="Live flight prices are off.")
@@ -565,7 +570,7 @@ class Travel:
                     found=t.found,
                     at=at,
                 )
-                scan.fares.setdefault(day.isoformat(), fare)
+                scan.days.setdefault(day.isoformat(), []).append(fare)
         return scan
 
     async def _tickets(

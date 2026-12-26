@@ -44,6 +44,10 @@ class Plan(BaseModel):
     # is known.
     tax: int | None = None
     lines: list[Line] = Field(default_factory=list)  # they add up to `total`
+    label: str = ""  # "Best overall", "Cheapest"
+    others: list[Plan] = Field(default_factory=list)  # at most two, each with its label
+    trades: list[str] = Field(default_factory=list)  # what one change of the plan costs or saves
+    ways: list[str] = Field(default_factory=list)  # when no plan fits: what would fit
     limits: list[int] = Field(default_factory=list)  # price limits of the searches, for the audit
     tips: list[str] = Field(default_factory=list)  # holidays and trains: not about the offers
     checks: list[Check] = Field(default_factory=list)

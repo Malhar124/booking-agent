@@ -28,7 +28,7 @@ def tools(travel, said="Delhi to Goa from January 18th for 3 nights, 2 people, w
 async def test_each_offer_says_its_source_and_how_long_it_is_fresh():
     travel, _, _ = live()
     t = tools(travel)
-    [flight], [hotel, *_] = await t.scan(), await t.hotels("2027-01-18")
+    [flight, *_], [hotel, *_] = await t.scan(), await t.hotels("2027-01-18")
     assert (flight.source, hotel.source) == ("Aviasales", "Google Hotels")
     for offer in (flight, hotel):
         assert offer.fetched_at == "2027-01-15T08:00:00+00:00"

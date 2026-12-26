@@ -27,13 +27,17 @@ async def plan(said, transport=None, **kw):
     return await Script(Tools(travel, read(said, Trip(), TODAY))).run(), world
 
 
-async def test_a_trip_leaves_on_the_cheapest_day_and_the_hotel_takes_the_rest():
+async def test_the_best_day_can_cost_more_than_the_cheapest_one_for_a_nonstop_flight():
     got, world = await plan("Delhi to Goa, 2 people, 3 nights in January, under ₹45,000, hotel")
     flight, hotel = true_flight(got.flight.option), true_hotel(got.hotel.option)
     want = {"people": 2, "flight": {"nights": 3}, "hotel": {}}
     assert got.total == total_of(want, flight, hotel) <= 45000
-    assert (got.flight.day, flight["day"], flight["nights"]) == ("2027-01-18", "2027-01-18", 3)
-    assert world.credits == 10  # the days were free
+    assert (got.flight.day, flight["day"], flight["nights"]) == ("2027-01-30", "2027-01-30", 3)
+    [cheapest] = got.others
+    assert (cheapest.label, cheapest.flight.day) == ("Cheapest", "2027-01-18")
+    assert (got.flight.stops, cheapest.flight.stops) == (0, 1)
+    assert got.total - cheapest.total == 1214 < 2 * 1000  # a stop less is worth 1,000 each
+    assert world.credits == 30  # three days with hotels: the flights were free
     assert [(c.wish, c.result) for c in got.checks] == [
         ("seats for 2 travellers", "not checked"),  # the free price is for 1 adult
         ("a total of at most ₹45,000", "met"),

@@ -98,11 +98,32 @@ def test_a_reload_shows_the_same_run(client):
 
 
 def test_cheaper_is_a_limit_below_the_last_plan(client):
-    first = run(client, "A hotel in Goa from January 18th for 3 nights")
+    first = run(client, "A hotel with a pool in Goa from January 18th for 3 nights")
     price = first[-1]["plan"]["hotel"]["price"]
     then = run(client, "Is there a cheaper one?", first[0]["trip_id"])
     assert then[0]["trip"]["must"]["max_night"]["value"] == price - 1
     assert then[-1]["plan"]["hotel"]["price"] < price
+
+
+def test_nothing_is_cheaper_than_the_cheapest_plan_and_the_answer_says_so(client):
+    first = run(client, "Cheapest hotel in Goa from January 18th for 3 nights")
+    assert "cheapest" in first[-1]["plan"]["label"]
+    plan = run(client, "Is there a cheaper one?", first[0]["trip_id"])[-1]["plan"]
+    assert plan["lead"].startswith("No plan that I found has a price of at most")
+
+
+def test_what_matters_to_the_user_changes_the_best_plan_and_costs_no_credits(client):
+    events = run(client, "Delhi to Goa in January for 3 nights, 2 people, with a hotel")
+    tid, paid = events[0]["trip_id"], client.world.credits
+    before = events[-1]["plan"]["flight"]
+    assert before["stops"] == 0
+    r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "cost_stop", "value": 0})
+    assert r.json()["trip"]["costs"]["stop"]["value"] == 0
+    after = run(client, trip_id=tid)[-1]["plan"]["flight"]
+    assert after["stops"] == 1 and after["price"] < before["price"]
+    assert client.world.credits == paid
+    r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "cost_stop", "value": -5})
+    assert r.status_code == 422
 
 
 def test_a_message_with_nothing_new_searches_nothing(client):
