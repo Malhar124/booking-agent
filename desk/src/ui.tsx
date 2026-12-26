@@ -5,9 +5,9 @@ import type { Fields } from "./api";
 // Hover adds more line; a press swaps the two tones and sinks the key. The tones never fade: a fade
 // makes a third tone.
 const KEY =
-  "inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-white px-5 text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
-export const SOLID = `${KEY} bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
-export const OUTLINE = `${KEY} bg-blue text-white hover:shadow-[inset_0_0_0_1px_var(--color-white)] active:bg-white active:text-blue`;
+  "inline-flex min-h-12 items-center justify-center rounded-xl border-2 px-5 text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
+export const SOLID = `${KEY} border-white bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
+export const OUTLINE = `${KEY} border-white bg-blue text-white hover:shadow-[inset_0_0_0_1px_var(--color-white)] active:bg-white active:text-blue`;
 /** The next action inside a white block. */
 export const ON_WHITE = `${KEY} border-blue bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] focus-visible:outline-blue active:bg-white active:text-blue`;
 export const TEXT_KEY =
