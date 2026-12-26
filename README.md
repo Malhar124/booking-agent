@@ -168,6 +168,10 @@ services (train split).
 - **Hotel prices in India** are before taxes and fees: Google gives no other price there. The page says
   so, also in the result of a limit for one night. The total and the budget have the GST that code adds
   (5% up to ₹7,500 a night, 18% above). It is an estimate (ADR-019).
+- **The best plan:** code compares each flight with each hotel for up to three days, and shows the best,
+  the cheapest and the fastest plan. A trip with open dates can cost 30 credits (three hotel searches).
+  A day that was not searched can be better. What a stop, a rating point and a wish are worth are
+  guesses that the user can change ([ADR-021](docs/decisions/021-the-solver.md)).
 - **Holidays** are the 17 of central government offices in Delhi, for 2027 only. State holidays are not
   there, and four dates depend on the moon.
 - **Free flight prices** are rare on many routes: for 20 routes in February 2027, the median has a

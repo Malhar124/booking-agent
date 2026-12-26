@@ -97,5 +97,8 @@
 - [ ] 62. Phase C: a place with no airport names the nearest ones, and the user chooses. State holidays. (M)
 - [x] 63. Phase B: fact ledger, number and name checks, source lines, "Why this plan" (ADR-020). Tests. (M)
 - [ ] 64. Before a model writes the text of a plan: find a true amount in the wrong place, and numbers in words. (S)
+- [x] 65. Phase D: `agent/solver.py`, three plans, trade-offs, what would fit, and the costs on the page (ADR-021). Tests. (L)
+- [ ] 66. Phase D: one live flight search for the chosen plan, then score again. 15 credits a run: it needs a choice. (S)
+- [ ] 67. Phase D: "morning flight" as a cost and not a limit, and the travel time of paid flight answers. (S)
 
 ### Checkpoint F: the script stays at 97 of 100 with the hotel tax in the budget.
