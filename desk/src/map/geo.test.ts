@@ -94,6 +94,19 @@ describe("the view", () => {
     }
   });
 
+  it("leaves room under the lower city for its name on a route from north to south", () => {
+    const places = [findCity(rows, "Delhi")!, findCity(rows, "Goa")!];
+    for (const box of [
+      { x: 490, y: 0, w: 950, h: 900 },
+      { x: 0, y: 0, w: 390, h: 420 },
+    ]) {
+      const v = fit(places, box);
+      const [delhi, goa] = places.map((p) => box.h / 2 + (p.y - v.y) * v.k);
+      expect(goa! + 62).toBeLessThan(box.h); // the name ends 62 px under the dot (see atlas.ts)
+      expect(delhi! - 62).toBeGreaterThan(0);
+    }
+  });
+
   it("flies from one view to the other, and higher in between", () => {
     const [from, to] = [
       { x: 10000, y: 25000, k: 0.5 },

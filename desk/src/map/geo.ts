@@ -126,8 +126,10 @@ export function fit(places: Place[], box: Box): View {
     Math.max(box.h - 180, box.h * 0.2) / Math.max(y1 - y0, 1),
     Math.max(box.w, box.h) / NEAR,
   );
-  // The line bows up from the places: hold them a little under the middle.
-  const rise = places.length > 1 ? Math.min(Math.hypot(x1 - x0, y1 - y0) * 0.1, (box.h * 0.1) / k) : 0;
+  // The line bows up from the places: hold them a little under the middle, but keep 70 px under the
+  // lower dot for its name.
+  const room = Math.max(box.h / 2 - 70 - ((y1 - y0) * k) / 2, 0);
+  const rise = places.length > 1 ? Math.min(Math.hypot(x1 - x0, y1 - y0) * 0.1, Math.min(box.h * 0.1, room) / k) : 0;
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - rise, k };
 }
 
