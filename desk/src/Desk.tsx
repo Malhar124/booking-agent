@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, type Health, type Offer, type Plan, type RunEvent, type Trip, agentApi, streamRun } from "./api";
-import { Part, PlanView } from "./PlanView";
+import { Part } from "./PlanView";
+import { Plans } from "./Plans";
 import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
@@ -170,6 +171,11 @@ export function Desk({ health }: { health: Health | null | undefined }) {
     void search(null);
   }
 
+  /** The same, from a key with no editor that could show the reason. */
+  function compare(changes: Change[]) {
+    save(changes).catch(failed);
+  }
+
   function startOver() {
     keep(null);
     setTrip(null);
@@ -282,7 +288,7 @@ export function Desk({ health }: { health: Health | null | undefined }) {
                     {now && asked && <QuickAnswers key={asked} slot={asked} onSay={say} />}
                     {r.stopped && <p>You stopped the search. This is what I had.</p>}
                     {r.plan && now && trip && (
-                      <PlanView plan={r.plan} trip={trip} busy={busy} onAgain={() => void search(null)} />
+                      <Plans plan={r.plan} trip={trip} busy={busy} onAgain={() => void search(null)} onSave={compare} />
                     )}
                     {r.plan && !now && (
                       <p className="text-small">

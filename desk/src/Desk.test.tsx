@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -146,6 +146,47 @@ describe("Desk", () => {
     expect(sum).toHaveTextContent("Flight, 2 travellers₹16,010Hotel, ₹3,000 x 3 nights₹9,000Total₹25,010");
     expect(screen.getByText("Why this plan")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+  });
+
+  it("shows three plans, and opens the one that the user picks", async () => {
+    const cheap = { ...PLAN, label: "Cheapest", total: 21000, hotel: { ...HOTEL, price: 1500 } };
+    const trades = ["Leave on Tuesday January 12th and save ₹3,200."];
+    stubFetch(sse(begin(), done({ label: "Best overall and fastest", others: [cheap], trades })));
+    render(<App />);
+    await say("Delhi to Goa");
+    const plans = await screen.findByRole("group", { name: "Plans" });
+    expect(within(plans).getByRole("button", { pressed: true })).toHaveTextContent("Best overall and fastest₹25,010");
+    expect(screen.getByRole("region", { name: "With one change" })).toHaveTextContent("save ₹3,200");
+    await userEvent.click(within(plans).getByRole("button", { name: /Cheapest/ }));
+    expect(screen.getByRole("region", { name: "Hotel" })).toHaveTextContent("₹1,500");
+    expect(screen.queryByRole("region", { name: "With one change" })).toBeNull();
+  });
+
+  it("compares again with what matters to the user", async () => {
+    const calls = stubFetch(
+      sse(begin(), done({ label: "Best overall", others: [{ ...PLAN, label: "Cheapest" }] })),
+      json({ trip_id: TID, trip: TRIP, runs: [] }),
+      sse(begin(), done()),
+    );
+    render(<App />);
+    await say("Delhi to Goa");
+    await userEvent.click(await screen.findByText("What matters to you"));
+    const stop = screen.getByRole("slider", { name: /One stop less/ });
+    expect(stop).toHaveValue("1000");
+    expect(screen.queryByRole("button", { name: "Compare again" })).toBeNull();
+    fireEvent.change(stop, { target: { value: "2500" } });
+    await userEvent.click(screen.getByRole("button", { name: "Compare again" }));
+    expect(calls().slice(1)).toEqual([
+      ["PATCH", `/v1/agent/trips/${TID}`, { field: "cost_stop", value: 2500 }],
+      ["POST", "/v1/agent/runs", { message: null, trip_id: TID }],
+    ]);
+  });
+
+  it("says what would fit when no plan does", async () => {
+    stubFetch(sse(begin(), done({ lead: "No plan that I found fits.", ways: ["A total of ₹42,300."] })));
+    render(<App />);
+    await say("Delhi to Goa");
+    expect(await screen.findByRole("region", { name: "What would fit" })).toHaveTextContent("A total of ₹42,300.");
   });
 
   it("marks an expired price, and one tap searches again", async () => {

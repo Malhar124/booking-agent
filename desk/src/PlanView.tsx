@@ -93,6 +93,22 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
   );
 }
 
+function Lines({ title, lines }: { title: string; lines?: string[] }) {
+  if (!lines?.length) return null;
+  return (
+    <section aria-label={title}>
+      <h3 className="font-semibold">{title}</h3>
+      <ul>
+        {lines.map((line) => (
+          <li key={line} className="text-pretty">
+            {line}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The plan as one ticket: the parts, then the total. Below it, what code checked and what it could not. */
 export function PlanView(props: { plan: Plan; trip: Trip; busy: boolean; onAgain: () => void }) {
   const { plan, trip, busy, onAgain } = props;
@@ -141,6 +157,8 @@ export function PlanView(props: { plan: Plan; trip: Trip; busy: boolean; onAgain
           {n}
         </p>
       ))}
+      <Lines title="What would fit" lines={plan.ways} />
+      <Lines title="With one change" lines={plan.trades} />
       {plan.links.map((l) => (
         <OpenLink key={l.url} link={l} solid={parts.length === 0} />
       ))}

@@ -155,6 +155,9 @@ export interface Fact {
   source: string; // "user": the words in `quote`; "edit": changed in the panel
   quote?: string | null;
 }
+export type Cost = "stop" | "rating" | "wish";
+/** COSTS in agent/trip.py: what the agent uses until the user says another value. */
+export const COSTS: Record<Cost, number> = { stop: 1000, rating: 1000, wish: 3000 };
 type FactName =
   "origin" | "destination" | "date_from" | "date_to" | "nights" | "people" | "budget_inr" | "flight" | "hotel";
 /** What the user wants. The agent leaves out, or sends as null, what is not known. */
@@ -162,6 +165,7 @@ export type Trip = Partial<Record<FactName, Fact | null>> & {
   must?: Record<string, Fact>;
   avoid?: Record<string, Fact>;
   prefer?: Fact[];
+  costs?: Partial<Record<Cost, Fact>>; // what a lack is worth, in rupees
 };
 
 export interface Offer {
@@ -186,6 +190,10 @@ export interface Plan {
   hotel: Offer | null;
   total: number | null; // with `tax`
   tax?: number | null; // the hotel tax that code added: an estimate. A saved plan can lack it
+  label?: string; // "Best overall", "Cheapest"
+  others?: Plan[]; // at most two, each with its label
+  trades?: string[]; // what one change of the plan costs or saves
+  ways?: string[]; // when no plan fits: what would fit
   lines?: { text: string; amount: number }[]; // they add up to `total`
   tips?: string[]; // holidays and trains
   checks: Check[];
