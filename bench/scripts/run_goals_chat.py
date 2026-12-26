@@ -42,7 +42,7 @@ class Limit(Exception):
 
 class Chat:
     def __init__(self, key: str, calls: int) -> None:
-        self.key, self.left, self.last, self.tokens = key, calls, 0.0, 0
+        self.key, self.calls, self.left, self.last, self.tokens = key, calls, calls, 0.0, 0
 
     def ask(self, messages: list[tuple[str, str]]) -> str:
         body = {
@@ -55,7 +55,14 @@ class Chat:
             time.sleep(max(0.0, self.last + EVERY_S - time.monotonic()))
             self.left, self.last = self.left - 1, time.monotonic()
             url = f"{BASE}/models/{MODEL}:generateContent"
-            r = httpx.post(url, json=body, headers={"x-goog-api-key": self.key}, timeout=180)
+            print(f"call {self.calls - self.left}", flush=True)  # a run that breaks shows its count
+            try:
+                r = httpx.post(url, json=body, headers={"x-goog-api-key": self.key}, timeout=180)
+            except httpx.TransportError as e:
+                if tries == 4:
+                    raise Limit(f"no answer: {type(e).__name__}") from None
+                time.sleep(60 * tries)
+                continue
             if r.status_code == 429:
                 raise Limit(_message(r.json()))
             if r.status_code < 500:
