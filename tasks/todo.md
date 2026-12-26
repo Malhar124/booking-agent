@@ -86,3 +86,15 @@
 - [x] 54. A package for Vercel with no model, no key and no data in it, checked on Python 3.13. (S)
 - [x] 55. The first deploy, open only to the owner, and a check of the live address. (S)
 - [ ] 56. Before other people use the address: a hosted database for trips and paid credits. (M)
+
+# Tasks: the five advantages (next.md)
+
+- [x] 57. Ink navy, a softer white, and room for the lower name on the map. Tests. (S)
+- [x] 58. Phase A: on how many days the free source has a price, for 20 routes. (S)
+- [ ] 59. Phase A: check in real HasData answers if sellers, taxes and ads are marked. It costs 25 credits, so it needs an OK. (S)
+- [ ] 60. Phase A: the same 50 goals for a general chat assistant, scored by the same code. It needs a choice of assistant. (M)
+- [x] 61. Phase C: hotel tax in the total and the budget, holidays, long weekends, train booking dates, airports, number format (ADR-019). Tests. (M)
+- [ ] 62. Phase C: a place with no airport names the nearest ones, and the user chooses. State holidays. (M)
+- [ ] 63. Phase B: fact ledger, number and name checks, source lines, "Why this plan". (M, more than one task)
+
+### Checkpoint F: the script stays at 97 of 100 with the hotel tax in the budget.

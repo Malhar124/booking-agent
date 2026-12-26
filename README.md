@@ -164,7 +164,12 @@ services (train split).
   can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day or
   `HASDATA_MONTHLY_CREDITS` (500) in a month, a search gives a link only.
 - **Hotel prices in India** are before taxes and fees: Google gives no other price there. The page says
-  so, also in the result of a price limit.
+  so, also in the result of a limit for one night. The total and the budget have the GST that code adds
+  (5% up to ₹7,500 a night, 18% above). It is an estimate (ADR-019).
+- **Holidays** are the 17 of central government offices in Delhi, for 2027 only. State holidays are not
+  there, and four dates depend on the moon.
+- **Free flight prices** are rare on many routes: for 20 routes in February 2027, the median has a
+  price for both ways on 1 of 28 days (`bench/results/routes.json`).
 - **Google Flights:** the second source costs 15 HasData credits a search, from the credits that
   hotels use too. One real round trip took 48 s, and the agent stops waiting after 60 s. For a round
   trip it gives the way out and the price of both ways; the user chooses the return flight on Google
