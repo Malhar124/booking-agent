@@ -93,7 +93,7 @@ function stubFetch(...answers: (Response | Promise<Response>)[]) {
 }
 
 async function say(text: string) {
-  await userEvent.type(screen.getByLabelText("Message"), text);
+  await userEvent.type(await screen.findByLabelText("Message"), text);
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
 }
 

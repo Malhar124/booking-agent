@@ -36,9 +36,10 @@ export function WorldMap(props: {
 
   useEffect(() => {
     const [a, b] = [base.current?.getContext("2d"), top.current?.getContext("2d")];
-    if (!a || !b || !panel.current) return; // jsdom has no canvas
+    const beside = panel.current; // kept here: at a logout the ref is empty before the observer stops
+    if (!a || !b || !beside) return; // jsdom has no canvas
     let atlas: Atlas | undefined;
-    const size = () => atlas?.resize(innerWidth, innerHeight, freeBox(panel.current!.getBoundingClientRect()));
+    const size = () => atlas?.resize(innerWidth, innerHeight, freeBox(beside.getBoundingClientRect()));
     const watch = new ResizeObserver(size);
     const css = getComputedStyle(document.documentElement);
     const tone = {
@@ -53,7 +54,7 @@ export function WorldMap(props: {
       ([shapes, cities]) => {
         if (gone) return;
         atlas = new Atlas(a, b, shapes, tone, still);
-        watch.observe(panel.current!);
+        watch.observe(beside);
         watch.observe(document.documentElement);
         setMap({ atlas, cities });
       },

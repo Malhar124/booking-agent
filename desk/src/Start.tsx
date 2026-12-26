@@ -1,5 +1,5 @@
 // What both pages share: the first screen, the message box, and the health of the agent.
-import { type FormEvent, type RefObject, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { type Domain, type Fields, type Health, agentApi } from "./api";
 import { isoDay, sayDate } from "./Trip";
 import { key } from "./ui";
@@ -61,6 +61,7 @@ export function Start(props: {
   intro?: string;
   onPreview: (x: Example) => void;
   onSay: (x: Example) => void;
+  children?: ReactNode;
 }) {
   const { examples, health, onPreview, onSay } = props;
   const { intro = "Ask for a flight or a hotel in your own words. You book it on the site that sells it." } = props;
@@ -86,6 +87,7 @@ export function Start(props: {
           </li>
         ))}
       </ul>
+      {props.children}
       <Status health={health} />
       <p className="text-small">Map: Natural Earth. City positions: GeoNames, CC BY 4.0.</p>
     </div>

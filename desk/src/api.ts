@@ -50,6 +50,7 @@ export interface Health {
   hotels: "hasdata" | "link";
   currency: "INR" | "USD"; // of every price and limit
   model: "ok" | "down"; // whether the local model can answer now
+  login?: "off" | "email"; // whether each user has an account
   planner?: "script" | "classic"; // which page: a whole trip, or one search at a time
 }
 
@@ -225,6 +226,24 @@ export async function* streamRun(
   const body = { message, trip_id: tripId, ...question };
   for await (const { data } of stream("/v1/agent/runs", body)) yield data as RunEvent;
 }
+
+export interface TripRow {
+  trip_id: string;
+  trip: Trip;
+  updated: string;
+}
+
+const post = (body?: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+/** With `login: "email"` in the health. The key of the browser is in a cookie that no script can read. */
+export const accountApi = {
+  me: () => request<{ email: string }>("/v1/agent/me"),
+  sendLink: (email: string) => request<void>("/v1/agent/login", post({ email })),
+  useLink: (token: string) => request<{ email: string }>("/v1/agent/login/confirm", post({ token })),
+  logOut: () => request<void>("/v1/agent/logout", post()),
+  remove: () => request<void>("/v1/agent/me", { method: "DELETE" }),
+  trips: () => request<{ trips: TripRow[] }>("/v1/agent/trips"),
+};
 
 export const agentApi = {
   health: () => request<Health>("/healthz"),

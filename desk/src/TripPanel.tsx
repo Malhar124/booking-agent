@@ -34,7 +34,7 @@ const list = (typed: string) =>
     .filter(Boolean);
 
 /** "January 14th", "January 14th to January 18th", or "Any day in January". */
-function days(from: string, to: string): string {
+export function days(from: string, to: string): string {
   if (from === to) return sayDate(from);
   const [y, m] = from.split("-").map(Number) as [number, number];
   const last = new Date(y, m, 0).getDate();
@@ -312,7 +312,7 @@ function Editor(props: { detail: Detail; onSave: (changes: Change[]) => Promise<
   );
 }
 
-function title(trip: Trip): string {
+export function title(trip: Trip): string {
   const [from, to] = [trip.origin?.value, trip.destination?.value];
   if (trip.hotel && !trip.flight) return to ? `Stay in ${to}` : "Your stay";
   return from && to ? `${from} to ${to}` : to ? `To ${to}` : "Your trip";

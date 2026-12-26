@@ -1,5 +1,16 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { ApiError, type Health, type Offer, type Plan, type RunEvent, type Trip, agentApi, streamRun } from "./api";
+import {
+  ApiError,
+  type Health,
+  type Offer,
+  type Plan,
+  type RunEvent,
+  type Trip,
+  type TripView,
+  agentApi,
+  streamRun,
+} from "./api";
+import { Account } from "./Account";
 import { Part } from "./PlanView";
 import { Plans } from "./Plans";
 import type { Ask } from "./Sources";
@@ -7,7 +18,7 @@ import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
 import { WorldMap } from "./map/Map";
-import { Dot, OUTLINE, TEXT_KEY, solidKey } from "./ui";
+import { Dot, HALF, OUTLINE, PANEL, TEXT_KEY, solidKey } from "./ui";
 
 /** One message and what the agent did with it. */
 interface Run {
@@ -84,7 +95,8 @@ function Steps({ steps }: { steps: Run["steps"] }) {
 }
 
 /** One request, one plan: the agent searches the whole trip. */
-export function Desk({ health }: { health: Health | null | undefined }) {
+export function Desk(props: { health: Health | null | undefined; account?: { email: string; onOut: () => void } }) {
+  const { health, account } = props;
   const [trip, setTrip] = useState<Trip | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [busy, setBusy] = useState(false);
@@ -103,6 +115,12 @@ export function Desk({ health }: { health: Health | null | undefined }) {
     else sessionStorage.removeItem(KEPT);
   }
 
+  function show(view: TripView) {
+    keep(view.trip_id);
+    setTrip(view.trip);
+    setRuns(view.runs.map((r) => r.events.reduce(next, { said: titleOf(r.input), steps: [] })));
+  }
+
   useEffect(() => {
     const id = sessionStorage.getItem(KEPT);
     if (!id) return;
@@ -110,10 +128,7 @@ export function Desk({ health }: { health: Health | null | undefined }) {
     agentApi
       .trip(id)
       .then((view) => {
-        if (!here || tid.current) return; // the user was faster
-        tid.current = id;
-        setTrip(view.trip);
-        setRuns(view.runs.map((r) => r.events.reduce(next, { said: titleOf(r.input), steps: [] })));
+        if (here && !tid.current) show(view); // else the user was faster
       })
       .catch((e: unknown) => e instanceof ApiError && e.status === 404 && sessionStorage.removeItem(KEPT));
     return () => {
@@ -151,10 +166,10 @@ export function Desk({ health }: { health: Health | null | undefined }) {
   function failed(e: unknown) {
     const lost = e instanceof ApiError && e.status === 404;
     if (lost) keep(null); // the next message starts a new trip
-    // 429: the daily limit of this user, so another try does not help
-    setError(
-      lost ? LOST : e instanceof ApiError ? (e.status === 429 ? e.message : `${e.message} Try again.`) : OFFLINE,
-    );
+    if (lost) return setError(LOST);
+    if (!(e instanceof ApiError)) return setError(OFFLINE);
+    // 401: logged out. 429: the daily limit of this user. Another try does not help
+    setError([401, 429].includes(e.status) ? e.message : `${e.message} Try again.`);
   }
 
   function say(text: string) {
@@ -221,10 +236,7 @@ export function Desk({ health }: { health: Health | null | undefined }) {
         searching={busy && Boolean(last?.steps.length)}
         panel={panel}
       />
-      <div
-        ref={panel}
-        className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0 ${started ? "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh" : "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh"}`}
-      >
+      <div ref={panel} className={`${PANEL} ${started ? "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh" : HALF}`}>
         <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
           <h1 className="font-bold">BookingDesk</h1>
           {started && (
@@ -258,7 +270,18 @@ export function Desk({ health }: { health: Health | null | undefined }) {
                 intro={INTRO}
                 onPreview={setPreview}
                 onSay={(x) => say(x.text)}
-              />
+              >
+                {account && (
+                  <Account
+                    email={account.email}
+                    onOpen={(id) => void agentApi.trip(id).then(show).catch(failed)}
+                    onOut={() => {
+                      keep(null); // the next user of this computer does not get it
+                      account.onOut();
+                    }}
+                  />
+                )}
+              </Start>
             )}
             <ol className="space-y-5" aria-live="polite" aria-label="Conversation">
               {runs.map((r, i) => {
