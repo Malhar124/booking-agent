@@ -30,8 +30,8 @@ from agent.audit import check as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
 from agent.money import Currency
-from agent.script import Script
-from agent.tools import RUN_CREDITS, Tools
+from agent.script import Script, check_live
+from agent.tools import RUN_CREDITS, Stopped, Tools
 from agent.travel import Offer, Travel
 from agent.trip import Refused, Trip, TripField, change, cheaper, read
 from agent.verify import Plan
@@ -103,6 +103,10 @@ class ChatRequest(BaseModel):
 class RunRequest(BaseModel):
     trip_id: str | None = Field(None, pattern=SESSION_ID)  # none: a new trip
     message: Message | None = None  # none: search again for the trip as it is now
+    # Ask one thing about a flight of the last answer, in place of a new search. It can cost
+    # credits: "live" 15, "sellers" up to 45.
+    about: Literal["live", "sellers"] | None = None
+    plan: int = Field(0, ge=0, le=2)  # 0: the best plan. 1 and 2: `others`
 
 
 class FieldRequest(BaseModel):
@@ -116,6 +120,12 @@ class TripState(BaseModel):
     trip: Trip = Field(default_factory=Trip)
     asked: TripField | None = None  # the field that the last question was about
     plan: Plan | None = None
+    # The offers that `plan` was chosen from, for the live price. Not in an answer of the API.
+    pool: list[Offer] = Field(default_factory=list)
+
+    def shown(self, n: int) -> Plan | None:
+        all_ = [self.plan, *self.plan.others] if self.plan else []
+        return all_[n] if n < len(all_) and all_[n].flight else None
 
 
 class TripView(TripState):
@@ -387,7 +397,8 @@ def create_app(
         tools.emit({"type": "trip", "trip": state.trip.model_dump(exclude_none=True)})
         if message and state.plan and state.trip == before:
             return {"type": "question", "field": None, "text": NOTHING_NEW}
-        plan = await Script(tools).run()
+        script = Script(tools)
+        plan = await script.run()
         if plan.ask:
             state.asked = plan.ask
             return {"type": "question", "field": plan.ask, "text": plan.text}
@@ -395,8 +406,38 @@ def create_app(
             # The text is the template, and nothing safer can replace it: record the failure. After
             # the colon are the words of the user, and they do not go in a log.
             log.error("audit_refused", problems=[p.partition(": ")[0] for p in problems])
+        days = {h.day for h in script.hotels}
+        state.pool = [f for f in script.flights if not days or f.day in days] + script.hotels
+        return finish(state, plan, tools)
+
+    def finish(state: TripState, plan: Plan, tools: Tools, open_: int = 0) -> Event:
+        """`open`: the plan that the page shows first."""
         state.plan = plan
-        return {"type": "plan", "plan": plan.model_dump(), "stopped": tools.stop.is_set()}
+        stopped = tools.stop.is_set()
+        return {"type": "plan", "plan": plan.model_dump(), "stopped": stopped, "open": open_}
+
+    async def ask_about(state: TripState, req: RunRequest, tools: Tools) -> Event:
+        """The last event of a run that asks for a live price or for sellers."""
+        chosen = state.shown(req.plan)
+        if not chosen or not chosen.flight or not state.plan:  # changed while this one waited
+            return {"type": "question", "field": None, "text": "This plan has no flight now."}
+        flight, plan = chosen.flight, state.plan.model_copy(deep=True)
+        tools.emit({"type": "trip", "trip": state.trip.model_dump(exclude_none=True)})
+        tools.sources = dict.fromkeys(plan.checked, True)
+        try:
+            if req.about == "sellers":
+                chosen = [plan, *plan.others][req.plan]
+                chosen.sellers = await tools.sellers(flight)
+                return finish(state, plan, tools, req.plan)
+            # A trip from before the pool has only the offers of its plans.
+            shown = [o for p in [plan, *plan.others] for o in (p.flight, p.hotel) if o]
+            plan, state.pool = await check_live(tools, plan, flight, state.pool or shown)
+        except Stopped:
+            return finish(state, plan, tools, req.plan)
+        key = flight.day, flight.nights, flight.time
+        flights = [p.flight for p in [plan, *plan.others]]
+        same = [n for n, f in enumerate(flights) if f and (f.day, f.nights, f.time) == key]
+        return finish(state, plan, tools, same[0] if same else 0)
 
     @app.post(
         "/v1/agent/runs",
@@ -410,11 +451,18 @@ def create_app(
     async def start(req: RunRequest, user: str = Depends(user_of)) -> SSEResponse:
         if req.trip_id:
             await need_trip(req.trip_id, user)  # 404 before the stream starts
-        elif not req.message:
+        if req.about:
+            if not req.trip_id or req.message:
+                raise _error(422, "no_trip", "ask this about a plan, and with no message")
+            if not (await need_trip(req.trip_id, user)).shown(req.plan):
+                raise _error(422, "no_flight", "this plan has no flight")
+        elif not req.trip_id and not req.message:
             raise _error(422, "no_message", "say what trip you want")
         await count_message(user)
         tid = req.trip_id or uuid.uuid4().hex
         stop_runs(tid, user)  # a new message replaces the run that is busy
+
+        said = f"/{req.about}" if req.about else ""  # the page has the words for it
 
         async def stream() -> AsyncIterator[dict[str, str]]:
             async with turns_of(tid):
@@ -428,7 +476,7 @@ def create_app(
                     row = await db.execute(
                         "INSERT INTO turns (session_id, ts, kind, input, events) "
                         "VALUES (?, ?, 'run', ?, '[]')",
-                        (tid, datetime.now(UTC).isoformat(), req.message or ""),
+                        (tid, datetime.now(UTC).isoformat(), req.message or said),
                     )
                     run_id = int(row.lastrowid or 0)
                     await forget_old()
@@ -437,7 +485,10 @@ def create_app(
                 tools = Tools(app.state.travel, state.trip, queue.put_nowait, run.stop)
                 began, events = time.perf_counter(), list[Event]()
                 written: dict[str, Offer] = {}  # the offers whose facts are in the ledger
-                task = asyncio.create_task(work(state, req.message, tools))
+                todo = (
+                    ask_about(state, req, tools) if req.about else work(state, req.message, tools)
+                )
+                task = asyncio.create_task(todo)
                 task.add_done_callback(lambda _: queue.put_nowait(None))
                 try:
                     while True:
@@ -497,7 +548,7 @@ def create_app(
                 {"run_id": row[0], "input": row[1], "events": json.loads(row[2])}
                 async for row in cur
             ]
-        return TripView(trip_id=tid, runs=runs, **state.model_dump())
+        return TripView(trip_id=tid, runs=runs, **state.model_dump(exclude={"pool"}))
 
     @app.patch("/v1/agent/trips/{tid}", response_model=TripView)
     async def edit(tid: SessionId, req: FieldRequest, user: str = Depends(user_of)) -> TripView:
@@ -513,7 +564,7 @@ def create_app(
             state.asked = None
             async with transaction() as db:
                 await keep(db, tid, user, state)
-        return TripView(trip_id=tid, **state.model_dump())
+        return TripView(trip_id=tid, **state.model_dump(exclude={"pool"}))
 
     @app.get("/v1/agent/sessions/{sid}", response_model=Session)
     async def session(sid: SessionId, user: str = Depends(user_of)) -> Session:

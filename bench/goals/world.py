@@ -139,13 +139,25 @@ def _google(q: dict[str, str]) -> Json:
     )
     day, back, adults = q["outboundDate"], q.get("returnDate"), int(q["adults"])
     home = min((f["price"] for f in legs(dest, origin, back)), default=None) if back else 0
+    if token := q.get("bookingToken"):  # two sellers for each flight
+        price = int(token.split("|")[-1])
+        names = (("Airline site", price + 150), ("MakeMyTrip", price))
+        options = [{"together": {"bookWith": n, "price": p}} for n, p in names]
+        return {"requestMetadata": {"status": "ok"}, "bookingOptions": options}
     found = []
+    if token := q.get("departureToken"):  # the flights back, with the price of both ways
+        out = int(token.split("|")[-1])
+        origin, dest, day, home = dest, origin, back or "", out
     for f in legs(origin, dest, day) if home is not None else []:
         ends = [f["ends"][0], *["HYD"][: f["stops"]], f["ends"][1]]
         cabin = {"premiumEconomy": "Premium economy"}.get(q["travelClass"], q["travelClass"])
+        price = round((f["price"] + home) * CABIN_PRICE[q["travelClass"]] * adults)
+        one_more = bool(back) and "departureToken" not in q
+        token = f"{f['price']}" if one_more else f"{price}"
         found.append(
             {
-                "price": round((f["price"] + home) * CABIN_PRICE[q["travelClass"]] * adults),
+                "price": price,
+                "departureToken" if one_more else "bookingToken": f"{f['time']}|{token}",
                 "flights": [
                     {
                         "airline": f["airline"],
@@ -201,7 +213,7 @@ class World:
         elif path.endswith("/google/flights"):
             self.credits += 15
             body = _google(q)
-            self.missing += not body["bestFlights"]
+            self.missing += not (body.get("bestFlights") or body.get("bookingOptions"))
         elif path.endswith("/google/hotels"):
             self.credits += 10
             body = _hotels(q)

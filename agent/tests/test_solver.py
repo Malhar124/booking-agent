@@ -2,7 +2,7 @@
 
 import pytest
 
-from agent.solver import shortlist, solve
+from agent.solver import blind, shortlist, solve
 from agent.travel import Offer
 from agent.trip import Fact, Trip
 
@@ -127,3 +127,21 @@ def test_the_days_for_the_paid_searches():
     days = ["2027-01-10", "2027-01-18", "2027-01-19"]
     assert shortlist(trip(), flights) == days
     assert shortlist(trip(costs={"stop": 0}), flights) == days  # no new paid search
+
+
+def test_a_tie_goes_to_the_newer_price_and_then_to_the_shorter_time():
+    old, new = "2027-01-01", "2027-01-02"
+    flights = [flight(5000, minutes=100, found=old), flight(5000, minutes=150, found=new)]
+    flights += [flight(5000, minutes=140, found=new)]
+    got = solve(trip(), flights, [hotel("A", 1000)]).best.flight
+    assert (got.found, got.minutes) == (new, 140)
+
+
+def test_the_rules_see_no_seller_no_source_and_no_link():
+    offer = flight(5000, seller="Kupi.com", source="Aviasales")
+    offer.option |= {"link": "https://www.aviasales.com/x", "site": "Aviasales"}
+    seen = blind(offer).model_dump_json()
+    assert not any(word in seen for word in ("Kupi", "Aviasales", "https"))
+    # The plan has all of it again.
+    best = solve(trip(), [offer], [hotel("A", 1000)]).best.flight
+    assert best is offer or best == offer

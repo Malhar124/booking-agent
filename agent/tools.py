@@ -22,6 +22,7 @@ from agent.travel import (
     Found,
     Offer,
     Scan,
+    Sellers,
     Travel,
     stamp,
 )
@@ -66,6 +67,7 @@ class Tools:
         self.best_day = ""  # the day to search, when no day has a price for both ways
         self.months: dict[tuple[str, ...], Scan] = {}  # the free prices that this run has read
         self.steps = 0
+        self.sources: dict[str, bool] = {}  # each source asked -> whether it answered
         self._silent = ""  # why the source of this step gave no answer
 
     # --- What the trip says -----------------------------------------------------------------
@@ -129,6 +131,11 @@ class Tools:
         self._silent = "" if found.answered else found.note
         if found.link:
             self.links.setdefault(kind, Link(site=found.site, url=found.link))
+
+    def _asked(self, sources: dict[str, bool]) -> None:
+        """A source counts as checked when one of its answers was good."""
+        for name, answered in sources.items():
+            self.sources[name] = answered or self.sources.get(name, False)
 
     def _note(self, note: str) -> None:
         if note and note not in self.notes:
@@ -202,6 +209,7 @@ class Tools:
             scan = self.months[key]
             fares |= scan.days
             self._note(scan.note)
+            self._asked(scan.sources)
             self._silent = scan.note or self._silent
         return {d: f for d, f in fares.items() if d in days}, scan.route
 
@@ -285,6 +293,7 @@ class Tools:
         async def work() -> list[Offer]:
             found = await self.travel.search(kind, args, avoid, free=free)
             self.left -= found.credits
+            self._asked(found.sources)
             first, last = self._leaves()
             offers = [o for o in found.offers if first <= o.time <= last] or found.offers
             if not offers:
@@ -301,6 +310,52 @@ class Tools:
             return f"Found {n} flight{'s' if n > 1 else ''} on {say(day)}, from {lowest}."
 
         return await self._step("search_flights", f"Searching flights on {say(day)}", work(), told)
+
+    async def live(self, flight: Offer) -> tuple[list[Offer], str]:
+        """All flights of the day of `flight` with their price now, and why there are none. 15
+        credits. The limits of the user are not used, so that the flight is found when its price
+        went over them: the solver checks them."""
+        args = {
+            **self._cities(),
+            "departure_date": flight.day,
+            "passengers": str(self.trip.travellers),
+        }
+        if flight.nights:
+            args["return_date"] = after(flight.day, flight.nights)
+        if flight.cabin:
+            args["seating_class"] = flight.cabin
+        kind = "SearchRoundtripFlights" if flight.nights else "SearchOnewayFlight"
+
+        async def work() -> Found:
+            found = await self.travel.search(kind, args, live=True)
+            self.left -= found.credits
+            self._asked(found.sources)
+            self._keep(found.offers, "f")
+            return found
+
+        def told(found: Found) -> str:
+            n = len(found.offers)
+            return f"Google Flights shows {n} flight{'' if n == 1 else 's'}." if n else found.note
+
+        doing = f"Checking live prices on {say(flight.day)}"
+        found = await self._step("live_price", doing, work(), told)
+        return found.offers, found.note
+
+    async def sellers(self, flight: Offer) -> Sellers:
+        async def work() -> Sellers:
+            found, spent = await self.travel.sellers(self._cities(), flight)
+            self.left -= spent
+            return found
+
+        doing = "Asking Google Flights who sells this flight"
+        return await self._step("sellers", doing, work(), lambda found: found.note)
+
+    def _cities(self) -> dict[str, str]:
+        assert self.trip.origin and self.trip.destination
+        return {
+            "origin_city": str(self.trip.origin.value),
+            "destination_city": str(self.trip.destination.value),
+        }
 
     # --- Hotels -----------------------------------------------------------------------------
 
@@ -337,6 +392,7 @@ class Tools:
         async def work() -> list[Offer]:
             found = await self.travel.search("SearchHotel", args, cheapest=wide)
             self.left -= found.credits
+            self._asked(found.sources)
             if not found.offers:
                 self._lost("hotel", found)
                 self.no_hotels = not found.answered  # the source failed: do not ask it again
@@ -363,10 +419,19 @@ class Tools:
         got = solve(self.trip, flights, hotels, self.notes, self.links)
         for plan in (got.best, *got.others):
             plan.limits = sorted(self.limits)
+            self.name_sources(plan)
             if part := plan.flight or plan.hotel:
                 plan.tips = self._tips(part.day)
         got.best.others, got.best.trades, got.best.ways = got.others, got.trades, got.ways
         return got.best
+
+    def name_sources(self, plan: Plan) -> None:
+        """Where the app looked, and where it did not. Two sources are not the whole market."""
+        sites = ["airline sites"] if self.trip.wants_flight else []
+        sites += ["hotel sites"] if self.trip.hotel else []
+        plan.checked = [name for name, answered in self.sources.items() if answered]
+        silent = [name for name, answered in self.sources.items() if not answered]
+        plan.unchecked = [*silent, *sites, "the MakeMyTrip site"]
 
     def _tips(self, day: str) -> list[str]:
         """What a traveller in India wants to know about the days, and that code can prove."""

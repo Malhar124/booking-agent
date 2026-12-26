@@ -2,7 +2,7 @@
 
 It checks every pair of a flight and a hotel for the same days, removes those that break a limit,
 and gives each other pair a score: the total in rupees, and what each lack is worth to the user.
-No rule here reads the seller or the source of an offer.
+The seller, the source and the link of an offer are removed before any rule sees it.
 """
 
 from __future__ import annotations
@@ -38,11 +38,14 @@ class Pair:
         return self.flight.minutes if self.flight and self.flight.minutes else inf
 
     @property
-    def order(self) -> tuple[float, float, float, str, str]:
-        """The best first. The day and the time only make a tie always end in the same way."""
+    def order(self) -> tuple[float, float, float, float, str, str]:
+        """The best first. A tie: the lower total, the newer price, the shorter time. The day and
+        the time only make a tie always end in the same way."""
         f = self.flight
         ends = (f.day, f.time) if f else ("", "")
-        return self.score, self.total or inf, self.minutes, *ends
+        read = [o.found or o.fetched_at[:10] for o in (self.flight, self.hotel) if o]
+        age = -min((date.fromisoformat(d).toordinal() for d in read if d), default=0)
+        return self.score, self.total or inf, age, self.minutes, *ends
 
 
 @dataclass
@@ -61,6 +64,12 @@ def _hotel_score(trip: Trip, hotel: Offer, missed: int) -> float:
     lack = 5 - (UNRATED if hotel.rating is None else hotel.rating)
     a_night = trip.cost("rating") * lack + trip.cost("wish") * missed
     return round(a_night * trip.rooms * hotel.nights)
+
+
+def blind(offer: Offer) -> Offer:
+    """The offer with nothing that says who gives it or who earns from it."""
+    option = {k: v for k, v in offer.option.items() if k not in ("link", "site")}
+    return offer.model_copy(update={"seller": "", "source": "", "option": option})
 
 
 def pairs(trip: Trip, flights: list[Offer], hotels: list[Offer]) -> list[Pair]:
@@ -118,8 +127,14 @@ def solve(
     notes: list[str] | None = None,
     links: dict[str, Link] | None = None,
 ) -> Solution:
+    seen = [(blind(o), o) for o in [*flights, *hotels]]
+    flights = [b for b, _ in seen[: len(flights)]]
+    hotels = [b for b, _ in seen[len(flights) :]]
+    real = {id(b): o for b, o in seen}
+
     def plan(pair: Pair | None, label: str = "") -> Plan:
-        f, h = (pair.flight, pair.hotel) if pair else (None, None)
+        parts = (pair.flight, pair.hotel) if pair else (None, None)
+        f, h = (real[id(o)] if o else None for o in parts)
         made = make_plan(trip, f, h, notes or [], links)
         made.label = label
         return made

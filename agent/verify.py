@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from agent import india
 from agent.dates import say_date
 from agent.money import money
-from agent.travel import BEFORE_TAXES, Check, Offer, name_wish, offers_wish
+from agent.travel import BEFORE_TAXES, Check, Offer, Sellers, name_wish, offers_wish
 from agent.trip import Trip, TripField
 
 BACK_STOPS = "the stops on the way back"  # Google Flights does not say them
@@ -48,6 +48,10 @@ class Plan(BaseModel):
     others: list[Plan] = Field(default_factory=list)  # at most two, each with its label
     trades: list[str] = Field(default_factory=list)  # what one change of the plan costs or saves
     ways: list[str] = Field(default_factory=list)  # when no plan fits: what would fit
+    news: str = ""  # what the live price is, after the user asked for it
+    sellers: Sellers | None = None  # after the user asked for them
+    checked: list[str] = Field(default_factory=list)  # the sources that answered
+    unchecked: list[str] = Field(default_factory=list)  # where the app did not look
     limits: list[int] = Field(default_factory=list)  # price limits of the searches, for the audit
     tips: list[str] = Field(default_factory=list)  # holidays and trains: not about the offers
     checks: list[Check] = Field(default_factory=list)

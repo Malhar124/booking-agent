@@ -13,7 +13,7 @@ from agent.solver import fewer_nights, pairs, shortlist
 from agent.tools import Stopped, Tools
 from agent.travel import Offer
 from agent.trip import TripField, missing
-from agent.verify import Plan
+from agent.verify import Plan, rupees, say
 
 QUESTIONS: dict[TripField, str] = {
     "origin": "Which city do you leave from?",
@@ -117,3 +117,47 @@ class Script:
             if text := fewer_nights(self.trip, flights, self.hotels, nights):
                 self.shorter = text
                 return
+
+
+async def check_live(
+    tools: Tools, plan: Plan, chosen: Offer, pool: list[Offer]
+) -> tuple[Plan, list[Offer]]:
+    """Ask for the price of `chosen` now, then compare all offers of the last run again: the plan,
+    and the offers with the live prices in place of the old ones."""
+    found, why = await tools.live(chosen)
+    people = f" for {chosen.people} people" if chosen.people > 1 else ""
+    ways = ", both ways" if chosen.nights else ""
+    name = f"{chosen.option['airlines'].split(' / ')[0]} at {chosen.time} on {say(chosen.day)}"
+    old = rupees(chosen.price or 0)
+    if not found:
+        plan = plan.model_copy(update={"news": f"{why} The price is still the old one."})
+        tools.name_sources(plan)
+        return plan, pool
+
+    def same(o: Offer) -> bool:
+        return o.kind == "flight" and (o.day, o.nights, o.time) == key and _same(o, chosen)
+
+    key = chosen.day, chosen.nights, chosen.time
+    now = min((o for o in found if same(o)), key=lambda o: o.price or 0, default=None)
+    if now:
+        told = f"{name} costs {rupees(now.price or 0)} now{people}{ways}"
+        told += ", with a return flight that you choose there" if chosen.nights else ""
+        news = f"{told}. The price before was {old}."
+        pool = [o for o in pool if not same(o)]
+    else:
+        lowest = rupees(min(o.price or 0 for o in found))
+        news = f"Google Flights does not show {name}. Its lowest price that day is "
+        news += f"{lowest}{people}{ways}."
+    # An older live answer for these days is replaced.
+    days = chosen.day, chosen.nights
+    pool = [o for o in pool if o.source != "Google Flights" or (o.day, o.nights) != days] + found
+    flights = [o for o in pool if o.kind == "flight"]
+    new = tools.plan(flights, [o for o in pool if o.kind == "hotel"])
+    new.news = news
+    return new, pool
+
+
+def _same(a: Offer, b: Offer) -> bool:
+    """The first airline is the same. One source can write a longer name than the other."""
+    x, y = (o.airlines[0].lower().removesuffix(" airlines") if o.airlines else "" for o in (a, b))
+    return x == y

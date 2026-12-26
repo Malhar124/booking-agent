@@ -273,3 +273,128 @@ def test_a_reply_that_the_audit_refuses_is_recorded(client, monkeypatch):
         assert run(client, FLIGHT)[-1]["type"] == "plan"
     [refused] = [e for e in logs if e["event"] == "audit_refused"]
     assert refused["problems"] == ["the amount ₹1"]
+
+
+# --- The live price and the sellers of a flight --------------------------------------------------
+
+
+def about(client, tid, what, plan=0) -> dict:
+    body = {"trip_id": tid, "about": what, "plan": plan}
+    with client.stream("POST", "/v1/agent/runs", json=body) as r:
+        assert r.status_code == 200, r.read()
+        text = "".join(r.iter_text())
+    lines = [json.loads(x[5:]) for x in text.splitlines() if x.startswith("data:")]
+    assert lines[-1]["type"] == "plan"
+    return lines[-1]
+
+
+def test_the_live_price_replaces_the_old_one_and_costs_15_credits(client):
+    events = run(client, FLIGHT + ", with a hotel")
+    tid, paid, old = events[0]["trip_id"], client.world.credits, events[-1]["plan"]
+    assert old["flight"]["source"] == "Aviasales"
+    end = about(client, tid, "live")
+    plan = [end["plan"], *end["plan"]["others"]][end["open"]]
+    assert client.world.credits == paid + 15
+    assert plan["flight"]["source"] == "Google Flights"
+    said = end["plan"]["news"]
+    assert "Air India Express at" in said and "The price before was ₹" in said
+    assert f"₹{plan['flight']['price']:,}" in said
+    assert plan["total"] == sum(line["amount"] for line in plan["lines"])
+    # The answer is kept, so the same key costs nothing now. A reload shows it too.
+    about(client, tid, "live")
+    assert client.world.credits == paid + 15
+    saved = client.get(f"/v1/agent/trips/{tid}").json()
+    assert saved["plan"]["news"] and saved["pool"] == []
+    assert [r["input"] for r in saved["runs"][1:]] == ["/live", "/live"]
+
+
+def test_the_live_price_can_make_another_plan_the_best(client):
+    events = run(client, "Delhi to Goa in January for 3 nights, 2 people, with a hotel")
+    old = events[-1]["plan"]
+    assert (old["flight"]["day"], old["others"][0]["flight"]["day"]) == ("2027-01-30", "2027-01-18")
+    plan = about(client, events[0]["trip_id"], "live", 1)["plan"]  # the cheapest one
+    assert " on January 18th " in plan["news"]
+    # That day has a nonstop flight at the same price, which the free prices did not have.
+    assert (plan["flight"]["day"], plan["flight"]["stops"]) == ("2027-01-18", 0)
+    shown = [plan, *plan["others"]]
+    cheapest = next(p for p in shown if "cheapest" in p["label"].lower())
+    assert cheapest["total"] == min(p["total"] for p in shown)
+
+
+def test_a_live_search_that_fails_keeps_the_plan(tmp_path):
+    world = World()
+
+    def answer(request):
+        google = request.url.path.endswith("/google/flights")
+        return httpx.Response(500) if google else world.answer(request)
+
+    with desk(tmp_path, httpx.MockTransport(answer)) as client:
+        events = run(client, FLIGHT)
+        plan = about(client, events[0]["trip_id"], "live")["plan"]
+    assert plan["flight"] == events[-1]["plan"]["flight"]
+    assert "did not answer" in plan["news"] and "Google Flights" in plan["unchecked"]
+
+
+def test_the_sellers_of_a_flight(client):
+    events = run(client, "A flight from Delhi to Goa on January 18th")
+    tid = events[0]["trip_id"]
+    about(client, tid, "live")
+    paid = client.world.credits
+    end = about(client, tid, "sellers")
+    sellers = end["plan"]["sellers"]
+    assert client.world.credits == paid + 15  # one way: the search is kept
+    assert sellers["note"] == "2 sellers found."
+    prices = [s["price"] for s in sellers["found"]]
+    assert prices == sorted(prices) and all(s["name"] for s in sellers["found"])
+
+
+def test_the_sellers_of_a_round_trip_need_the_return_flight_first(client):
+    tid = run(client, FLIGHT)[0]["trip_id"]
+    about(client, tid, "live")
+    paid = client.world.credits
+    sellers = about(client, tid, "sellers")["plan"]["sellers"]
+    assert client.world.credits == paid + 30
+    assert sellers["back"].startswith("With the return flight of ")
+
+
+def test_a_seller_with_no_name_or_price_is_dropped(tmp_path):
+    world = World()
+
+    def answer(request):
+        r = world.answer(request)
+        if "bookingToken" not in request.url.params:
+            return r
+        good = {"together": {"bookWith": "MakeMyTrip", "price": 5000}}
+        same = {"together": {"bookWith": "MakeMyTrip", "price": 5200}}
+        bad = [{"departing": {}}, {"together": {"bookWith": "X", "price": -1}}, None, {}]
+        return httpx.Response(
+            200, json=json.loads(r.content) | {"bookingOptions": [same, *bad, good]}
+        )
+
+    with desk(tmp_path, httpx.MockTransport(answer)) as client:
+        tid = run(client, "A flight from Delhi to Goa on January 18th")[0]["trip_id"]
+        about(client, tid, "live")
+        plan = about(client, tid, "sellers")["plan"]
+    assert plan["sellers"]["found"] == [{"name": "MakeMyTrip", "price": 5000}]
+    assert plan["sellers"]["note"] == "1 seller found."
+    assert "MakeMyTrip" not in plan["unchecked"]  # its own site was not checked: say that
+
+
+def test_a_trip_that_was_saved_with_no_offers_keeps_its_hotel(client, tmp_path):
+    events = run(client, FLIGHT + ", with a hotel")
+    tid = events[0]["trip_id"]
+    with sqlite3.connect(tmp_path / "agent.db") as db:
+        db.execute("UPDATE sessions SET state = json_remove(state, '$.pool')")
+    db.close()
+    plan = about(client, tid, "live")["plan"]
+    assert plan["hotel"]["option"] == events[-1]["plan"]["hotel"]["option"]
+
+
+def test_a_key_for_a_flight_that_is_not_there(client):
+    bodies = [{"about": "live"}, {"about": "live", "trip_id": "a" * 32}, {"about": "other"}]
+    codes = [client.post("/v1/agent/runs", json=b).status_code for b in bodies]
+    assert codes == [422, 404, 422]
+    tid = run(client, "A hotel in Goa from January 18th for 3 nights")[0]["trip_id"]
+    r = client.post("/v1/agent/runs", json={"about": "live", "trip_id": tid})
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "no_flight")
+    assert client.world.credits == 10

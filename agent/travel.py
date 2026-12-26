@@ -53,6 +53,7 @@ CABINS = {"Premium Economy": "premiumEconomy", "Business": "business", "First Cl
 # shortcut: Booking.com documents no search link. Checked in a browser on 2026-12-15: it read
 # the place, both dates and the rooms. Upgrade: Booking.com's affiliate links, once approved.
 BOOKING = "https://www.booking.com/searchresults.html"
+FREE = "Aviasales"  # the source of the free flight prices
 SHOWN = 3
 KEPT_OFFERS = 20  # of one search: a page of Google Hotels
 BEFORE_TAXES = " before taxes"  # after a hotel price that has no taxes
@@ -95,8 +96,7 @@ class Offer(BaseModel):
     open: list[str] = Field(default_factory=list)  # what the source does not say about it
     # Where the facts are from. All "" in a plan that was saved before the ledger.
     source: str = ""
-    # Who sells at this price. shortcut: only from Aviasales. Google names the seller of some hotels
-    # in `prices`: read it with the seller list of phase E.
+    # Who sells at this price. "": the source does not say it. Google Flights never does.
     seller: str = ""
     found: str = ""  # ISO: the day on which Aviasales got this price from the seller
     people: int = 1  # how many travellers `price` of a flight is for
@@ -125,6 +125,20 @@ class Found:
     answered: bool = False  # a service answered: no option fits, so another search can help
     offers: list[Offer] = field(default_factory=list)  # all that fit, also after the first SHOWN
     credits: int = 0  # the most that the search can cost
+    sources: dict[str, bool] = field(default_factory=dict)  # each one asked -> whether it answered
+
+
+class Seller(BaseModel):
+    name: str
+    price: int  # all travellers, both ways
+
+
+class Sellers(BaseModel):
+    """Who sells one flight, as Google Flights says it."""
+
+    found: list[Seller] = Field(default_factory=list)  # the cheapest first
+    back: str = ""  # the return flight that these prices are for
+    note: str = ""  # how many, or why there are none
 
 
 class Ticket(BaseModel):
@@ -169,6 +183,7 @@ class Scan:
     route: tuple[str, str] = ("", "")  # the codes of the two cities
     days: dict[str, list[Fare]] = field(default_factory=dict)  # ISO day -> the cheapest first
     note: str = ""  # why there are none, for the user
+    sources: dict[str, bool] = field(default_factory=dict)  # as in Found
 
     @property
     def fares(self) -> dict[str, Fare]:
@@ -213,6 +228,30 @@ class Itinerary(BaseModel):
     # Of all travellers; of both ways for a round trip.
     price: float = Field(gt=0, allow_inf_nan=False)
     flights: list[Leg] = Field(min_length=1)  # the way out only
+    minutes: int | None = Field(None, alias="totalDuration")  # of this way only
+    # What asks for the flights back, or for the sellers. It works for a short time.
+    departure_token: str = Field("", alias="departureToken")
+    booking_token: str = Field("", alias="bookingToken")
+
+    @property
+    def airline(self) -> str:
+        return ", ".join(dict.fromkeys(x.airline for x in self.flights))
+
+    @property
+    def time(self) -> str:
+        return self.flights[0].start.time[11:].zfill(5)
+
+
+class Booking(BaseModel):
+    """shortcut: only the sellers of all flights together. The documentation has no example of
+    another kind, and one of these is from a blog of HasData: check it with a real answer."""
+
+    seller: str = Field(min_length=1, alias="bookWith")
+    price: float = Field(gt=0, allow_inf_nan=False)
+
+
+class BookingOption(BaseModel):
+    together: Booking
 
 
 class Rate(BaseModel):
@@ -226,6 +265,11 @@ class Rate(BaseModel):
         return self.lowest or self.before_taxes
 
 
+class SellerRate(BaseModel):
+    source: str = ""  # "Agoda"
+    rate: Rate = Field(alias="ratePerNight")
+
+
 class Property(BaseModel):
     name: str = Field(min_length=1)
     type: str = ""  # "hotel" or "vacation rental"
@@ -234,6 +278,7 @@ class Property(BaseModel):
     rating: float | None = Field(None, alias="overallRating")
     reviews: int | None = None
     stars: int | None = Field(None, alias="extractedHotelClass")
+    prices: Any = None  # SellerRate, for the few hotels that name one
     amenities: list[str] | None = None  # "Outdoor pool", "Beach access", "Pet-friendly"
 
 
@@ -395,10 +440,12 @@ class Travel:
         other_days: bool = False,
         free: bool = False,
         cheapest: bool = False,
+        live: bool = False,
     ) -> Found:
         """`avoid`: the values that the user does not want, for each slot. `other_days`: flights
         near the date, not on it. `free`: use only paid answers that are kept. `cheapest`: the
-        lowest hotel prices first, not the order of the source (flights always have this)."""
+        lowest hotel prices first, not the order of the source (flights always have this). `live`:
+        do not use the free flight prices, which can be 48 hours old."""
         avoid = avoid or {}
         async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
             try:
@@ -406,7 +453,7 @@ class Travel:
                     return await self._hotels(args, avoid.get("hotel_name", []), cheapest)
                 args = args if intent == "SearchRoundtripFlights" else args | {"return_date": ""}
                 return await self._flights(
-                    http, args, avoid.get("airlines", []), other_days, free or other_days
+                    http, args, avoid.get("airlines", []), other_days, free or other_days, live
                 )
             except (httpx.HTTPError, ValueError) as e:  # the airport lookup
                 log.warning("travel_failed", intent=intent, error=type(e).__name__)
@@ -419,6 +466,7 @@ class Travel:
         avoid: list[str],
         other_days: bool,
         free: bool,
+        live: bool,
     ) -> Found:
         today = self.today()
         depart = to_date(args.get("departure_date", ""), today)
@@ -456,6 +504,8 @@ class Travel:
             wish = name_wish("seating_class", args["seating_class"], self.currency)
             note = f"Aviasales has no prices for {wish}."
             found = replace(base, note=note)
+        elif live:
+            found = base
         else:
             params = {"origin": origin, "destination": dest}
             params |= {"direct": "true"} if most == 0 else {}
@@ -469,22 +519,17 @@ class Travel:
                 offer.open = [seats]
         if found.options or not self.key or other_days:
             return found
-        params = {
-            "departureId": await self._airports(http, ends[0]),
-            "arrivalId": await self._airports(http, ends[1]),
-            "outboundDate": depart,
-            "type": "roundTrip" if back else "oneWay",
-            "travelClass": cabin or "economy",
-            "adults": str(people),
-        } | ({"returnDate": back} if back else {})
+        params = await self._google_trip(http, ends, (depart, back), cabin, people)
         wanted_cabin = args.get("seating_class", "") if cabin else ""
         offers, link, why, named = await self._google(params, fits, free, wanted_cabin)
         cost = 0 if free else CREDITS[GOOGLE_FLIGHTS]
         if not offers:
-            first = f"{found.note} " if self.token else ""
+            first = f"{found.note} " if self.token and found.note else ""
             answered = found.answered or why == NO_FLIGHT
             note = f"{first}The live price service {why}."
-            return replace(found, note=note, answered=answered, credits=cost)
+            asked = {} if free else {"Google Flights": why == NO_FLIGHT}
+            sources = found.sources | asked
+            return replace(found, note=note, answered=answered, credits=cost, sources=sources)
         back_stops = ["the stops on the way back"] if back and most is not None else []
         unchecked = [*back_stops, *base.unchecked]
         if cabin and not named:
@@ -503,6 +548,7 @@ class Travel:
             base.read,
             offers=offers,
             credits=cost,
+            sources=found.sources | {"Google Flights": True},
         )
 
     async def _ends(
@@ -549,8 +595,8 @@ class Travel:
                 names = await self._airline_names(http)
         except (httpx.HTTPError, ValueError) as e:
             log.warning("scan_failed", error=type(e).__name__)
-            return Scan(note="The flight price service did not answer.")
-        scan, at = Scan(route), self.clock()
+            return Scan(note="The flight price service did not answer.", sources={FREE: False})
+        scan, at = Scan(route, sources={FREE: True}), self.clock()
         for t in sorted(tickets, key=lambda t: t.price):
             name, day = names.get(t.airline, t.airline), t.departure_at.date()
             if name in avoid or t.transfers > (9 if most_stops is None else most_stops):
@@ -611,7 +657,9 @@ class Travel:
             log.warning("flights_failed", error=type(e).__name__)
             refused = isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 401
             why = "refused the token" if refused else "did not answer"
-            return replace(base, note=f"The flight price service {why}.")
+            note = f"The flight price service {why}."
+            return replace(base, note=note, sources={FREE: False})
+        base.sources = {FREE: True}
         names, today = await self._airline_names(http), self.today()
         times = stamp(self.clock())
         offers: list[Offer] = []
@@ -670,8 +718,7 @@ class Travel:
         """The offers, the same search on Google Flights, why there are no offers, and whether
         each one names its cabin."""
         wanted = cabin.lower().removesuffix(" class")
-        params = trip | self._place() | {"sortBy": "price"}
-        body, why = await self._hasdata(GOOGLE_FLIGHTS, params, free)
+        body, why = await self._hasdata(GOOGLE_FLIGHTS, trip, free)
         meta = body.get("requestMetadata")
         url = str(meta.get("url", "")) if isinstance(meta, dict) else ""
         link = safe_link(url, "www.google.com")
@@ -684,7 +731,7 @@ class Travel:
             nights = (date.fromisoformat(back) - date.fromisoformat(trip["outboundDate"])).days
         offers, named = [], []
         for t in sorted(found, key=lambda t: t.price):
-            name = ", ".join(dict.fromkeys(x.airline for x in t.flights))
+            name = t.airline
             other = any(x.cabin and wanted not in x.cabin.lower() for x in t.flights)
             if other or not fits(name, len(t.flights) - 1, t.price):
                 continue
@@ -693,7 +740,7 @@ class Travel:
                 "airlines": name,
                 "origin_airport": start.id,
                 "destination_airport": end.id,
-                "outbound_departure_time": start.time[11:].zfill(5),
+                "outbound_departure_time": t.time,
                 "number_stops": str(len(t.flights) - 1),
                 "price": self._money(t.price) + (" in total" if trip["adults"] != "1" else ""),
             }
@@ -709,14 +756,104 @@ class Travel:
                     nights=nights,
                     airlines=name.split(", "),
                     stops=len(t.flights) - 1,
-                    time=option["outbound_departure_time"],
+                    time=t.time,
+                    minutes=None if nights or "returnDate" in trip else t.minutes,
                     source="Google Flights",
                     people=int(trip["adults"]),
                     **stamp(body["fetched_at"]),
                 )
             )
             named.append(all(x.cabin for x in t.flights))
-        return offers[:KEPT_OFFERS], link, NO_FLIGHT, all(named[:SHOWN])
+        return offers, link, NO_FLIGHT, all(named[:SHOWN])
+
+    async def _google_trip(
+        self,
+        http: httpx.AsyncClient,
+        ends: list[City],
+        days: tuple[str, str | None],
+        cabin: str | None,
+        people: int,
+    ) -> dict[str, str]:
+        """The parameters of a search. The same ones find a paid answer that is kept."""
+        depart, back = days
+        return (
+            {
+                "departureId": await self._airports(http, ends[0]),
+                "arrivalId": await self._airports(http, ends[1]),
+                "outboundDate": depart,
+                "type": "roundTrip" if back else "oneWay",
+                "travelClass": cabin or "economy",
+                "adults": str(people),
+            }
+            | ({"returnDate": back} if back else {})
+            | self._place()
+            | {"sortBy": "price"}
+        )
+
+    async def sellers(self, cities: dict[str, str], flight: Offer) -> tuple[Sellers, int]:
+        """Who sells a flight of Google Flights, and the most credits that this cost. Google needs
+        the flight first, then for a round trip the flight back, then it names the sellers: 15
+        credits each, and the first one is often a paid answer that is kept."""
+        spent, body, found = 0, dict[str, Any](), Sellers()
+
+        async def ask(more: dict[str, str]) -> str:
+            nonlocal spent, body
+            began = self.clock()
+            body, why = await self._hasdata(GOOGLE_FLIGHTS, trip | more)
+            kept = not why and body["fetched_at"] < began
+            spent += 0 if kept else CREDITS[GOOGLE_FLIGHTS]
+            return why
+
+        def flights() -> list[Itinerary]:
+            both = [*_valid(Itinerary, body.get("bestFlights"))]
+            return sorted(both + _valid(Itinerary, body.get("otherFlights")), key=lambda t: t.price)
+
+        back = (date.fromisoformat(flight.day) + timedelta(days=flight.nights)).isoformat()
+        days = flight.day, back if flight.nights else None
+        try:
+            async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
+                ends, _, unknown = await self._ends(http, cities)
+                if unknown:
+                    return Sellers(note=unknown.note), 0
+                trip = await self._google_trip(
+                    http, ends, days, CABINS.get(flight.cabin), flight.people
+                )
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("travel_failed", intent="sellers", error=type(e).__name__)
+            return Sellers(note="The airport lookup did not answer. Please try again."), 0
+        gone = "Google Flights does not show this flight now."
+        if why := await ask({}):
+            return Sellers(note=f"The live price service {why}."), spent
+        same = [
+            t for t in flights() if (t.airline, t.time) == (", ".join(flight.airlines), flight.time)
+        ]
+        if not same:
+            return Sellers(note=gone), spent
+        pick = same[0]
+        if flight.nights:
+            if not pick.departure_token:
+                return Sellers(note=gone), spent
+            if why := await ask({"departureToken": pick.departure_token}):
+                return Sellers(note=f"The live price service {why}."), spent
+            if not (homes := [t for t in flights() if t.booking_token]):
+                return Sellers(note="Google Flights shows no flight back."), spent
+            pick = homes[0]
+            found.back = (
+                f"With the return flight of {pick.airline} at {pick.time}, the cheapest one."
+            )
+        if not pick.booking_token:
+            return Sellers(note=gone), spent
+        if why := await ask({"bookingToken": pick.booking_token}):
+            return Sellers(note=f"The live price service {why}."), spent
+        lowest: dict[str, int] = {}
+        for option in _valid(BookingOption, body.get("bookingOptions")):
+            name, price = option.together.seller, round(option.together.price)
+            lowest[name] = min(price, lowest.get(name, price))
+        ranked = sorted(lowest.items(), key=lambda s: (s[1], s[0]))
+        found.found = [Seller(name=name, price=price) for name, price in ranked]
+        n = len(ranked)
+        found.note = f"{n} seller{'' if n == 1 else 's'} found." if n else "No seller found."
+        return found, spent
 
     async def _hasdata(self, url: str, params: dict[str, str], free: bool = False) -> Answer:
         """The answer, or {} and why there is none. A search costs credits. So an answer is used
@@ -855,6 +992,7 @@ class Travel:
             params["amenity[]"] = "hotelFreeWifi"
         body, why = await self._hasdata(HOTELS, params)
         base.credits = CREDITS[HOTELS]
+        base.sources = {"Google Hotels": not why}
         if why:
             return replace(base, note=f"The hotel price service {why}.")
         fit = [
@@ -906,6 +1044,14 @@ class Travel:
                     rating=p.rating,
                     amenities=p.amenities or [],
                     source="Google Hotels",
+                    seller=next(
+                        (
+                            s.source
+                            for s in _valid(SellerRate, p.prices)
+                            if p.rate and s.rate.amount == p.rate.amount
+                        ),
+                        "",
+                    ),
                     **stamp(body["fetched_at"]),
                 )
             )
