@@ -1,0 +1,109 @@
+{
+  "month": "2027-02",
+  "measured_on": "2026-12-26",
+  "days_in_month": 28,
+  "median_days_with_a_price": 1.0,
+  "routes_with_no_price": 7,
+  "routes": {
+    "Delhi-Mumbai": {
+      "days_out": 14,
+      "days_back": 12,
+      "note": ""
+    },
+    "Delhi-Goa": {
+      "days_out": 28,
+      "days_back": 28,
+      "note": ""
+    },
+    "Delhi-Bengaluru": {
+      "days_out": 10,
+      "days_back": 7,
+      "note": ""
+    },
+    "Mumbai-Goa": {
+      "days_out": 25,
+      "days_back": 27,
+      "note": ""
+    },
+    "Mumbai-Bengaluru": {
+      "days_out": 1,
+      "days_back": 4,
+      "note": ""
+    },
+    "Bengaluru-Goa": {
+      "days_out": 10,
+      "days_back": 13,
+      "note": ""
+    },
+    "Hyderabad-Goa": {
+      "days_out": 2,
+      "days_back": 4,
+      "note": ""
+    },
+    "Delhi-Srinagar": {
+      "days_out": 4,
+      "days_back": 2,
+      "note": ""
+    },
+    "Delhi-Leh": {
+      "days_out": 3,
+      "days_back": 1,
+      "note": ""
+    },
+    "Kolkata-Bagdogra": {
+      "days_out": 0,
+      "days_back": 0,
+      "note": ""
+    },
+    "Chennai-Port Blair": {
+      "days_out": 1,
+      "days_back": 2,
+      "note": ""
+    },
+    "Mumbai-Kochi": {
+      "days_out": 2,
+      "days_back": 0,
+      "note": ""
+    },
+    "Delhi-Varanasi": {
+      "days_out": 13,
+      "days_back": 12,
+      "note": ""
+    },
+    "Pune-Jaipur": {
+      "days_out": 0,
+      "days_back": 0,
+      "note": ""
+    },
+    "Ahmedabad-Udaipur": {
+      "days_out": 1,
+      "days_back": 0,
+      "note": ""
+    },
+    "Lucknow-Goa": {
+      "days_out": 1,
+      "days_back": 1,
+      "note": ""
+    },
+    "Guwahati-Shillong": {
+      "days_out": 0,
+      "days_back": 0,
+      "note": ""
+    },
+    "Indore-Jodhpur": {
+      "days_out": 0,
+      "days_back": 0,
+      "note": ""
+    },
+    "Nagpur-Kochi": {
+      "days_out": 0,
+      "days_back": 0,
+      "note": ""
+    },
+    "Patna-Bengaluru": {
+      "days_out": 1,
+      "days_back": 1,
+      "note": ""
+    }
+  }
+}
