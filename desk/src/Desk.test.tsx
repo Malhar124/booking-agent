@@ -123,6 +123,45 @@ describe("Desk", () => {
     expect(screen.getByText("January 26th is a holiday: Republic Day.")).toBeVisible();
   });
 
+  const dated = (fresh_until: string) => ({
+    ...FLIGHT,
+    source: "Aviasales",
+    seller: "Kupi.com",
+    found: "2026-12-26",
+    fetched_at: "2026-12-27T08:00:00+00:00",
+    fresh_until,
+  });
+
+  it("says where each price is from, and how the total is calculated", async () => {
+    const lines = [
+      { text: "Flight, 2 travellers", amount: 16010 },
+      { text: "Hotel, ₹3,000 x 3 nights", amount: 9000 },
+    ];
+    stubFetch(sse(begin(), done({ flight: dated(new Date(Date.now() + 3_600_000).toISOString()), lines })));
+    render(<App />);
+    await say("Delhi to Goa");
+    const flight = await screen.findByRole("region", { name: "Flight" });
+    expect(flight).toHaveTextContent(/Price from Aviasales, seller Kupi.com, found on December 26th, read on /);
+    const sum = screen.getByRole("table", { name: "How the total is calculated" });
+    expect(sum).toHaveTextContent("Flight, 2 travellers₹16,010Hotel, ₹3,000 x 3 nights₹9,000Total₹25,010");
+    expect(screen.getByText("Why this plan")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+  });
+
+  it("marks an expired price, and one tap searches again", async () => {
+    const calls = stubFetch(
+      sse(begin(), done({ hotel: null, flight: dated("2020-01-01T00:00:00+00:00") })),
+      sse(begin(), done({ flight: dated(new Date(Date.now() + 3_600_000).toISOString()) })),
+    );
+    render(<App />);
+    await say("Delhi to Goa");
+    expect(await screen.findByText("This price has expired.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByRole("region", { name: "Hotel" })).toBeVisible();
+    expect(screen.queryByText("This price has expired.")).toBeNull();
+    expect(calls()[1]).toEqual(["POST", "/v1/agent/runs", { message: null, trip_id: TID }]);
+  });
+
   it("changes a detail with a control, with no message, and searches again", async () => {
     const changed = { ...TRIP, nights: { value: 5, source: "edit" } };
     const calls = stubFetch(

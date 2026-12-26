@@ -1,13 +1,42 @@
+import { useEffect, useState } from "react";
 import { type Offer, type Plan, type Trip, isSafe } from "./api";
 import { Checks, OpenLink, about } from "./Results";
 import { sayDate } from "./Trip";
 import { rupees } from "./TripPanel";
-import { ON_WHITE, nameOf } from "./ui";
+import { ON_WHITE, OUTLINE, nameOf } from "./ui";
 
 const SOURCES: Record<string, string> = {
   Aviasales: "Flight prices that Aviasales users found in the last 48 hours.",
   "Google Flights": "Flight prices from Google Flights.",
 };
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** Where a price is from, who sells it and when it was read. "" for a plan from before the ledger. */
+function sourceOf({ source, seller, found, fetched_at }: Offer): string {
+  if (!source || !fetched_at) return "";
+  const day = sayDate(new Date(fetched_at).toLocaleDateString("en-CA"));
+  const parts = [
+    `Price from ${source}`,
+    seller && `seller ${seller}`,
+    found && `found on ${sayDate(found)}`,
+    `read on ${day} at ${clock(fetched_at)}`,
+  ];
+  return `${parts.filter(Boolean).join(", ")}.`;
+}
+
+/** Whether a price of the plan is old. It becomes true while the page is open. */
+function useExpired(offers: Offer[]): boolean {
+  const ends = offers.flatMap((o) => (o.fresh_until ? [Date.parse(o.fresh_until)] : []));
+  const end = Math.min(...ends);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (end === Infinity) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(end - Date.now(), 0));
+    return () => clearTimeout(timer);
+  }, [end]);
+  return now >= end;
+}
 
 function after(day: string, nights: number): string {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
@@ -48,6 +77,7 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
           </p>
         )}
       </div>
+      {sourceOf(offer) && <p className="text-small">{sourceOf(offer)}</p>}
       {o.link && isSafe(o.link) && (
         <a
           href={o.link}
@@ -64,9 +94,11 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
 }
 
 /** The plan as one ticket: the parts, then the total. Below it, what code checked and what it could not. */
-export function PlanView({ plan, trip }: { plan: Plan; trip: Trip }) {
+export function PlanView(props: { plan: Plan; trip: Trip; busy: boolean; onAgain: () => void }) {
+  const { plan, trip, busy, onAgain } = props;
   const people = Number(trip.people?.value ?? 1);
   const parts = [plan.flight, plan.hotel].filter((o): o is Offer => o !== null);
+  const expired = useExpired(parts) && !busy;
   const source = plan.flight && SOURCES[plan.flight.option.site ?? ""];
   const unsure = plan.checks.some((c) => c.result === "not checked");
   const fits = unsure ? "This plan meets every limit that I could check." : "This plan meets all your limits.";
@@ -96,6 +128,14 @@ export function PlanView({ plan, trip }: { plan: Plan; trip: Trip }) {
           )}
         </div>
       )}
+      {expired && (
+        <div role="status" className="space-y-3">
+          <p>{parts.length > 1 ? "These prices have expired." : "This price has expired."}</p>
+          <button type="button" className={`${OUTLINE} w-full`} onClick={onAgain}>
+            Check again
+          </button>
+        </div>
+      )}
       {plan.notes.map((n) => (
         <p key={n} className="text-pretty">
           {n}
@@ -109,13 +149,37 @@ export function PlanView({ plan, trip }: { plan: Plan; trip: Trip }) {
           {t}
         </p>
       ))}
-      {plan.checks.length > 0 && <Checks checks={plan.checks} />}
-      {parts.length > 0 && (
-        <p className="text-small">
-          {[source, plan.hotel && "Hotel prices from Google Hotels.", "The site shows the price now."]
-            .filter(Boolean)
-            .join(" ")}
-        </p>
+      {(plan.checks.length > 0 || parts.length > 0) && (
+        <details open>
+          <summary className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
+            Why this plan
+          </summary>
+          <div className="space-y-4">
+            {plan.checks.length > 0 && <Checks checks={plan.checks} />}
+            {plan.lines && plan.lines.length > 0 && plan.total !== null && (
+              <table className="w-full text-small">
+                <caption className="text-left font-semibold">How the total is calculated</caption>
+                <tbody>
+                  {[...plan.lines, { text: "Total", amount: plan.total }].map((l) => (
+                    <tr key={l.text} className="last:font-semibold">
+                      <th scope="row" className="py-1 pr-4 text-left [font-weight:inherit]">
+                        {l.text}
+                      </th>
+                      <td className="py-1 text-right">{rupees(l.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {parts.length > 0 && (
+              <p className="text-small">
+                {[source, plan.hotel && "Hotel prices from Google Hotels.", "The site shows the price now."]
+                  .filter(Boolean)
+                  .join(" ")}
+              </p>
+            )}
+          </div>
+        </details>
       )}
     </div>
   );

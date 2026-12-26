@@ -281,7 +281,9 @@ export function Desk({ health }: { health: Health | null | undefined }) {
                     {r.question && <p className="animate-wipe text-pretty">{r.question.text}</p>}
                     {now && asked && <QuickAnswers key={asked} slot={asked} onSay={say} />}
                     {r.stopped && <p>You stopped the search. This is what I had.</p>}
-                    {r.plan && now && trip && <PlanView plan={r.plan} trip={trip} />}
+                    {r.plan && now && trip && (
+                      <PlanView plan={r.plan} trip={trip} busy={busy} onAgain={() => void search(null)} />
+                    )}
                     {r.plan && !now && (
                       <p className="text-small">
                         {[r.plan.flight, r.plan.hotel]

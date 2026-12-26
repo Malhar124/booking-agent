@@ -170,6 +170,12 @@ export interface Offer {
   price: number | null; // flight: all travellers, both ways. hotel: one room, one night
   day: string; // YYYY-MM-DD
   nights: number; // 0: one way
+  // Where the price is from. A plan that was saved before the ledger lacks these.
+  source?: string;
+  seller?: string; // "": not known
+  found?: string; // YYYY-MM-DD: the day on which Aviasales got the price
+  fetched_at?: string; // ISO, UTC
+  fresh_until?: string;
 }
 
 export interface Plan {
@@ -180,6 +186,7 @@ export interface Plan {
   hotel: Offer | null;
   total: number | null; // with `tax`
   tax?: number | null; // the hotel tax that code added: an estimate. A saved plan can lack it
+  lines?: { text: string; amount: number }[]; // they add up to `total`
   tips?: string[]; // holidays and trains
   checks: Check[];
 }
