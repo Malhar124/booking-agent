@@ -70,7 +70,12 @@ const PLAN: Plan = {
 };
 const begin = (trip = TRIP) => ({ type: "trip", trip, trip_id: TID, run_id: 7 });
 const step = (text: string, done = true, n = 1) => ({ type: "step", n, done, text });
-const done = (plan: Partial<Plan> = {}, stopped = false) => ({ type: "plan", plan: { ...PLAN, ...plan }, stopped });
+const done = (plan: Partial<Plan> = {}, stopped = false, open = 0) => ({
+  type: "plan",
+  plan: { ...PLAN, ...plan },
+  stopped,
+  open,
+});
 
 const block = (e: { type: string }) => `event: ${e.type}\r\ndata: ${JSON.stringify(e)}\r\n\r\n`;
 const sse = (...events: { type: string }[]) => new Response(events.map(block).join(""));
@@ -187,6 +192,51 @@ describe("Desk", () => {
     render(<App />);
     await say("Delhi to Goa");
     expect(await screen.findByRole("region", { name: "What would fit" })).toHaveTextContent("A total of ₹42,300.");
+  });
+
+  it("asks for the live price of the open plan, and says what it costs", async () => {
+    const flight = { ...FLIGHT, source: "Aviasales" };
+    const live = { ...FLIGHT, source: "Google Flights", price: 17000 };
+    const other = { ...PLAN, flight, label: "Cheapest", total: 21000 };
+    const news = "IndiGo at 19:55 on January 14th costs ₹17,000 now.";
+    const calls = stubFetch(
+      sse(begin(), done({ flight, label: "Best overall", others: [other] })),
+      sse(begin(), done({ news, label: "Best overall", others: [{ ...other, flight: live }] }, false, 1)),
+    );
+    render(<App />);
+    await say("Delhi to Goa");
+    await userEvent.click(await screen.findByRole("button", { name: /Cheapest/ }));
+    expect(screen.getByText("This uses 1 paid search.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Check live price" }));
+    expect(await screen.findByText(news)).toBeVisible();
+    expect(screen.getByText("Check the live price")).toBeVisible();
+    expect(screen.getByRole("button", { pressed: true })).toHaveTextContent("Cheapest");
+    expect(calls()[1]).toEqual(["POST", "/v1/agent/runs", { message: null, trip_id: TID, about: "live", plan: 1 }]);
+    expect(screen.getByRole("button", { name: "Other sellers" })).toBeVisible();
+  });
+
+  it("shows the sellers, and the sources that were and were not checked", async () => {
+    const sellers = { note: "1 seller found.", back: "", found: [{ name: "MakeMyTrip", price: 16010 }] };
+    const flight = { ...FLIGHT, source: "Google Flights" };
+    stubFetch(
+      sse(begin(), done({ flight, sellers, checked: ["Aviasales", "Google Hotels"], unchecked: ["MakeMyTrip"] })),
+    );
+    render(<App />);
+    await say("Delhi to Goa");
+    expect(await screen.findByRole("region", { name: "Sellers" })).toHaveTextContent(
+      "1 seller found.MakeMyTrip₹16,010",
+    );
+    expect(screen.queryByRole("button", { name: "Other sellers" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Sources" })).toHaveTextContent(
+      "Checked: Aviasales, Google Hotels. Not checked: MakeMyTrip.",
+    );
+  });
+
+  it("shows a plan that has no link, and says where to look", async () => {
+    stubFetch(sse(begin(), done({ flight: { ...FLIGHT, option: { ...FLIGHT.option, link: "" } } })));
+    render(<App />);
+    await say("Delhi to Goa");
+    expect(await screen.findByText("Search for this flight on the airline site.")).toBeVisible();
   });
 
   it("marks an expired price, and one tap searches again", async () => {

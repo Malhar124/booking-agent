@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { COSTS, type Cost, type Plan, type Trip } from "./api";
 import { PlanView } from "./PlanView";
+import type { Ask } from "./Sources";
 import { type Change, rupees } from "./TripPanel";
 import { OUTLINE } from "./ui";
 
@@ -56,17 +57,20 @@ function Priorities({ trip, onSave }: { trip: Trip; onSave: (changes: Change[]) 
 /** Up to three plans. The keys choose the one that is open. */
 export function Plans(props: {
   plan: Plan;
+  open?: number; // the plan that shows first
   trip: Trip;
   busy: boolean;
   onAgain: () => void;
   onSave: (changes: Change[]) => void;
+  onAsk: (what: Ask, plan: number) => void;
 }) {
-  const { plan, trip, busy, onAgain, onSave } = props;
-  const [picked, setPicked] = useState(0);
+  const { plan, open = 0, trip, busy, onAgain, onSave, onAsk } = props;
   const all = [plan, ...(plan.others ?? [])];
+  const [picked, setPicked] = useState(open < all.length ? open : 0);
   const cost = (p: Plan) => p.total ?? p.flight?.price ?? null;
   return (
     <div className="space-y-4">
+      {plan.news && <p className="animate-wipe font-semibold text-pretty">{plan.news}</p>}
       {all.length > 1 && (
         <div role="group" aria-label="Plans" className="flex flex-wrap gap-2">
           {all.map((p, n) => (
@@ -83,7 +87,7 @@ export function Plans(props: {
           ))}
         </div>
       )}
-      <PlanView plan={all[picked]!} trip={trip} busy={busy} onAgain={onAgain} />
+      <PlanView plan={all[picked]!} trip={trip} busy={busy} onAgain={onAgain} onAsk={(what) => onAsk(what, picked)} />
       {all.length > 1 && !busy && <Priorities trip={trip} onSave={onSave} />}
     </div>
   );

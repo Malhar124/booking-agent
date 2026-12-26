@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, type Health, type Offer, type Plan, type RunEvent, type Trip, agentApi, streamRun } from "./api";
 import { Part } from "./PlanView";
 import { Plans } from "./Plans";
+import type { Ask } from "./Sources";
 import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
@@ -16,6 +17,7 @@ interface Run {
   question?: { field: string | null; text: string };
   plan?: Plan;
   stopped?: boolean;
+  open?: number;
 }
 
 const MONTH = SOON.split(" ")[0]!;
@@ -38,6 +40,9 @@ const EXAMPLES: Example[] = [
 ];
 const INTRO = "Say where, when and your limits. I compare days, find a flight and a hotel, and check each limit.";
 const AGAIN = "Search with the new details";
+const ASKS = { live: "Check the live price", sellers: "Show other sellers" };
+/** What a run was for, in the words of the page. */
+const titleOf = (input: string) => ASKS[input.slice(1) as Ask] ?? (input || AGAIN);
 const LOST = "The agent has not kept this trip. Send your request again.";
 const KEPT = "bookingdesk-trip"; // in the session storage: a reload shows the same trip
 const ASKED: Record<string, string> = { date: "departure_date", nights: "number_of_days" }; // the quick answers
@@ -52,7 +57,7 @@ function next(run: Run, e: RunEvent): Run {
     case "question":
       return { ...run, question: e };
     case "plan":
-      return { ...run, plan: e.plan, stopped: e.stopped };
+      return { ...run, plan: e.plan, stopped: e.stopped, open: e.open };
     default:
       return run;
   }
@@ -108,7 +113,7 @@ export function Desk({ health }: { health: Health | null | undefined }) {
         if (!here || tid.current) return; // the user was faster
         tid.current = id;
         setTrip(view.trip);
-        setRuns(view.runs.map((r) => r.events.reduce(next, { said: r.input || AGAIN, steps: [] })));
+        setRuns(view.runs.map((r) => r.events.reduce(next, { said: titleOf(r.input), steps: [] })));
       })
       .catch((e: unknown) => e instanceof ApiError && e.status === 404 && sessionStorage.removeItem(KEPT));
     return () => {
@@ -121,12 +126,12 @@ export function Desk({ health }: { health: Health | null | undefined }) {
   }, [runs.length]);
 
   /** null: search again for the trip as it is now. */
-  async function search(message: string | null) {
-    setRuns((all) => [...all, { said: message ?? AGAIN, steps: [] }]);
+  async function search(message: string | null, question: { about?: Ask; plan?: number } = {}) {
+    setRuns((all) => [...all, { said: question.about ? ASKS[question.about] : (message ?? AGAIN), steps: [] }]);
     setError(null);
     setBusy(true);
     try {
-      for await (const e of streamRun(message, tid.current)) {
+      for await (const e of streamRun(message, tid.current, question)) {
         if (e.type === "trip") {
           keep(e.trip_id);
           runId.current = e.run_id;
@@ -288,7 +293,15 @@ export function Desk({ health }: { health: Health | null | undefined }) {
                     {now && asked && <QuickAnswers key={asked} slot={asked} onSay={say} />}
                     {r.stopped && <p>You stopped the search. This is what I had.</p>}
                     {r.plan && now && trip && (
-                      <Plans plan={r.plan} trip={trip} busy={busy} onAgain={() => void search(null)} onSave={compare} />
+                      <Plans
+                        plan={r.plan}
+                        open={r.open}
+                        onAsk={(about, plan) => void search(null, { about, plan })}
+                        trip={trip}
+                        busy={busy}
+                        onAgain={() => void search(null)}
+                        onSave={compare}
+                      />
                     )}
                     {r.plan && !now && (
                       <p className="text-small">

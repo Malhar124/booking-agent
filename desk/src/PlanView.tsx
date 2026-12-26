@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { type Offer, type Plan, type Trip, isSafe } from "./api";
 import { Checks, OpenLink, about } from "./Results";
+import { type Ask, FlightKeys, SellerList, Sources } from "./Sources";
 import { sayDate } from "./Trip";
 import { rupees } from "./TripPanel";
 import { ON_WHITE, OUTLINE, nameOf } from "./ui";
@@ -78,6 +79,11 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
         )}
       </div>
       {sourceOf(offer) && <p className="text-small">{sourceOf(offer)}</p>}
+      {!(o.link && isSafe(o.link)) && (
+        <p className="text-small">
+          {kind === "hotel" ? "Search for this hotel on its own site." : "Search for this flight on the airline site."}
+        </p>
+      )}
       {o.link && isSafe(o.link) && (
         <a
           href={o.link}
@@ -110,11 +116,18 @@ function Lines({ title, lines }: { title: string; lines?: string[] }) {
 }
 
 /** The plan as one ticket: the parts, then the total. Below it, what code checked and what it could not. */
-export function PlanView(props: { plan: Plan; trip: Trip; busy: boolean; onAgain: () => void }) {
-  const { plan, trip, busy, onAgain } = props;
+export function PlanView(props: {
+  plan: Plan;
+  trip: Trip;
+  busy: boolean;
+  onAgain: () => void;
+  onAsk: (what: Ask) => void;
+}) {
+  const { plan, trip, busy, onAgain, onAsk } = props;
   const people = Number(trip.people?.value ?? 1);
   const parts = [plan.flight, plan.hotel].filter((o): o is Offer => o !== null);
   const expired = useExpired(parts) && !busy;
+  const oldFlight = useExpired(plan.flight ? [plan.flight] : []);
   const source = plan.flight && SOURCES[plan.flight.option.site ?? ""];
   const unsure = plan.checks.some((c) => c.result === "not checked");
   const fits = unsure ? "This plan meets every limit that I could check." : "This plan meets all your limits.";
@@ -152,6 +165,9 @@ export function PlanView(props: { plan: Plan; trip: Trip; busy: boolean; onAgain
           </button>
         </div>
       )}
+      {plan.sellers && <SellerList sellers={plan.sellers} />}
+      {plan.flight && !busy && <FlightKeys flight={plan.flight} expired={oldFlight} plan={plan} onAsk={onAsk} />}
+      <Sources plan={plan} />
       {plan.notes.map((n) => (
         <p key={n} className="text-pretty">
           {n}

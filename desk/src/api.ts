@@ -194,6 +194,10 @@ export interface Plan {
   others?: Plan[]; // at most two, each with its label
   trades?: string[]; // what one change of the plan costs or saves
   ways?: string[]; // when no plan fits: what would fit
+  news?: string; // what the live price is, after the user asked for it
+  sellers?: { found: { name: string; price: number }[]; back: string; note: string } | null;
+  checked?: string[]; // the sources that answered
+  unchecked?: string[]; // where the app did not look
   lines?: { text: string; amount: number }[]; // they add up to `total`
   tips?: string[]; // holidays and trains
   checks: Check[];
@@ -204,7 +208,7 @@ export type RunEvent =
   | { type: "step"; n: number; done: boolean; text: string }
   | { type: "option"; offer: Offer }
   | { type: "question"; field: string | null; text: string }
-  | { type: "plan"; plan: Plan; stopped: boolean };
+  | { type: "plan"; plan: Plan; stopped: boolean; open?: number }; // open: the plan that shows first
 
 export interface TripView {
   trip_id: string;
@@ -212,9 +216,14 @@ export interface TripView {
   runs: { run_id: number; input: string; events: RunEvent[] }[];
 }
 
-/** POST /v1/agent/runs. No message: search again for the trip as it is. */
-export async function* streamRun(message: string | null, tripId: string | null): AsyncGenerator<RunEvent> {
-  for await (const { data } of stream("/v1/agent/runs", { message, trip_id: tripId })) yield data as RunEvent;
+/** POST /v1/agent/runs. No message: search again for the trip as it is, or ask `about` one plan. */
+export async function* streamRun(
+  message: string | null,
+  tripId: string | null,
+  question: { about?: "live" | "sellers"; plan?: number } = {},
+): AsyncGenerator<RunEvent> {
+  const body = { message, trip_id: tripId, ...question };
+  for await (const { data } of stream("/v1/agent/runs", body)) yield data as RunEvent;
 }
 
 export const agentApi = {
