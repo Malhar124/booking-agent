@@ -86,6 +86,12 @@ class Trip(BaseModel):
     def rooms(self) -> int:
         return (self.travellers + 1) // 2  # shortcut: two people share a room
 
+    @property
+    def children(self) -> bool:
+        """Whether the user said that children travel. The prices do not know it."""
+        said = (self.people.quote or "") if self.people else ""
+        return re.search(rf"\b{KIDS}", said.lower()) is not None
+
     def cost(self, name: str) -> int:
         """What a lack is worth to the user, in rupees."""
         return int(self.costs[name].value) if name in self.costs else COSTS[name]
@@ -259,7 +265,8 @@ SLOTS = {
 
 
 def _people(said: str) -> tuple[int, str] | None:
-    """The travellers. Children come on top of "2 adults", but they are in "a family of 4"."""
+    """The travellers, and the words that say it: all of them when children are in the message.
+    Children come on top of "2 adults", but they are in "a family of 4"."""
     kids = re.search(rf"\b{KIDS}", said)
     more = how_many(kids[1] or "a") if kids else 0
     for pattern in PEOPLE:
@@ -269,9 +276,9 @@ def _people(said: str) -> tuple[int, str] | None:
             on_top = re.match(rf"\s*(?:and|plus|&|\+)\s*{KIDS}", said[m.end() :])
             if groups.get("adults") or (on_top and not groups.get("all")):
                 n += more
-            return n, m[0]
+            return n, said if kids else m[0]
     if m := re.search(TWO, said):
-        return 2 + more, m[0]
+        return 2 + more, said if kids else m[0]
     return None
 
 

@@ -414,6 +414,26 @@ def test_a_reply_that_the_audit_refuses_is_recorded(client, monkeypatch):
     assert refused["problems"] == ["the lead"]
 
 
+@pytest.mark.parametrize(
+    ("people", "told"),
+    [
+        ("2 adults and 1 child", True),
+        ("family of 4 with 2 kids", True),
+        ("me, my wife and a small child", True),
+        ("3 people", False),
+        ("2 people, a child-friendly hotel", False),
+    ],
+)
+def test_the_page_says_that_a_child_has_the_price_of_an_adult(client, people, told):
+    events = run(client, f"Delhi to Goa on January 14th for 3 nights, {people}")
+    plan = events[-1]["plan"]
+    for p in [plan, *plan["others"]]:
+        assert any("each child as an adult" in t for t in p["tips"]) is told
+    tid = events[0]["trip_id"]  # a new number from the page says nothing about children
+    client.patch(f"/v1/agent/trips/{tid}", json={"field": "people", "value": 2})
+    assert not any("child" in t for t in run(client, trip_id=tid)[-1]["plan"]["tips"])
+
+
 def test_a_wrong_sentence_does_not_reach_the_page(client, monkeypatch):
     lie = "Leave on Friday January 22nd and save ₹9,999."
     monkeypatch.setattr("agent.solver._trades", lambda *_: [lie])

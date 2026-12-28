@@ -31,6 +31,7 @@ from agent.verify import Link, Plan, after, rupees, say
 
 Event = dict[str, Any]
 T = TypeVar("T")
+CHILDREN = "The prices count each child as an adult. The real price for a child can be different."
 RUN_CREDITS = 45  # one flight search and three hotel searches
 
 
@@ -435,7 +436,9 @@ class Tools:
 
     def _tips(self, day: str) -> list[str]:
         """What a traveller in India wants to know about the days, and that code can prove."""
-        trip, tips = self.trip, []
+        trip, tips = self.trip, list[str]()
+        if trip.children:
+            tips.append(CHILDREN)
         for at in [after(day, n) for n in range(self.nights + 1)]:
             if name := india.holiday(at):
                 tips.append(f"{say(at)} is a holiday: {name}.")
