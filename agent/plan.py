@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from agent import sgd
-from agent.dates import say_date, to_count, to_date
+from agent.dates import india_today, say_date, to_count, to_date
 
 Args = dict[str, str]
 STEPS = 4  # searches in one turn, the first one included
@@ -75,7 +75,7 @@ def amount(option: Args, people: int = 1) -> int | None:
 
 def _nights(flight: Args) -> str:
     """The nights of a round trip."""
-    today = date.today()
+    today = india_today()
     ends = [to_date(flight.get(k, ""), today) for k in ("departure_date", "return_date")]
     if not (ends[0] and ends[1]):
         return ""
@@ -85,7 +85,7 @@ def _nights(flight: Args) -> str:
 
 def _home(hotel: Args) -> str:
     """The day after the last night of a stay."""
-    start = to_date(hotel.get("check_in_date", ""), date.today())
+    start = to_date(hotel.get("check_in_date", ""), india_today())
     nights = to_count(hotel.get("number_of_days", ""))
     if not (start and nights):
         return ""

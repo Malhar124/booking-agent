@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
@@ -30,6 +30,7 @@ from sse_starlette import EventSourceResponse
 from agent import accounts, ledger, sgd
 from agent.audit import check as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
+from agent.dates import india_today
 from agent.llm import Gemma
 from agent.money import Currency
 from agent.script import QUESTIONS, Script, check_live
@@ -336,7 +337,7 @@ def create_app(
     async def claim(n: int, *limits: tuple[str, int, int | None]) -> bool:
         """Count n uses today of each (what, the most a day, the most a month). False, and nothing
         is counted, when one of them passes its limit."""
-        day = date.today().isoformat()
+        day = india_today().isoformat()
         async with transaction() as db:
             await db.execute("DELETE FROM used WHERE day < ?", (f"{day[:8]}01",))  # older months
             for what, limit, monthly in limits:

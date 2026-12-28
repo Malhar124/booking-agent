@@ -7,12 +7,11 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import date
 from itertools import chain
 from typing import Any
 
 from agent import sgd
-from agent.dates import CLOCK, clock_times, month_days, to_date
+from agent.dates import CLOCK, clock_times, india_today, month_days, to_date
 from agent.money import AMOUNT, Currency, digits, is_in, number, words
 from agent.sgd import SEARCHES
 
@@ -522,7 +521,7 @@ def ground(service: Json, values: Json, said: str) -> tuple[Json, Json]:
             v = v.strip()
             if "date" in k and not _span(v, as_said):
                 v = next((said_days[d] for d in month_days(v) if d in said_days), v)
-            if "date" in k and not to_date(v, date.today()):
+            if "date" in k and not to_date(v, india_today()):
                 dropped[k] = v
                 continue
             number = v.isdigit() and int(v) < len(NUMBERS) and _number_said(v, said)

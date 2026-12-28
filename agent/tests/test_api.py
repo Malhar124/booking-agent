@@ -3,7 +3,7 @@ import gc
 import json
 import re
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from agent.api import AgentSettings, create_app
 from agent.core import Gate
+from agent.dates import india_today
 from agent.llm import Reply
 from agent.tests.fixtures import DATASET, TRAVEL_DATASET, FakeGate, FakeGemma
 
@@ -300,6 +301,18 @@ def test_paid_searches_have_a_daily_limit_that_a_restart_does_not_reset(tmp_path
     assert calls == ["Boston", "Chicago", "Denver"]
     with sqlite3.connect(tmp_path / "agent.db") as db:
         assert db.execute("SELECT count(*) FROM used").fetchone() == (1,)  # no old days
+
+
+def test_a_trip_and_the_credits_use_the_day_in_india(tmp_path, monkeypatch):
+    for module in ("api", "plan", "words"):  # each one asks the same clock
+        monkeypatch.setattr(f"agent.{module}.india_today", lambda: date(2031, 5, 6))
+    calls: list[str] = []
+    client, ask = hotel_app(tmp_path, calls)
+    with client:
+        ask("Boston")
+        assert client.app.state.travel.today is india_today
+        with sqlite3.connect(tmp_path / "agent.db") as db:
+            assert db.execute("SELECT DISTINCT day FROM used").fetchall() == [("2031-05-06",)]
 
 
 def test_paid_searches_have_a_monthly_limit(tmp_path):

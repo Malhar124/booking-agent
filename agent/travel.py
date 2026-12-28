@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from agent import india
 from agent.cities import KNOWN, known_city, plain
-from agent.dates import say_date, to_count, to_date
+from agent.dates import india_today, say_date, to_count, to_date
 from agent.money import Currency, money
 from agent.words import split_wish, wish_words
 
@@ -411,7 +411,7 @@ class Travel:
         travelpayouts_token: str = "",
         hasdata_key: str = "",
         transport: httpx.AsyncBaseTransport | None = None,
-        today: Callable[[], date] = date.today,
+        today: Callable[[], date] = india_today,
         timeout_s: float = 60,  # shortcut: HasData advises 300 s; a chat cannot wait that long
         clock: Callable[[], float] = time.time,  # not monotonic: that stops while a Mac sleeps
         spend: Callable[[int], Awaitable[bool]] = no_limit,  # False: no credits left

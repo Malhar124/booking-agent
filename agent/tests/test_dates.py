@@ -1,10 +1,28 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
-from agent.dates import clock_times, month_days, say_date, to_count, to_date, trip_days
+from agent.dates import (
+    clock_times,
+    india_today,
+    month_days,
+    say_date,
+    to_count,
+    to_date,
+    trip_days,
+)
 
 TODAY = date(2026, 12, 15)  # a Tuesday
+
+
+def test_today_is_the_day_in_india_on_a_server_with_another_clock(monkeypatch):
+    class Server(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2027, 1, 4, 20, 0, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr("agent.dates.datetime", Server)
+    assert india_today() == date(2027, 1, 5)  # 01:30 in the morning
 
 
 @pytest.mark.parametrize(

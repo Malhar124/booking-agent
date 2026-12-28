@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import calendar
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
+INDIA = timezone(timedelta(hours=5, minutes=30))  # it has no summer time
 MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m} | {
     m.lower(): i for i, m in enumerate(calendar.month_abbr) if m
 }
@@ -46,6 +47,11 @@ CLOCK = re.compile(
     rf"\b(?P<hour>\d{{1,2}}|{'|'.join(HOURS)})(?::(?P<minute>\d\d))?(?!\d)(?:\s*o.?clock\b)?"
     r"(?:\s*(?:in the )?(?P<after>a\.?m|p\.?m|morning|afternoon|evening|(?:at|in the) night)\b)?"
 )
+
+
+def india_today() -> date:
+    """The day of the users. A server can have another one: Vercel runs in UTC."""
+    return datetime.now(INDIA).date()
 
 
 def _safe(year: int, month: int, day: int) -> date | None:
