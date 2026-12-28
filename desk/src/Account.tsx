@@ -4,7 +4,7 @@ import { days, title } from "./TripPanel";
 import { TEXT_KEY } from "./ui";
 
 /** On the first screen: the trips of before. With no login they are the trips of this computer. */
-export function Trips({ onOpen }: { onOpen: (id: string) => void }) {
+export function Trips({ days: kept, onOpen }: { days?: number; onOpen: (id: string) => void }) {
   const [trips, setTrips] = useState<TripRow[]>([]);
   const [failed, setFailed] = useState(false);
 
@@ -42,6 +42,7 @@ export function Trips({ onOpen }: { onOpen: (id: string) => void }) {
             </li>
           ))}
         </ul>
+        {kept && <p className="text-small">A trip stays for {kept} days after its last message.</p>}
       </section>
     )
   );

@@ -51,6 +51,8 @@ export interface Health {
   model: "ok" | "down"; // whether the local model can answer now
   login?: "off" | "email"; // whether each user has an account
   planner?: "script" | "classic"; // which page: a whole trip, or one search at a time
+  contact?: string; // where a user can write to. "": nowhere
+  keep_days?: number; // a trip is deleted this long after its last message
 }
 
 export class ApiError extends Error {

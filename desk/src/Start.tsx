@@ -1,6 +1,7 @@
 // What both pages share: the first screen, the message box, and the health of the agent.
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { type Domain, type Fields, type Health, agentApi } from "./api";
+import { Links } from "./Info";
 import { isoDay, sayDate } from "./Trip";
 import { key } from "./ui";
 
@@ -89,6 +90,7 @@ export function Start(props: {
       </ul>
       {props.children}
       <Status health={health} />
+      {health?.planner !== "classic" && <Links />}
       <p className="text-small">Map: Natural Earth. City positions: GeoNames, CC BY 4.0.</p>
     </div>
   );

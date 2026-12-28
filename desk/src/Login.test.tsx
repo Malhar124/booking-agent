@@ -22,7 +22,7 @@ const OUT = () => refuse(401, "no_login", "You are logged out. Reload the page t
 function agent(answers: Record<string, () => Response>) {
   const calls: [string, unknown][] = [];
   const all: Record<string, () => Response> = {
-    "GET /healthz": () => json({ ...HEALTH, planner: "script", login: "email" }),
+    "GET /healthz": () => json({ ...HEALTH, planner: "script", login: "email", keep_days: 7 }),
     ...answers,
   };
   vi.stubGlobal(
@@ -94,6 +94,7 @@ describe("login", () => {
       "POST /v1/agent/logout": () => json(null, 204),
     });
     render(<App />);
+    expect(await screen.findByText("A trip stays for 7 days after its last message.")).toBeVisible();
     await userEvent.click(await screen.findByRole("button", { name: /^Delhi to Goa\s*January 14th/ }));
     expect(await screen.findByText("Delhi to Goa please")).toBeVisible();
     expect(sessionStorage.length).toBe(1);

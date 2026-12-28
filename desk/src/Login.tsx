@@ -1,5 +1,6 @@
 import { type FormEvent, useRef, useState } from "react";
 import { ApiError, accountApi } from "./api";
+import { Links } from "./Info";
 import { OFFLINE } from "./Start";
 import { WorldMap } from "./map/Map";
 import { HALF, OUTLINE, PANEL, SOLID } from "./ui";
@@ -90,6 +91,7 @@ export function Login(props: { token: string | null; onIn: (email: string) => vo
               {error}
             </p>
           )}
+          <Links />
         </main>
       </div>
     </>

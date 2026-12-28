@@ -187,11 +187,16 @@ services (train split).
   hotels use too. One real round trip took 48 s, and the agent stops waiting after 60 s. For a round
   trip it gives the way out and the price of both ways; the user chooses the return flight on Google
   Flights. All options of a search have the same link.
-- **Dates:** `agent/dates.py` reads English dates only ("March 5th", "the 13th",
-  "next Friday"). The local model can miss a value, also in a first message ("from New York to
-  London" gave no departure city); the agent then asks for it.
-- **Wishes in other words:** code knows a list of phrases for wishes with no field ("quiet", "with a
-  terrace", "near the beach"). A wish in other words can be lost, and then the answer does not name it.
+- **Dates and words:** `agent/dates.py` reads English dates ("March 5th", "next Friday", "14/01/2027")
+  and a few Hindi words in Latin letters ("3 din", "2 log"). It reads no other language. With
+  `PLANNER=classic` the local model can miss a value, and the agent then asks for it.
+- **Wishes in other words:** code reads a wish that starts with a word such as "with" or "near" ("with a
+  rooftop jacuzzi"). A wish in other words can be lost ("that my grandmother would love"), and then the
+  answer does not name it.
+- **Towns with no airport:** `agent/cities.py` has a list of towns and the city whose airport they use
+  (Hampi: Hubli). A town that is not in the list gets no flight.
+- **Help, Privacy and Terms** (`desk/src/Info.tsx`) are drafts: no lawyer has read them. They describe
+  `PLANNER=script` only. `CONTACT_EMAIL` puts an address on them, for every visitor to see.
 - **Speed:** a conversation of the bench took 8.6 s, about 4 s for each call of the local model. A
   message with no known topic word needs two calls. On a busy computer (load average 32) one answer
   took 40 s.

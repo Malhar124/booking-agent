@@ -18,7 +18,7 @@ import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
 import { WorldMap } from "./map/Map";
-import { Dot, HALF, OUTLINE, PANEL, TEXT_KEY, solidKey } from "./ui";
+import { Dot, HALF, OUTLINE, PANEL, TALL, TEXT_KEY, solidKey } from "./ui";
 
 /** One message and what the agent did with it. */
 interface Run {
@@ -57,7 +57,7 @@ const ASKS = { live: "Check the live price", sellers: "Show other sellers" };
 const titleOf = (input: string) => ASKS[input.slice(1) as Ask] ?? (input || AGAIN);
 const LOST = "The agent has not kept this trip. Send your request again.";
 const POLL_MS = 2000; // between two questions about a run that this page did not start
-const KEPT = "bookingdesk-trip"; // in the session storage: a reload shows the same trip
+export const KEPT = "bookingdesk-trip"; // in the session storage: a reload shows the same trip
 const ASKED: Record<string, string> = { date: "departure_date", nights: "number_of_days" }; // the quick answers
 
 /** The run after one more event. */
@@ -260,7 +260,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
         searching={busy && Boolean(last?.steps.length)}
         panel={panel}
       />
-      <div ref={panel} className={`${PANEL} ${started ? "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh" : HALF}`}>
+      <div ref={panel} className={`${PANEL} ${started ? TALL : HALF}`}>
         <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
           <h1 className="font-bold">BookingDesk</h1>
           {started && (
@@ -295,7 +295,9 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                 onPreview={setPreview}
                 onSay={(x) => say(x.text)}
               >
-                {health && <Trips onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)} />}
+                {health && (
+                  <Trips days={health.keep_days} onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)} />
+                )}
                 {account && (
                   <Account
                     email={account.email}

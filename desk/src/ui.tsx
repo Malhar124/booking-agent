@@ -14,10 +14,11 @@ export const TEXT_KEY =
   "min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed";
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);
 
-/** The panel over the map, and its height on a phone before there is a conversation. */
+/** The panel over the map, and its two heights on a phone: a first screen, and a page to read. */
 export const PANEL =
   "fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0";
 export const HALF = "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh";
+export const TALL = "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh";
 
 /** Which key is solid: the first rule that applies. At most one at a time. */
 export function solidKey(now: {
