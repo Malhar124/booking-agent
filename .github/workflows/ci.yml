@@ -92,3 +92,4 @@ jobs:
       - run: uv export --locked --quiet --no-dev --no-emit-project --no-hashes -o locked.txt
       - run: uvx pip-audit@2.10.1 --no-deps --disable-pip -r locked.txt
       - run: pnpm --dir desk audit
+      - run: pnpm --dir web audit # two exceptions, with the reason, in web/pnpm-workspace.yaml

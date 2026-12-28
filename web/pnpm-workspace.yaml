@@ -1,0 +1,7 @@
+audit:
+  # DOMPurify inside monaco-editor: both faults need its option SAFE_FOR_TEMPLATES, and Monaco never
+  # sets it. An override does not help, because Monaco ships its own copy of the file. Remove these
+  # two lines when Monaco has DOMPurify 3.5 or later (looked at on 2026-12-28).
+  ignore:
+    - GHSA-hrxw-jjj6-2g2j
+    - GHSA-qm7q-q8h9-jg8q
