@@ -36,15 +36,24 @@ two tries, then the template.
 **The page** shows the source and the time under each price, "Why this plan" (wishes, calculation,
 sources), and "Check again" when a price is older than 30 minutes.
 
+**Changed on 2026-12-28: a sentence that fails is not shown.** `clean` reads each sentence of the
+page: the lead, the news of a live price, the notes, "What would fit", "With one change", the tips,
+and the same parts of the other plans. The proof is the plan itself and one other offer of this
+search at most, because true facts of two hotels can make a false sentence. A lead that fails becomes
+"This plan does not meet each of your limits.", so a broken limit is never hidden. A total that is
+not the sum of its lines goes, with its lines. The log has the place of the sentence, not its words.
+
 ## Measurements
 - 30 of 30 planted errors caught: 10 kinds, each in 3 replies.
 - 0 true replies refused, for the 100 texts of the 50 goals.
+- For the sentences of the page: each planted error is hidden, and no true sentence of the 100 goals
+  is. The check takes 10 ms at most.
 - The script stays at 97 of 100 goals, with 0 invented facts.
 
 ## Limits
+- The labels ("Cheapest"), the table of wishes and the text about other sellers are not read again.
 - The planted errors and the audit have the same author. Errors of a real model can be different.
 - The audit does not find a true amount in the wrong place, or a number in words.
 - It cannot see that the app read the user's words wrongly. That is the one limit in the goals that is
   broken and not said.
-- The tips about holidays and trains are not in the audited text.
 - The seller of a hotel is not read yet: phase E.

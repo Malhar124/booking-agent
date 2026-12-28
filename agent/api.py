@@ -28,7 +28,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
 from agent import accounts, ledger, sgd
-from agent.audit import check as audit
+from agent.audit import clean as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.dates import india_today
 from agent.llm import Gemma
@@ -506,13 +506,16 @@ def create_app(
         if plan.ask:
             state.asked = plan.ask
             return {"type": "question", "field": plan.ask, "text": plan.text}
-        if problems := audit(plan.text, state.trip, plan):
-            # The text is the template, and nothing safer can replace it: record the failure. After
-            # the colon are the words of the user, and they do not go in a log.
-            log.error("audit_refused", problems=[p.partition(": ")[0] for p in problems])
         days = {h.day for h in script.hotels}
         state.pool = [f for f in script.flights if not days or f.day in days] + script.hotels
+        hide_unproved(state, plan, tools)
         return finish(state, plan, tools)
+
+    def hide_unproved(
+        state: TripState, plan: Plan, tools: Tools, asked: Offer | None = None
+    ) -> None:
+        if hidden := audit(state.trip, plan, [*state.pool, *tools.offers.values()], asked):
+            log.error("audit_refused", problems=hidden)
 
     def finish(state: TripState, plan: Plan, tools: Tools, open_: int = 0) -> Event:
         """`open`: the plan that the page shows first."""
@@ -535,9 +538,12 @@ def create_app(
                 return finish(state, plan, tools, req.plan)
             # A trip from before the pool has only the offers of its plans.
             shown = [o for p in [plan, *plan.others] for o in (p.flight, p.hotel) if o]
-            plan, state.pool = await check_live(tools, plan, flight, state.pool or shown)
+            pool = state.pool or shown
+            plan, state.pool = await check_live(tools, plan, flight, pool)
         except Stopped:
             return finish(state, plan, tools, req.plan)
+        if state.pool is not pool:  # else no price came: the plan is the old one, checked before
+            hide_unproved(state, plan, tools, flight)
         key = flight.day, flight.nights, flight.time
         flights = [p.flight for p in [plan, *plan.others]]
         same = [n for n, f in enumerate(flights) if f and (f.day, f.nights, f.time) == key]

@@ -407,11 +407,21 @@ def test_a_deleted_trip_takes_its_facts_with_it(client, tmp_path):
 
 
 def test_a_reply_that_the_audit_refuses_is_recorded(client, monkeypatch):
-    monkeypatch.setattr("agent.api.audit", lambda *_: ["the amount ₹1"])
+    monkeypatch.setattr("agent.api.audit", lambda *_: ["the lead"])
     with structlog.testing.capture_logs() as logs:
         assert run(client, FLIGHT)[-1]["type"] == "plan"
     [refused] = [e for e in logs if e["event"] == "audit_refused"]
-    assert refused["problems"] == ["the amount ₹1"]
+    assert refused["problems"] == ["the lead"]
+
+
+def test_a_wrong_sentence_does_not_reach_the_page(client, monkeypatch):
+    lie = "Leave on Friday January 22nd and save ₹9,999."
+    monkeypatch.setattr("agent.solver._trades", lambda *_: [lie])
+    with structlog.testing.capture_logs() as logs:
+        events = run(client, "Delhi to Goa in January for 3 nights, flight and hotel")
+    assert events[-1]["plan"]["trades"] == [] and lie not in json.dumps(events, ensure_ascii=False)
+    [refused] = [e for e in logs if e["event"] == "audit_refused"]
+    assert refused["problems"] == ["the trades"]
 
 
 # --- The live price and the sellers of a flight --------------------------------------------------
