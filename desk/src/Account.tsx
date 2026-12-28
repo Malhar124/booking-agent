@@ -38,7 +38,7 @@ export function Trips({ days: kept, onOpen }: { days?: number; onOpen: (id: stri
             </li>
           ))}
         </ul>
-        {kept && <p className="text-small">A trip stays for {kept} days after its last message.</p>}
+        {kept && <p className="text-small">A trip stays for up to {kept} days after its last message.</p>}
       </section>
     )
   );

@@ -18,7 +18,7 @@ RULES = (
     "No source tells me the rules for a refund or a change. Read them on the site that sells it."
 )
 DATA = (
-    "I keep a trip for {days} days after its last message, and Delete removes it at once. "
+    "I keep a trip for up to {days} days after its last message, and Delete removes it at once. "
     "The page Privacy says the rest: its link is on the first screen."
 )
 HOW = (

@@ -63,7 +63,7 @@ it("says how long a trip stays, and who can see it", async () => {
   agent({ login: "off" });
   history.replaceState(null, "", "/#privacy");
   const { unmount } = render(<App />);
-  expect(await screen.findByText(/for 7 days after the last message/)).toBeVisible();
+  expect(await screen.findByText(/for up to 7 days after the last message/)).toBeVisible();
   expect(screen.getByText(/can see the same trips/)).toBeVisible();
   expect(screen.queryByText(/cookie keeps you logged in/)).toBeNull();
   unmount();

@@ -94,7 +94,7 @@ describe("login", () => {
       "POST /v1/agent/logout": () => json(null, 204),
     });
     render(<App />);
-    expect(await screen.findByText("A trip stays for 7 days after its last message.")).toBeVisible();
+    expect(await screen.findByText("A trip stays for up to 7 days after its last message.")).toBeVisible();
     await userEvent.click(await screen.findByRole("button", { name: /^Delhi to Goa\s*January 14th/ }));
     expect(await screen.findByText("Delhi to Goa please")).toBeVisible();
     expect(sessionStorage.length).toBe(1);
