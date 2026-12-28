@@ -4,7 +4,7 @@ import { Checks, OpenLink, about } from "./Results";
 import { type Ask, FlightKeys, SellerList, Sources } from "./Sources";
 import { sayDate } from "./Trip";
 import { rupees } from "./TripPanel";
-import { BLOCK, ON_WHITE, OUTLINE, TEXT_KEY, nameOf } from "./ui";
+import { BLOCK, Fold, Icon, ON_WHITE, OUTLINE, nameOf } from "./ui";
 
 const SOURCES: Record<string, string> = {
   Aviasales: "Flight prices that Aviasales users found in the last 48 hours.",
@@ -90,9 +90,10 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open on ${o.site}: ${nameOf(o)}, opens in a new tab`}
-          className={`${ON_WHITE} w-full`}
+          className={`${ON_WHITE} w-full wrap-anywhere`}
         >
           Open on {o.site}
+          <Icon name="tab" />
         </a>
       )}
     </section>
@@ -184,8 +185,7 @@ export function PlanView(props: {
         </p>
       ))}
       {(plan.checks.length > 0 || parts.length > 0) && (
-        <details open>
-          <summary className={TEXT_KEY}>Why this plan</summary>
+        <Fold title="Why this plan" open>
           <div className="space-y-part">
             {plan.checks.length > 0 && <Checks checks={plan.checks} />}
             {plan.lines && plan.lines.length > 0 && plan.total !== null && (
@@ -211,7 +211,7 @@ export function PlanView(props: {
               </p>
             )}
           </div>
-        </details>
+        </Fold>
       )}
     </div>
   );

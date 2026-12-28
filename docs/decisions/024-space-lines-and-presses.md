@@ -58,7 +58,7 @@ Everything that you press or fill in is 48 px high or more (`key`).
 **Corners say what a thing is:** `key` 12 px, `block` 16 px, `panel` 24 px.
 
 **Shared parts** (`desk/src/ui.tsx`): `Panel`, `Alert`, `SOLID`, `OUTLINE`, `ON_WHITE`, `TEXT_KEY`, `LINK`,
-`ROW`, `FIELD`, `BLOCK`. Use one of them before you write a class.
+`ROW`, `FIELD`, `BLOCK`, and `Fold`, `Icon` and `Mark` ([ADR-025](025-icons-next-to-words.md)). Use one of them before you write a class.
 
 `desk/src/tokens.test.ts` fails on any other distance, line, corner or height. The browser test measures
 the left edge and the dots.

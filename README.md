@@ -73,6 +73,7 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 [ADR-006](docs/decisions/006-two-tone-desk.md) (page),
 [ADR-007](docs/decisions/007-trip-on-a-map.md) (map),
 [ADR-024](docs/decisions/024-space-lines-and-presses.md) (space, lines and keys of the page),
+[ADR-025](docs/decisions/025-icons-next-to-words.md) (icons and the small text),
 [ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
 [ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
 [ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip),

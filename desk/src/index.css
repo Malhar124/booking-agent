@@ -11,8 +11,8 @@
   --color-error: #b3261e;
 
   --text-*: initial;
-  --text-small: 0.8125rem;
-  --text-small--line-height: 1.125rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
   --text-body: 1rem;
   --text-body--line-height: 1.5rem;
   --text-data: 1.375rem;

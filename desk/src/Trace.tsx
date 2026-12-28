@@ -1,5 +1,5 @@
 import type { Fields, StepEvent } from "./api";
-import { TEXT_KEY } from "./ui";
+import { Fold } from "./ui";
 
 const fields = (f: Fields) =>
   Object.entries(f)
@@ -58,8 +58,7 @@ const took = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000
 export function Trace({ steps }: { steps: StepEvent[] }) {
   if (steps.length === 0) return null;
   return (
-    <details className="text-small">
-      <summary className={TEXT_KEY}>How this answer was made</summary>
+    <Fold title="How this answer was made" small>
       <ol className="space-y-near border-l-2 border-white pl-part">
         {steps.map((s, i) => {
           const [label, detail] = describe(s);
@@ -76,7 +75,7 @@ export function Trace({ steps }: { steps: StepEvent[] }) {
           );
         })}
       </ol>
-    </details>
+    </Fold>
   );
 }
 

@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { ApiError, type Trip, type Value } from "./api";
 import { OFFLINE } from "./Start";
 import { isoDay, sayDate } from "./Trip";
-import { Alert, Dot, FIELD, OUTLINE, SOLID, TEXT_KEY } from "./ui";
+import { Alert, FIELD, Mark, OUTLINE, SOLID, TEXT_KEY } from "./ui";
 
 /** One control of an editor: an input of this type, or a list of choices. */
 interface Control {
@@ -349,7 +349,7 @@ export function TripPanel({ trip, onSave }: { trip: Trip; onSave: (changes: Chan
               onClick={() => setOpen(d.name === open ? null : d.name)}
             >
               <span className="flex items-center gap-near text-small">
-                <Dot key={String(d.known)} filled={d.known} />
+                <Mark name={d.name} known={d.known} />
                 {d.name}
               </span>
               <span className="block truncate font-semibold underline decoration-2 underline-offset-4 group-hover:decoration-4">

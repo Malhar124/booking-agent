@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { Domain, Fields } from "./api";
-import { Dot, FIELD, OUTLINE, inOrder, label, shown } from "./ui";
+import { FIELD, Mark, OUTLINE, inOrder, label, shown } from "./ui";
 
 // What each step cannot run without, in the order the agent asks (SGD's required slots, and NEEDS
 // in agent/travel.py). The panel shows the gaps and the quick answers fill them.
@@ -68,7 +68,7 @@ export function Trip(props: {
                 onClick={() => onChange(start(k))}
               >
                 <span className="flex items-center gap-near text-small">
-                  <Dot key={String(k in known)} filled={k in known} />
+                  <Mark name={label(k)} known={k in known} />
                   {label(k)}
                 </span>
                 <span className="block font-semibold underline decoration-2 underline-offset-4 group-hover:decoration-4">

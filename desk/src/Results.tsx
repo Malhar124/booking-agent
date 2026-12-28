@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { type Check, type Fields, type Link, isSafe } from "./api";
-import { Dot, ROW, TEXT_KEY, key, nameOf } from "./ui";
+import { Icon, ROW, TEXT_KEY, key, nameOf } from "./ui";
 
 /** A link to the site that books. It opens a new tab and tells that page nothing about this one. */
 export function OpenLink(props: { link: Link; name?: string; solid?: boolean; quiet?: boolean }) {
@@ -13,9 +13,10 @@ export function OpenLink(props: { link: Link; name?: string; solid?: boolean; qu
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${text}${name ? `: ${name}` : ""}, opens in a new tab`}
-      className={quiet ? TEXT_KEY : `${key(solid)} w-full`}
+      className={quiet ? TEXT_KEY : `${key(solid)} w-full wrap-anywhere`}
     >
       {text}
+      <Icon name="tab" />
     </a>
   );
 }
@@ -52,7 +53,7 @@ export function about(o: Fields): string[] {
 
 const RESULTS = { "not met": "Not met", "not checked": "Not checked", met: "Met" }; // what to read first
 
-/** Each wish of the user, and whether the options below meet it. The word says it, not only the dot. */
+/** Each wish of the user, and whether the options below meet it. The word says it, not only the icon. */
 export function Checks({ checks }: { checks: Check[] }) {
   const order = Object.keys(RESULTS);
   return (
@@ -60,8 +61,8 @@ export function Checks({ checks }: { checks: Check[] }) {
       {checks
         .toSorted((a, b) => order.indexOf(a.result) - order.indexOf(b.result))
         .map((c) => (
-          <li key={c.wish} className="flex items-baseline gap-near">
-            <Dot filled={c.result === "met"} />
+          <li key={c.wish} className="flex gap-near">
+            <Icon name={c.result} />
             <span className="min-w-0 grow break-words first-letter:uppercase">{c.wish}</span>
             <span className="shrink-0 font-semibold">{RESULTS[c.result]}</span>
           </li>

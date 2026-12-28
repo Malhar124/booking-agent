@@ -18,7 +18,7 @@ import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
 import { WorldMap } from "./map/Map";
-import { Alert, BLOCK, Dot, OUTLINE, Panel, TEXT_KEY, solidKey } from "./ui";
+import { Alert, BLOCK, Dot, Fold, OUTLINE, Panel, TEXT_KEY, solidKey } from "./ui";
 
 /** One message and what the agent did with it. */
 interface Run {
@@ -362,10 +362,9 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                   </p>
                 )}
                 {r.plan && now && r.steps.length > 0 && (
-                  <details className="text-small">
-                    <summary className={TEXT_KEY}>How I found this</summary>
+                  <Fold title="How I found this" small>
                     <Steps steps={r.steps} />
-                  </details>
+                  </Fold>
                 )}
               </li>
             );

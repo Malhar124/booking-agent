@@ -3,7 +3,7 @@ import { COSTS, type Cost, type Plan, type Trip } from "./api";
 import { PlanView } from "./PlanView";
 import type { Ask } from "./Sources";
 import { type Change, rupees } from "./TripPanel";
-import { OUTLINE, ROW, TEXT_KEY } from "./ui";
+import { Fold, OUTLINE, ROW } from "./ui";
 
 const WORTH: [Cost, string][] = [
   ["stop", "One stop less, for each traveller"],
@@ -20,8 +20,7 @@ function Priorities({ trip, onSave }: { trip: Trip; onSave: (changes: Change[]) 
   );
   const changes = asked.filter(([c]) => now[c] !== before(c)).map(([c]): Change => [`cost_${c}`, now[c]]);
   return (
-    <details>
-      <summary className={TEXT_KEY}>What matters to you</summary>
+    <Fold title="What matters to you">
       <div className="space-y-part">
         <p>How much more do you pay for these?</p>
         {asked.map(([c, label]) => (
@@ -48,7 +47,7 @@ function Priorities({ trip, onSave }: { trip: Trip; onSave: (changes: Change[]) 
           </button>
         )}
       </div>
-    </details>
+    </Fold>
   );
 }
 

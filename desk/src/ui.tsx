@@ -7,14 +7,14 @@ import type { Fields } from "./api";
 // press swaps the two tones, and dashed means not available. The tones never fade: a fade makes a third
 // tone. A key is solid for the next action, and outlined for any other.
 const KEY =
-  "inline-flex min-h-key items-center justify-center rounded-key border-2 px-part py-near text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
+  "inline-flex min-h-key items-center justify-center gap-near rounded-key border-2 px-part py-near text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
 export const SOLID = `${KEY} border-white bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
 export const OUTLINE = `${KEY} border-white bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] active:bg-white active:text-blue`;
 /** The next action inside a white block. */
 export const ON_WHITE = `${KEY} border-blue bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] focus-visible:outline-blue active:bg-white active:text-blue`;
 /** A link in a sentence. */
 export const LINK = "underline decoration-2 underline-offset-4 hover:decoration-4";
-export const TEXT_KEY = `inline-flex min-h-key items-center font-semibold ${LINK} disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed`;
+export const TEXT_KEY = `inline-flex min-h-key items-center gap-near font-semibold ${LINK} disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed`;
 /** A line of a list that you can press. The chosen one is white. */
 export const ROW =
   "min-h-key rounded-key border-2 border-white px-part py-near text-left hover:shadow-[inset_0_0_0_2px_var(--color-white)] active:bg-white active:text-blue";
@@ -73,6 +73,51 @@ export function Alert({ id, title, children }: { id?: string; title: string; chi
   );
 }
 
+// Every icon of the page (ADR-025): 16 px, in a line of 2 px like all others. An icon always stands
+// next to its word, so a screen reader hears the word only.
+const ICONS = {
+  fold: "M3 6l5 5 5-5",
+  tab: "M5 11l6-6M6 5h5v5",
+  met: "M3 8.5l3.5 3.5L13 5",
+  "not met": "M4 4l8 8M12 4l-8 8",
+  "not checked": "M5.5 6a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6M8 12.9v.1",
+  From: "M2.5 3v10M6 8h7.5M10 4.5L13.5 8 10 11.5",
+  To: "M8 14.5c3-2.9 4.5-5.4 4.5-7.7a4.5 4.5 0 0 0-9 0c0 2.3 1.5 4.8 4.5 7.7zM8 6.8v.1",
+  Nights: "M13.5 9.6A6 6 0 1 1 6.4 2.5a4.8 4.8 0 0 0 7.1 7.1z",
+};
+
+/** As high as one line of the text next to it, so it stands on the first line of a long text. */
+export function Icon({ name, className = "" }: { name: keyof typeof ICONS; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`h-lh w-4 shrink-0 ${className}`}
+    >
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+/** A title that opens and closes what is under it. */
+export function Fold(props: { title: string; open?: boolean; small?: boolean; children: ReactNode }) {
+  const { title, open, small, children } = props;
+  return (
+    <details open={open} className={small ? "text-small" : undefined}>
+      <summary className={TEXT_KEY}>
+        {title}
+        <Icon name="fold" className="in-open:rotate-180" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 /** Which key is solid: the first rule that applies. At most one at a time. */
 export function solidKey(now: {
   busy: boolean;
@@ -95,6 +140,15 @@ export function Dot({ filled = false, error = false }: { filled?: boolean; error
       className={`inline-block size-2.5 shrink-0 rounded-full border-2 ${tone} ${filled ? "animate-pop" : ""}`}
     />
   );
+}
+
+/** The sign of one detail of the trip: hollow while it is missing, then its icon, or a full dot. */
+export function Mark({ name, known }: { name: string; known: boolean }) {
+  const icon = name === "City" ? "To" : name; // the city of a stay
+  if (known && (icon === "From" || icon === "To" || icon === "Nights")) {
+    return <Icon name={icon} className="animate-pop" />;
+  }
+  return <Dot key={String(known)} filled={known} />;
 }
 
 // Also the order in which the page lists them.
