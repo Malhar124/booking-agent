@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { isSafe, parseSSE } from "./api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentApi, isSafe, parseSSE } from "./api";
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("parseSSE", () => {
   it("splits sse-starlette frames, which end lines with CRLF", () => {
@@ -18,6 +20,13 @@ describe("parseSSE", () => {
   it("skips comment pings and joins multi-line data", () => {
     const { events } = parseSSE(": ping\r\n\r\ndata: a\ndata: b\n\n");
     expect(events).toEqual([{ event: "message", data: "a\nb" }]);
+  });
+});
+
+describe("an error of the server", () => {
+  it("has words for the user when the host answers in place of the app", async () => {
+    vi.stubGlobal("fetch", async () => new Response("FUNCTION_INVOCATION_FAILED", { status: 500 }));
+    await expect(agentApi.health()).rejects.toThrow("BookingDesk does not work at the moment.");
   });
 });
 

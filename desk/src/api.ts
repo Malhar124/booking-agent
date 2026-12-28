@@ -74,7 +74,11 @@ async function toApiError(r: Response): Promise<ApiError> {
     return new ApiError(r.status, "invalid_request", `${first?.loc?.at(-1) ?? "request"}: ${first?.msg ?? ""}`);
   }
   const d = detail as { code?: string; message?: string } | undefined;
-  return new ApiError(r.status, d?.code ?? `http_${r.status}`, d?.message ?? r.statusText);
+  return new ApiError(
+    r.status,
+    d?.code ?? `http_${r.status}`,
+    d?.message ?? "BookingDesk does not work at the moment.",
+  );
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
