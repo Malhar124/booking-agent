@@ -209,12 +209,14 @@ export type RunEvent =
   | { type: "step"; n: number; done: boolean; text: string }
   | { type: "option"; offer: Offer }
   | { type: "question"; field: string | null; text: string }
-  | { type: "plan"; plan: Plan; stopped: boolean; open?: number }; // open: the plan that shows first
+  // late: the time ended the search, not the user. open: the plan that shows first
+  | { type: "plan"; plan: Plan; stopped: boolean; late?: boolean; open?: number };
 
 export interface TripView {
   trip_id: string;
   trip: Trip;
   runs: { run_id: number; input: string; events: RunEvent[] }[];
+  busy?: boolean; // the last run still works: it goes on when its page is closed
 }
 
 /** POST /v1/agent/runs. No message: search again for the trip as it is, or ask `about` one plan. */

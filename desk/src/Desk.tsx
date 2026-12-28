@@ -28,6 +28,7 @@ interface Run {
   question?: { field: string | null; text: string };
   plan?: Plan;
   stopped?: boolean;
+  late?: boolean;
   open?: number;
 }
 
@@ -55,6 +56,7 @@ const ASKS = { live: "Check the live price", sellers: "Show other sellers" };
 /** What a run was for, in the words of the page. */
 const titleOf = (input: string) => ASKS[input.slice(1) as Ask] ?? (input || AGAIN);
 const LOST = "The agent has not kept this trip. Send your request again.";
+const POLL_MS = 2000; // between two questions about a run that this page did not start
 const KEPT = "bookingdesk-trip"; // in the session storage: a reload shows the same trip
 const ASKED: Record<string, string> = { date: "departure_date", nights: "number_of_days" }; // the quick answers
 
@@ -68,7 +70,7 @@ function next(run: Run, e: RunEvent): Run {
     case "question":
       return { ...run, question: e };
     case "plan":
-      return { ...run, plan: e.plan, stopped: e.stopped, open: e.open };
+      return { ...run, plan: e.plan, stopped: e.stopped, late: e.late, open: e.open };
     default:
       return run;
   }
@@ -108,6 +110,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
   const turn = useRef<HTMLLIElement>(null); // the user's last message
   const box = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const here = useRef(true); // false: this page is gone
 
   function keep(id: string | null) {
     tid.current = id;
@@ -121,18 +124,39 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
     setRuns(view.runs.map((r) => r.events.reduce(next, { said: titleOf(r.input), steps: [] })));
   }
 
+  /** Shows a saved trip. While its run works, the page asks for the next steps. */
+  async function open(view: TripView) {
+    show(view);
+    if (!view.busy) return;
+    setBusy(true);
+    try {
+      while (view.busy) {
+        runId.current = view.runs.at(-1)?.run_id ?? null;
+        await new Promise((done) => setTimeout(done, POLL_MS));
+        if (!here.current) return;
+        view = await agentApi.trip(view.trip_id);
+        show(view);
+      }
+    } catch (e) {
+      failed(e);
+    } finally {
+      runId.current = null;
+      setBusy(false);
+    }
+  }
+
   useEffect(() => {
+    here.current = true;
     const id = sessionStorage.getItem(KEPT);
-    if (!id) return;
-    let here = true;
-    agentApi
-      .trip(id)
-      .then((view) => {
-        if (here && !tid.current) show(view); // else the user was faster
-      })
-      .catch((e: unknown) => e instanceof ApiError && e.status === 404 && sessionStorage.removeItem(KEPT));
+    if (id)
+      agentApi
+        .trip(id)
+        .then((view) => {
+          if (here.current && !tid.current) void open(view); // else the user was faster
+        })
+        .catch((e: unknown) => e instanceof ApiError && e.status === 404 && sessionStorage.removeItem(KEPT));
     return () => {
-      here = false;
+      here.current = false;
     };
   }, []);
   // Each turn starts at the top of the conversation, so a long answer is read from its start.
@@ -274,7 +298,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                 {account && (
                   <Account
                     email={account.email}
-                    onOpen={(id) => void agentApi.trip(id).then(show).catch(failed)}
+                    onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)}
                     onOut={() => {
                       keep(null); // the next user of this computer does not get it
                       account.onOut();
@@ -314,7 +338,17 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                     )}
                     {r.question && <p className="animate-wipe text-pretty">{r.question.text}</p>}
                     {now && asked && <QuickAnswers key={asked} slot={asked} onSay={say} />}
-                    {r.stopped && <p>You stopped the search. This is what I had.</p>}
+                    {r.stopped && (
+                      <p>{r.late ? "The search took too long." : "You stopped the search."} This is what I had.</p>
+                    )}
+                    {now && !busy && !error && !r.plan && !r.question && (
+                      <>
+                        <p>This search stopped before it had an answer.</p>
+                        <button type="button" className={OUTLINE} onClick={() => void search(null)}>
+                          Search again
+                        </button>
+                      </>
+                    )}
                     {r.plan && now && trip && (
                       <Plans
                         plan={r.plan}

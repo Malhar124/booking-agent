@@ -365,6 +365,60 @@ describe("Desk", () => {
     expect(screen.getByText("Delhi to Goa", { selector: "p" })).toBeVisible();
   });
 
+  it("follows a search that goes on after a reload, and Stop still ends it", async () => {
+    sessionStorage.setItem("bookingdesk-trip", TID);
+    const view = (busy: boolean, ...events: { type: string }[]) =>
+      json({
+        trip_id: TID,
+        trip: TRIP,
+        busy,
+        runs: [{ run_id: 7, input: "Delhi to Goa", events: [begin(), ...events] }],
+      });
+    const compared = step("Compared 31 days.");
+    const calls = stubFetch(
+      view(true, compared),
+      json(null, 204),
+      view(true, compared, step("Found 9 hotels.", true, 2)),
+      view(false, compared, step("Found 9 hotels.", true, 2), done()),
+    );
+    render(<App />);
+    expect(await screen.findByText("Compared 31 days.")).toBeVisible();
+    expect(screen.queryByText(/stopped before/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(calls().at(-1)).toEqual(["POST", "/v1/agent/runs/7/stop", undefined]);
+    expect(await screen.findByText("Found 9 hotels.", {}, { timeout: 4000 })).toBeVisible();
+    expect(await screen.findByText("₹25,010", {}, { timeout: 4000 })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(calls()).toHaveLength(4); // it asks no more
+  }, 10_000);
+
+  it("says that a search had no answer, and one tap searches again", async () => {
+    sessionStorage.setItem("bookingdesk-trip", TID);
+    const runs = [{ run_id: 7, input: "Delhi to Goa", events: [begin(), step("Compared 31 days.")] }];
+    const calls = stubFetch(json({ trip_id: TID, trip: TRIP, busy: false, runs }), sse(begin(), done()));
+    render(<App />);
+    expect(await screen.findByText("This search stopped before it had an answer.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Search again" }));
+    expect(await screen.findByText("₹25,010")).toBeVisible();
+    expect(screen.queryByText(/stopped before/)).toBeNull();
+    expect(calls().at(-1)).toEqual(["POST", "/v1/agent/runs", { message: null, trip_id: TID }]);
+  });
+
+  it("does the same when the answer ends with no plan", async () => {
+    stubFetch(sse(begin(), step("Compared 31 days.")));
+    render(<App />);
+    await say("Delhi to Goa");
+    expect(await screen.findByText("This search stopped before it had an answer.")).toBeVisible();
+  });
+
+  it("says that the time ended a search, not the user", async () => {
+    stubFetch(sse(begin(), { ...done({}, true), late: true } as { type: string }));
+    render(<App />);
+    await say("Delhi to Goa");
+    expect(await screen.findByText("The search took too long. This is what I had.")).toBeVisible();
+    expect(screen.queryByText(/You stopped/)).toBeNull();
+  });
+
   it("gives the search on the site for a part with no price", async () => {
     const link = { site: "Booking.com", url: "https://www.booking.com/searchresults.html?ss=Goa" };
     stubFetch(sse(begin(), done({ flight: null, hotel: null, total: null, links: [link], lead: "", notes: ["Off."] })));
