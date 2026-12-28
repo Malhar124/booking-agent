@@ -12,7 +12,7 @@ import pytest
 import structlog
 from fastapi.testclient import TestClient
 
-from agent.api import RUN_S, AgentSettings, create_app
+from agent.api import RUN_S, AgentSettings, Running, create_app
 from agent.tests.fixtures import TRAVEL_DATASET, FakeGate, FakeGemma
 from agent.travel import Travel
 from bench.goals.world import TODAY, World
@@ -353,6 +353,13 @@ def test_a_run_ends_before_the_host_ends_it(tmp_path, monkeypatch):
         assert end["plan"]["flight"] and end["plan"]["hotel"] is None
         fast = run(client, FLIGHT)[-1]
         assert (fast["stopped"], fast["late"]) == (False, False)
+
+
+def test_a_stop_of_the_user_is_no_time_out():
+    run = Running("", "a trip")
+    run.stop.set()
+    run.end_late()  # while the run still makes its plan
+    assert not run.late
 
 
 def test_the_time_of_a_run_is_below_the_limit_of_the_host():

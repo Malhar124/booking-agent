@@ -665,7 +665,7 @@ def create_app(
     @app.get("/v1/agent/trips/{tid}", response_model=TripView)
     async def trip(tid: SessionId, user: str = Depends(user_of)) -> TripView:
         # Asked before the events are read: a run that ends now is busy, and never without its end.
-        busy = any((r.trip_id, r.user) == (tid, user) for r in running.values())
+        busy = any(r.trip_id == tid for r in running.values())
         state = await need_trip(tid, user)
         query = "SELECT id, input, events FROM turns WHERE session_id = ? ORDER BY id"
         async with app.state.db.execute(query, (tid,)) as cur:

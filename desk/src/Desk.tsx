@@ -152,7 +152,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
       agentApi
         .trip(id)
         .then((view) => {
-          if (here.current && !tid.current) void open(view); // else the user was faster
+          if (here.current && !turn.current) void open(view); // else the user was faster
         })
         .catch((e: unknown) => e instanceof ApiError && e.status === 404 && sessionStorage.removeItem(KEPT));
     return () => {

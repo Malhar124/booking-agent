@@ -392,6 +392,26 @@ describe("Desk", () => {
     expect(calls()).toHaveLength(4); // it asks no more
   }, 10_000);
 
+  it("keeps the new message when the old trip comes late", async () => {
+    sessionStorage.setItem("bookingdesk-trip", TID);
+    let old!: (r: Response) => void;
+    const runs = [{ run_id: 3, input: "Pune to Kochi", events: [begin(), done()] }];
+    const text = new TextEncoder();
+    let out!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
+    stubFetch(new Promise<Response>((r) => (old = r)), Promise.resolve(new Response(body)));
+    render(<App />);
+    await say("Delhi to Goa");
+    await act(async () => old(json({ trip_id: TID, trip: TRIP, busy: false, runs })));
+    expect(screen.queryByText("Pune to Kochi")).toBeNull();
+    await act(async () => {
+      for (const e of [begin(), done()]) out.enqueue(text.encode(block(e)));
+      out.close();
+    });
+    expect(await screen.findByText("₹25,010")).toBeVisible();
+    expect(screen.getByText("Delhi to Goa", { selector: "p" })).toBeVisible();
+  });
+
   it("says that a search had no answer, and one tap searches again", async () => {
     sessionStorage.setItem("bookingdesk-trip", TID);
     const runs = [{ run_id: 7, input: "Delhi to Goa", events: [begin(), step("Compared 31 days.")] }];
