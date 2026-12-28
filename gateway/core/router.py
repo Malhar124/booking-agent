@@ -189,7 +189,7 @@ class Router:
 
     async def _log(self, row: dict[str, Any]) -> None:
         try:
-            await queries.insert_request(self.db, row)
+            await queries.insert_request(self.db, row, self.settings.request_log_days)
         except Exception:  # a full disk must not take the answer with it
             log.exception("request_log_failed")
 

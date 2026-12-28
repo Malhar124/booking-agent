@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from gateway.middleware import LOCAL_HOSTS
@@ -31,6 +31,7 @@ class Settings(BaseSettings):
 
     cache_default_threshold: float = 1.0
     cache_ttl_hours: float = 24
+    request_log_days: int = Field(30, ge=1)  # older rows are deleted with the next request
     breaker_failures: int = 3
     breaker_window_s: float = 30
     breaker_cooldown_s: float = 15

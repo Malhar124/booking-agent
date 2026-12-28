@@ -21,7 +21,9 @@ _REQUEST_COLS = (
 )
 
 
-async def insert_request(db: aiosqlite.Connection, row: dict[str, Any]) -> None:
+async def insert_request(db: aiosqlite.Connection, row: dict[str, Any], keep_days: int) -> None:
+    """Log one request, and delete the rows that are older than `keep_days`."""
+    await db.execute("DELETE FROM requests WHERE ts < ?", (now_iso(-keep_days * 86400),))
     cols = ("ts", *_REQUEST_COLS)
     await db.execute(
         f"INSERT INTO requests ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",

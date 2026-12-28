@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from gateway.api.main import create_app
 from gateway.config import Settings
 from gateway.core.models import GenerateRequest
+from gateway.db.connection import now_iso
 from gateway.mock_cloud.server import create_app as create_cloud
 from gateway.worker.fake_backend import FakeBackend
 from gateway.worker.server import create_app as create_worker
@@ -189,6 +190,23 @@ def test_stream_sends_path_tokens_and_done(client):
     done = events[-1][1]
     text = "".join(d["text"] for n, d in events if n == "token")
     assert json.loads(text) == done["output"]
+
+
+def test_an_old_row_of_the_request_log_goes(tmp_path):
+    with make_client(tmp_path, request_log_days=7) as client:
+        generate(client)
+        with sqlite3.connect(tmp_path / "t.db") as db:
+            for days in (6.9, 7.1, 400):
+                db.execute(
+                    "INSERT INTO requests SELECT NULL, ?, schema_hash, prompt_hash, path, valid,"
+                    " fallback_reason, similarity, latency_ms, ttft_ms, tokens, cost_usd, error"
+                    " FROM requests WHERE id = 1",
+                    (now_iso(-days * 86400),),
+                )
+        assert len(client.get("/v1/requests").json()) == 4
+        generate(client)
+        rows = client.get("/v1/requests").json()
+        assert [r["ts"] > now_iso(-7 * 86400) for r in rows] == [True] * 3
 
 
 def test_requests_are_logged_and_summarized(client):
