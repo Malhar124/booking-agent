@@ -38,8 +38,8 @@ BookingDesk starts without any key. Each key in `.env` adds one part:
 | `GEMINI_API_KEY` | Google AI Studio | A question that needs no search gets a fixed answer |
 
 With neither travel key, a flight or hotel search gives one link to the same search on Aviasales or
-Booking.com. `CURRENCY` (`INR` or `USD`) and `REGION` (`in`) in `.env` change the prices and which
-city wins when two share a name. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on. The first
+Booking.com. All prices are in rupees. `REGION` (`in`) in `.env` changes which prices the sources
+give, and which city wins when two share a name. `GET :8003/healthz` and the app's "Live prices" panel show which keys are on. The first
 also shows if the local model is ready (`"model": "ok"`).
 
 ## How it works
@@ -137,7 +137,7 @@ services (train split).
 | Does the exact cache hit on live dialogue? | 1.3% of 12,485 agent requests repeat an earlier prompt exactly. 14.3% would if only the message counted. | `sgd_cache_summary.json` |
 | Is a semantic cache safe on booking turns? | At 0.99: 8.1% hit and 2.0% of hits carry the wrong values. At 0.95: 49.1% hit and 25.4% are wrong. | `sgd_cache_summary.json` |
 | Does a whole conversation end with the right result? | 66 of 70 with the real local model and a made-up network: 34 of 35 that the work used, and 32 of 35 that nobody read before the score. The agent before that work got 19 of 70. The same author wrote the conversations and the agent, so real users will see more errors ([ADR-012](docs/decisions/012-say-what-was-not-checked.md)). | `conversations.json` |
-| Can it plan a whole trip from one goal? | Not yet in the app. On 50 goals in two wordings, with recorded prices, the app reaches 37 of 100 and none of those with a flight and a hotel. A fixed script with no planner (`agent/script.py`, not in the app yet) reaches 97. The author of the goals also wrote the rules that read them, so real users will see more errors ([ADR-017](docs/decisions/017-goals-and-two-baselines.md)). | `goals.json` |
+| Can it plan a whole trip from one goal? | On 50 goals in two wordings, with recorded prices, the fixed rules of `agent/script.py` reach 97 of 100. They are in the app, as the default (`PLANNER=script`). The agent of before (`PLANNER=classic`) reaches 37, and none of those with a flight and a hotel. The author of the goals also wrote the rules that read them, so real users will see more errors ([ADR-017](docs/decisions/017-goals-and-two-baselines.md)). | `goals.json` |
 | Does the rule planner take SGD's next step? | 98.5% of 11,125 turns, but only with SGD's correct intent and values. With the agent's own intent rule it is 92.3%, 81.0% of the turns that need a search or a booking, and 64.7% of whole dialogues. | `sgd_planner_rules.json` |
 | Does the agent keep SGD's intent (search or book)? | The word rule is right after 94.2% of 11,522 turns, and after 77.3% of the turns where the user states an intent. Never changing the intent gives 84.4%. The local model gave 72.1% on 226 saved turns. | `sgd_intent_summary.json` |
 | Are the extracted values right? (120 turns, 40 per service, granite-4.1-3b) | Field F1 0.84 after the span check (precision 0.81, recall 0.88); 71% of turns exactly right; 5.5 s per call. Without the grammar 93% of outputs are valid and F1 is 0.84. The span check dropped 99 values, 97 of them wrong. On 120 other turns: F1 0.86 and 78%, and 0.76 and 63% with Qwen2.5-3B, the model before ([ADR-014](docs/decisions/014-the-model-that-reads.md)). Older prompts and schemas are in the second file. | `sgd_extract_summary.json`, `sgd_extract_superseded.json` |
@@ -197,7 +197,8 @@ services (train split).
 - **One agent process:** session locks, paid answers and the Gemini limit live in memory.
 - **Accounts** are off. `LOGIN=email` gives each user a login link, their own trips and their own
   limits. The link goes to the log of the agent, not to a mailbox, so it works on this computer only
-  ([ADR-023](docs/decisions/023-accounts.md)).
+  ([ADR-023](docs/decisions/023-accounts.md)). With no login, the same limits (100 messages and 60 paid
+  credits a day) count for each network address. This computer has no limit.
 - **No login:** by default, each program accepts requests from this computer only. Do not put one on a network
   without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel, in
   use since 2026-12-17, and for a server of your own, not yet used.
