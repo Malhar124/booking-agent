@@ -21,9 +21,11 @@ test:
 	pnpm --dir web test --run
 	pnpm --dir desk test --run
 
-# Starts its own stack on fake backends; needs ports 8000-8002 and 5173 free.
+# Each starts its own stack with no network; needs ports 8000-8002, 5173 and 5175 free.
 e2e:
 	pnpm --dir web e2e
+	pnpm --dir desk build
+	pnpm --dir desk e2e
 
 lint:
 	uv run ruff check . && uv run ruff format --check .

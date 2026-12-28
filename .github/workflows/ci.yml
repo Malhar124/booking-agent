@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2 # no short tags since v8
       # mlx, mlx-lm and sentence-transformers have a macOS-only marker, so uv skips them on Linux.
-      - run: uv sync
+      - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy gateway agent --exclude tests
@@ -47,3 +47,47 @@ jobs:
       - run: pnpm --dir desk format:check
       - run: pnpm --dir desk test --run
       - run: pnpm --dir desk build
+  # What Vercel gets: Python 3.13, the versions of uv.lock, and the built page.
+  vercel:
+    runs-on: ubuntu-latest
+    env:
+      INFERENCE_BACKEND: fake
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: desk/package.json
+          cache: true
+          cache_dependency_path: desk/pnpm-lock.yaml
+      - run: pnpm --dir desk install --frozen-lockfile
+      - run: deploy/vercel/build.sh
+      - run: |
+          uv export --locked --quiet --only-group dev --no-hashes -o dev.txt
+          uv venv --python 3.13 .venv313
+          uv pip install --python .venv313 -r deploy/vercel/out/requirements.txt -c dev.txt pytest pytest-asyncio hypothesis
+      - run: ../../../.venv313/bin/python -c "import app"
+        working-directory: deploy/vercel/out
+      - run: .venv313/bin/python -m pytest -q agent/tests bench/goals
+      - run: pnpm --dir desk exec playwright install --with-deps chromium
+      - run: pnpm --dir desk e2e
+        env:
+          PYTHON: .venv313/bin/python
+  # Known faults in the dependencies. It can fail with no change here: a new one was published.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: desk/package.json
+      - run: uv export --locked --quiet --all-groups --no-emit-project --no-hashes -o locked.txt
+      - run: uvx pip-audit@2.10.1 --no-deps --disable-pip -r locked.txt
+      - run: pnpm --dir desk audit

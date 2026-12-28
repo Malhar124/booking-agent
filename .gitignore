@@ -12,6 +12,8 @@ web/dist/
 .DS_Store
 web/test-results/
 web/playwright-report/
+desk/test-results/
+desk/playwright-report/
 desk/dist/
 deploy/users.caddy
 deploy/vercel/out/
