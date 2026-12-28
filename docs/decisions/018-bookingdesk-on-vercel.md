@@ -1,7 +1,8 @@
 # ADR-018: BookingDesk on Vercel, with the script and no local model
 
 ## Status
-Accepted. Deployed on 2026-12-17 with the Travelpayouts and the HasData key.
+Accepted. Deployed on 2026-12-17 with the Travelpayouts and the HasData key. The database in `/tmp` is
+replaced by [ADR-026](026-a-hosted-database.md).
 
 ## Date
 2026-12-17

@@ -53,6 +53,7 @@ export interface Health {
   planner?: "script" | "classic"; // which page: a whole trip, or one search at a time
   contact?: string; // where a user can write to. "": nowhere
   keep_days?: number; // a trip is deleted this long after its last message
+  database?: "sqlite" | "postgres"; // a file of this server, or a database that all servers share
 }
 
 export class ApiError extends Error {

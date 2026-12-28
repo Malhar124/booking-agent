@@ -76,11 +76,12 @@ const HELP: Section[] = [
 
 const privacy = (health: Health | null | undefined): Section[] => {
   const accounts = health?.login === "email";
+  const hosted = health?.database === "postgres";
   const days = health?.keep_days ? `up to ${health.keep_days} days` : "a limited number of days";
   return [
     [
       "What it keeps",
-      `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. The next use of BookingDesk after that deletes them. A restart of the public server deletes them sooner.`,
+      `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. The next use of BookingDesk after that deletes them.${hosted ? "" : " A restart of the public server deletes them sooner."}`,
     ],
     [
       "How to delete it",
@@ -104,7 +105,10 @@ const privacy = (health: Health | null | undefined): Section[] => {
       "In your browser",
       `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again.${accounts ? " One cookie keeps you logged in for 30 days." : ""} There are no ads and no trackers.`,
     ],
-    ["Who runs the server", "On the public address, the server is from Vercel, in Mumbai."],
+    [
+      "Who runs the server",
+      `On the public address, the server is from Vercel, in Mumbai.${hosted ? " The database with your trips is from Supabase, also in Mumbai." : ""}`,
+    ],
   ];
 };
 

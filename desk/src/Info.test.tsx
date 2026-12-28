@@ -51,6 +51,17 @@ it.each([
   expect(document.title).toBe("BookingDesk");
 });
 
+it.each([
+  ["sqlite", /A restart of the public server deletes them sooner\./, /Supabase/],
+  ["postgres", /The database with your trips is from Supabase, also in Mumbai\./, /deletes them sooner/],
+])("says where the trips are, with %s", async (database, said, not) => {
+  agent({ database });
+  history.replaceState(null, "", "/#privacy");
+  render(<App />);
+  expect(await screen.findByText(said)).toBeVisible();
+  expect(screen.queryByText(not)).toBeNull();
+});
+
 it("opens a page with no answer from the agent, and promises no number of days", async () => {
   agent(null);
   history.replaceState(null, "", "/#privacy");

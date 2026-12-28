@@ -84,7 +84,7 @@ smaller.
 - The first semantic lookup after a start takes about 7 s, because the model loads then.
 - Session locks, paid answers and the Gemini limit live in memory. A second agent process needs a
   shared store for all three.
-- `data/agent.db` is in WAL mode, so `agent.db-wal` and `agent.db-shm` lie next to it. Copy the three
+- With no `DATABASE_URL` ([ADR-026](026-a-hosted-database.md)), `data/agent.db` is in WAL mode, so `agent.db-wal` and `agent.db-shm` lie next to it. Copy the three
   files together, or stop the agent first.
 - No automatic test covers the MLX numbers, because CI has no Mac. Measure again after an update of
   MLX.

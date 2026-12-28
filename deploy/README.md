@@ -22,15 +22,35 @@ vercel link --project bookingdesk
    production address open.
 2. Add the keys: `vercel env add TRAVELPAYOUTS_TOKEN production --sensitive`, and `HASDATA_API_KEY` for hotel
    prices. Each hotel search costs 10 credits, each Google Flights search 15.
-3. `vercel deploy --prod`
-4. Open the address in a private window: Vercel must ask for a login. Then log in, open `/healthz`,
+3. Add the database, see [Supabase](#supabase).
+4. `vercel deploy --prod`
+5. Open the address in a private window: Vercel must ask for a login. Then log in, open `/healthz`,
    and search one flight. A key works only after the next deploy.
 
-For a later version, run `build.sh` and step 3 again. `vercel curl <address>` tests the closed address
+For a later version, run `build.sh` and step 4 again. `vercel curl <address>` tests the closed address
 from a terminal, but it makes a bypass secret in the project. Delete that secret after the test:
 Settings, Deployment Protection, Protection Bypass for Automation.
 
 To go back: `vercel rollback`. To close the address: `vercel project rm bookingdesk`.
+
+### Supabase
+
+The trips are in a Postgres on Supabase, free plan, Mumbai
+([ADR-026](../docs/decisions/026-a-hosted-database.md)). Without it, each deploy deletes all trips.
+
+1. Make a project in the region `ap-south-1`. Run `deploy/supabase.sql` in its SQL editor.
+2. Give the login a password: `alter role bookingdesk password '...'`. Take a long random one with
+   letters and digits only, because other characters need a code in the address.
+3. The address is the "Transaction pooler" of the dashboard (Connect), with our login in place of `postgres`:
+   `postgresql://bookingdesk.<project>:<password>@<pooler>:6543/postgres`
+4. `vercel env add DATABASE_URL production --sensitive`, paste the address, and deploy.
+5. `/healthz` must say `"database": "postgres"`.
+
+When the page says that BookingDesk does not work, look at the project first: Supabase pauses a free one
+after about 7 days with little use. "Resume project" in the dashboard brings all trips back.
+
+To go back to the time before the database: `vercel env rm DATABASE_URL production`, and deploy. The trips
+stay on Supabase.
 
 ## A server of your own
 

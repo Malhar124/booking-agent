@@ -74,6 +74,7 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 [ADR-007](docs/decisions/007-trip-on-a-map.md) (map),
 [ADR-024](docs/decisions/024-space-lines-and-presses.md) (space, lines and keys of the page),
 [ADR-025](docs/decisions/025-icons-next-to-words.md) (icons and the small text),
+[ADR-026](docs/decisions/026-a-hosted-database.md) (the database of the public address),
 [ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
 [ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
 [ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip),
@@ -123,7 +124,7 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 - SchemaGate gets `options.cloud = false` and `options.use_cache = false`, so booking values come
   from the local model only. Its cache keeps prompts for 24 hours, and a deleted trip must leave no
   words there.
-- Sessions and turns are stored in SQLite (`data/agent.db`).
+- Sessions and turns are stored in SQLite (`data/agent.db`), or in Postgres with `DATABASE_URL`.
 - When Gemini answers a question, it sees the last six messages. The free tier lets Google use them
   to improve its products, so send test conversations only.
 - Live search sends the search values (places, dates, travellers, filters) to Travelpayouts or
@@ -202,7 +203,8 @@ services (train split).
 - **Speed:** a conversation of the bench took 8.6 s, about 4 s for each call of the local model. A
   message with no known topic word needs two calls. On a busy computer (load average 32) one answer
   took 40 s.
-- **One agent process:** session locks, paid answers and the Gemini limit live in memory.
+- **One agent process:** session locks, the Stop key, paid answers and the Gemini limit live in memory,
+  also with a hosted database.
 - **Accounts** are off. `LOGIN=email` gives each user a login link, their own trips and their own
   limits. The link goes to the log of the agent, not to a mailbox, so it works on this computer only
   ([ADR-023](docs/decisions/023-accounts.md)). With no login, the same limits (100 messages and 60 paid
@@ -210,9 +212,10 @@ services (train split).
 - **No login:** by default, each program accepts requests from this computer only. Do not put one on a network
   without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel, in
   use since 2026-12-17, and for a server of your own, not yet used.
-- **On Vercel:** there is no lasting disk. A trip and the count of the day are lost when the function
-  stops; the monthly limit holds (ADR-018).
-- **Saved conversations:** `data/agent.db` keeps each conversation for `KEEP_DAYS` (30) days after its
+- **On Vercel:** there is no lasting disk. `DATABASE_URL` names a Postgres on Supabase that keeps the trips
+  and the counts ([ADR-026](docs/decisions/026-a-hosted-database.md)). Without it, both are lost when the
+  function stops; the monthly limit holds (ADR-018).
+- **Saved conversations:** the database keeps each conversation for `KEEP_DAYS` (30) days after its
   last message. The Delete key on the page deletes it at once.
 
 ## SchemaGate, the gateway under BookingDesk
