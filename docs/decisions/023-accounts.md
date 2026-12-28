@@ -41,8 +41,11 @@ login and no trip is also forgotten, after 30 days at most, at the next run.
 
 ## Limits
 - **The link goes to the log of the agent.** The settings refuse a `PUBLIC_URL` that is not this computer.
-- There is no limit for each network address yet. Anybody can use up the 5 links of another address for a
-  day. Open logins go on.
+- The 5 links a day to one email address count for each network address that asks, and one network address
+  gets 20 links a day (added 2026-12-28). So nobody uses up the links of another person. When the links go
+  out by email, an address also needs a limit for all networks together, against floods of mail.
+- With `LOGIN=off`, the limits of a user count for each network address. The table has a hash of the
+  address, for one day. This computer has no limit.
 - Trips from before the login have no owner. They show again with `LOGIN=off`, and go after 30 days.
 - The page shows the last 20 trips.
 - A hash of an address can be guessed by who has the database and a list of addresses.

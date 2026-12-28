@@ -1,18 +1,24 @@
 """Login by a link, the trips of an account, and the limits of each user."""
 
+import asyncio
 import json
 import re
 import sqlite3
+import threading
 from contextlib import closing
+from datetime import date
 
+import httpx
 import pytest
 import structlog
 from pydantic import ValidationError
 
 from agent.api import AgentSettings
 from agent.tests.test_trips import FLIGHT, desk, run
+from bench.goals.world import World
 
 LINK = re.compile(r"http://localhost:5174/#login=([\w-]{43})$")
+FROM = "x-forwarded-for"  # the header with the network address, as on Vercel
 OPEN = {"/v1/agent/login", "/v1/agent/login/confirm", "/healthz"}
 
 
@@ -149,6 +155,42 @@ def test_a_deleted_account_leaves_nothing_of_the_user(client, tmp_path):
     assert b"ann@example.com" not in b"".join(p.read_bytes() for p in tmp_path.iterdir())
 
 
+def test_an_account_goes_with_all_its_trips_or_not_at_all(client, tmp_path):
+    ann = log_in(client, "ann@example.com")
+    run(client, FLIGHT, headers=ann)
+    rows(tmp_path, "CREATE TRIGGER t BEFORE DELETE ON facts BEGIN SELECT RAISE(ABORT, 'no'); END")
+    with pytest.raises(sqlite3.IntegrityError):
+        client.delete("/v1/agent/me", headers=ann)
+    assert len(client.get("/v1/agent/trips", headers=ann).json()["trips"]) == 1
+    rows(tmp_path, "DROP TRIGGER t")
+    assert client.delete("/v1/agent/me", headers=ann).status_code == 204
+    assert client.get("/v1/agent/me", headers=ann).status_code == 401
+
+
+def test_a_search_that_works_brings_no_deleted_account_back(tmp_path):
+    world, asked = World(), threading.Event()
+
+    async def slow(request):
+        if request.url.path.endswith("/google/hotels"):
+            asked.set()
+            await asyncio.sleep(60)
+        return world.answer(request)
+
+    with desk(tmp_path, httpx.MockTransport(slow), login="email") as client:
+        ann, events = log_in(client, "ann@example.com"), []
+        search = threading.Thread(
+            target=lambda: events.extend(run(client, FLIGHT + ", with a hotel", headers=ann)),
+            daemon=True,
+        )
+        search.start()
+        assert asked.wait(5)
+        assert client.delete("/v1/agent/me", headers=ann).status_code == 204
+        search.join(5)
+        assert events[-1]["code"] == "session_not_found"
+        for table in ("users", "browsers", "sessions", "turns", "facts"):
+            assert rows(tmp_path, f"SELECT * FROM {table}") == [], table
+
+
 def test_an_account_that_nobody_uses_is_forgotten(client, tmp_path):
     log_in(client, "ann@example.com")
     bob = log_in(client, "bob@example.com")
@@ -168,6 +210,52 @@ def test_one_address_gets_five_links_a_day(client):
     r = client.post("/v1/agent/login", json={"email": "ANN@example.com"})
     assert r.status_code == 429 and r.json()["detail"]["code"] == "too_many_links"
     ask(client, "bob@example.com")
+
+
+def test_nobody_uses_up_the_links_of_another_person(tmp_path):
+    with public(tmp_path, address_header=FROM) as client:
+
+        def ask_from(address, email="ann@example.com"):
+            where = {FROM: address}
+            return client.post("/v1/agent/login", json={"email": email}, headers=where).status_code
+
+        assert [ask_from("203.0.113.7") for _ in range(6)] == [204] * 5 + [429]
+        assert ask_from("198.51.100.4") == 204  # Ann herself, at home
+        many = [ask_from("203.0.113.7", f"p{n}@example.com") for n in range(16)]
+        assert many == [204] * 15 + [429]  # one computer that writes to all addresses
+
+
+def test_with_no_login_each_network_address_has_limits(tmp_path, monkeypatch):
+    day = [date(2027, 1, 19)]
+    monkeypatch.setattr("agent.api.india_today", lambda: day[0])
+    hotel = "A hotel in Goa from January 18th for 3 nights"
+    limits = {"user_daily_messages": 2, "user_daily_credits": 10}
+    with desk(tmp_path, address_header=FROM, **limits) as client:
+        client.app.state.travel.spend = client.app.state.spend  # the test brings its own Travel
+
+        def send(address, message=hotel):
+            where = {FROM: address} if address else {}
+            r = client.post("/v1/agent/runs", json={"message": message}, headers=where)
+            return r.status_code, "no searches left" in r.text
+
+        assert send("203.0.113.7") == (200, False)
+        assert send("203.0.113.7", hotel.replace("Goa", "Jaipur")) == (200, True)
+        assert send("203.0.113.7") == (429, False)
+        # Our own web server writes the last address, and a visitor can write the ones before it
+        assert send("192.0.2.1, 203.0.113.7") == (429, False)
+        assert send("198.51.100.4", hotel.replace("Goa", "Jaipur")) == (200, False)
+        # One home has a whole /64 of IPv6 addresses
+        home = [send(f"2001:db8::{n}", "Goa")[0] for n in (1, 2, 3)]
+        assert home == [200, 200, 429]
+        for this_computer in ("127.0.0.1", "::1", ""):
+            assert [send(this_computer, "Goa")[0] for _ in range(3)] == [200] * 3
+        seen = [what for (what,) in rows(tmp_path, "SELECT what FROM used")]
+        assert not any("203.0" in what or "2001" in what for what in seen)
+        # The next day only the total of the month is still there
+        day[0] = date(2027, 1, 20)
+        assert send("203.0.113.7", "Goa") == (200, False)
+        old = rows(tmp_path, "SELECT what FROM used WHERE day = '2027-01-19'")
+        assert old == [("credits",)]
 
 
 @pytest.mark.parametrize("email", ["", "ann", "a b@example.com", "a@b.c\nBcc: x@y.z", "a@b@c.de"])

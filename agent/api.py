@@ -43,6 +43,7 @@ from gateway.middleware import LOCAL_HOSTS, install
 
 log = structlog.get_logger()
 payer: ContextVar[str] = ContextVar("payer", default="")  # whose run pays for a search
+CURRENCY: Currency = "INR"  # of every price and limit: the reader and the plans know rupees only
 SESSION_ID = r"^[0-9a-f]{32}$"
 MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns keeps every turn
 RUN_S = 100  # a run gives the plan that it has before the host ends it (vercel.json: 120 s)
@@ -76,8 +77,6 @@ class AgentSettings(BaseSettings):
     hasdata_api_key: SecretStr = SecretStr("")  # hotels, and flights with no recent price
     hasdata_daily_credits: int = 100  # a hotel search takes 10 credits, a flight search 15
     hasdata_monthly_credits: int = 500  # the free plan has 1,000
-    # One app searches, compares and shows prices in one currency, as one country sees them.
-    currency: Currency = "INR"
     region: str = Field("in", pattern=r"^[a-z]{2}$")
     # "restaurant" is sample data, not real places.
     topics: list[sgd.Domain] = Field(["hotel", "flight"], min_length=1)
@@ -92,11 +91,15 @@ class AgentSettings(BaseSettings):
     # The header in which a web server with a login names the user (deploy/README.md). Empty: one
     # user on one computer. Only that web server may reach this port, because it is believed.
     user_header: str = ""
+    # The header in which the host gives the network address of the visitor. Empty: the address of
+    # the connection. Only a host that writes this header itself can be believed (Vercel does).
+    address_header: str = ""
     # "email": each user logs in with a link (agent/accounts.py). "off": see `user_header`.
     login: Literal["off", "email"] = "off"
     public_url: str = "http://localhost:5174"  # of the page: a login link opens it
+    # For each user. With no login, for each network address, and with no limit on this computer.
     user_daily_messages: int = Field(100, ge=1)
-    user_daily_credits: int = Field(60, ge=0)  # of `hasdata_daily_credits`, for each user
+    user_daily_credits: int = Field(60, ge=0)  # of `hasdata_daily_credits`
     sgd_path: Path = sgd.DATA_PATH
 
     @model_validator(mode="after")
@@ -235,7 +238,7 @@ def create_app(
             cfg.travelpayouts_token.get_secret_value(),
             cfg.hasdata_api_key.get_secret_value(),
             spend=spend,
-            currency=cfg.currency,
+            currency=CURRENCY,
             region=cfg.region,
             monthly=cfg.hasdata_monthly_credits,
         )
@@ -247,7 +250,7 @@ def create_app(
                 gate or Gate(cfg.gateway_url),
                 llm or Gemma(cfg.gemini_api_key.get_secret_value(), cfg.gemma_model),
                 live,
-                currency=cfg.currency,
+                currency=CURRENCY,
                 topics=cfg.topics,
             )
         cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -291,6 +294,16 @@ def create_app(
         if name := request.headers.get(cfg.user_header):
             return name
         raise _error(401, "no_login", "log in first")
+
+    def network_of(request: Request) -> str:
+        """Where this request is from. Empty: from this computer."""
+        given = request.headers.get(cfg.address_header, "") if cfg.address_header else ""
+        address = given.rpartition(",")[2] or (request.client.host if request.client else "")
+        return accounts.network_id(address)
+
+    async def limited(request: Request, user: str = Depends(user_of)) -> str:
+        """Whose limits of the day count: of the user, or of the network when nobody has a name."""
+        return user or network_of(request)
 
     async def saved(sid: str, user: str) -> dict[str, Any] | None:
         """What is saved under this ID, when it belongs to the user: a session or a trip."""
@@ -355,7 +368,9 @@ def create_app(
         is counted, when one of them passes its limit."""
         day = india_today().isoformat()
         async with transaction() as db:
-            await db.execute("DELETE FROM used WHERE day < ?", (f"{day[:8]}01",))  # older months
+            # Only the total of the credits counts for a month. The rest is about a person.
+            old = "DELETE FROM used WHERE day < ? AND (day < ? OR what != 'credits')"
+            await db.execute(old, (day, f"{day[:8]}01"))
             for what, limit, monthly in limits:
                 await db.execute("INSERT OR IGNORE INTO used VALUES (?, ?, 0)", (day, what))
                 done = await db.execute(
@@ -378,9 +393,9 @@ def create_app(
             limits.append((f"credits of {user}", cfg.user_daily_credits, None))
         return await claim(credits, *limits)
 
-    async def count_message(user: str) -> None:
+    async def count_message(who: str) -> None:
         most = cfg.user_daily_messages
-        if user and not await claim(1, (f"messages of {user}", most, None)):
+        if who and not await claim(1, (f"messages of {who}", most, None)):
             raise _error(429, "daily_limit", f"You sent {most} messages today. Come back tomorrow.")
 
     async def keep(db: aiosqlite.Connection, sid: str, user: str, state: BaseModel) -> None:
@@ -409,11 +424,13 @@ def create_app(
         response_class=SSEResponse,
         responses={200: {"description": "SSE: step* then reply (with session_id) | error"}},
     )
-    async def chat(req: ChatRequest, user: str = Depends(user_of)) -> SSEResponse:
+    async def chat(
+        req: ChatRequest, user: str = Depends(user_of), who: str = Depends(limited)
+    ) -> SSEResponse:
         agent = classic()
         if req.session_id:
             await need(req.session_id, user)  # 404 before the stream starts
-        await count_message(user)
+        await count_message(who)
         sid = req.session_id or uuid.uuid4().hex
 
         async def stream() -> AsyncIterator[dict[str, str]]:
@@ -422,7 +439,7 @@ def create_app(
                 if state is None and req.session_id:  # deleted while this message waited
                     yield {"event": "error", "data": json.dumps(NO_SESSION)}
                     return
-                state = state or State(currency=cfg.currency)
+                state = state or State(currency=CURRENCY)
                 events: list[Event] = []
                 steps: dict[str, Event] = {}
                 ms: dict[str, int] = {}
@@ -535,7 +552,9 @@ def create_app(
             }
         },
     )
-    async def start(req: RunRequest, user: str = Depends(user_of)) -> SSEResponse:
+    async def start(
+        req: RunRequest, user: str = Depends(user_of), who: str = Depends(limited)
+    ) -> SSEResponse:
         if req.trip_id:
             await need_trip(req.trip_id, user)  # 404 before the stream starts
         if req.about:
@@ -545,7 +564,7 @@ def create_app(
                 raise _error(422, "no_flight", "this plan has no flight")
         elif not req.trip_id and not req.message:
             raise _error(422, "no_message", "say what trip you want")
-        await count_message(user)
+        await count_message(who)
         tid = req.trip_id or uuid.uuid4().hex
         stop_runs(tid, user)  # a new message replaces the run that is busy
 
@@ -587,7 +606,7 @@ def create_app(
             began, events = time.perf_counter(), list[Event]()
             written: dict[str, Offer] = {}  # the offers whose facts are in the ledger
             todo = ask_about(state, req, tools) if req.about else work(state, req.message, tools)
-            payer.set(user)  # the task gets a copy, and so does each paid search
+            payer.set(who)  # the task gets a copy, and so does each paid search
             task = asyncio.create_task(todo)
             task.add_done_callback(lambda _: queue.put_nowait(None))
             try:
@@ -604,6 +623,9 @@ def create_app(
                         facts = [(tid, run_id, *f) for f in ledger.facts_of(new)]
                         written |= new
                         async with transaction() as db:
+                            if await saved(tid, user) is None:  # its account was deleted
+                                out.put_nowait(("error", NO_SESSION))
+                                return
                             await keep(db, tid, user, state)
                             await db.executemany(ledger.INSERT, facts)
                             await db.execute(
@@ -680,15 +702,14 @@ def create_app(
         """Change or remove one field, with no model call. It stops a run that is busy."""
         await need_trip(tid, user)
         stop_runs(tid, user)
-        async with turns_of(tid):
+        async with turns_of(tid), transaction() as db:
             state = await need_trip(tid, user)
             try:
                 state.trip = change(state.trip, req.field, req.value, app.state.travel.today())
             except Refused as e:
                 raise _error(422, "refused", str(e)) from None
             state.asked = None
-            async with transaction() as db:
-                await keep(db, tid, user, state)
+            await keep(db, tid, user, state)
         return TripView(trip_id=tid, **state.model_dump(exclude={"pool"}))
 
     @app.get("/v1/agent/sessions/{sid}", response_model=Session)
@@ -733,11 +754,16 @@ def create_app(
             raise _error(404, "login_off", "this agent has no accounts")
 
     @app.post("/v1/agent/login", status_code=204, dependencies=[Depends(login_on)])
-    async def login(req: LoginRequest) -> None:
+    async def login(req: LoginRequest, request: Request) -> None:
         """Send a link to this address. The answer does not say if it has an account."""
-        what = f"links of {accounts.user_id(req.email)}"
-        if not await claim(1, (what, accounts.LINKS_A_DAY, None)):
-            raise _error(429, "too_many_links", "This address got too many links today.")
+        network = network_of(request)
+        links = f"links of {accounts.user_id(req.email)} from {network}"
+        if not await claim(
+            1,
+            (links, accounts.LINKS_A_DAY, None),  # so nobody uses up the links of another person
+            *([(f"links from {network}", accounts.LINKS_FROM, None)] if network else []),
+        ):
+            raise _error(429, "too_many_links", "You asked for too many links today.")
         async with transaction() as db:
             await accounts.forget_old(db)
             key = await accounts.new_link(db, req.email)
@@ -774,13 +800,13 @@ def create_app(
 
     @app.delete("/v1/agent/me", status_code=204, dependencies=[Depends(login_on)])
     async def delete_me(response: Response, user: str = Depends(user_of)) -> None:
-        """The account and all its trips. The counts of today stay, with no address."""
-        async with transaction() as db:  # first: no new request gets in
+        """The account and all its trips, or nothing. The counts of today stay, with no address."""
+        async with transaction() as db:
             await accounts.remove(db, user)
-        async with app.state.db.execute("SELECT id FROM sessions WHERE user = ?", (user,)) as cur:
-            ids = [row[0] async for row in cur]
-        for sid in ids:
-            await delete(sid, user)
+            await forget("user = ?", user)
+        for run in running.values():  # it finds no trip to save, and ends
+            if run.user == user:
+                run.stop.set()
         await wipe()
         response.delete_cookie(accounts.COOKIE)
 
@@ -793,7 +819,6 @@ def create_app(
             "writer": "gemma" if cfg.gemini_api_key.get_secret_value() else "rules",
             "flights": "travelpayouts" if cfg.travelpayouts_token.get_secret_value() else hasdata,
             "hotels": hasdata,
-            "currency": cfg.currency,
             "planner": cfg.planner,
             "login": cfg.login,
             "model": "ok" if not agent or await agent.gate.ready() else "down",

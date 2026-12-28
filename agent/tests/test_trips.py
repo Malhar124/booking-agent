@@ -317,16 +317,20 @@ async def test_a_run_goes_on_when_its_page_is_closed(tmp_path):
         closed.set()
         await asyncio.wait_for(page, 5)
         tid = (await web.get("/v1/agent/trips")).json()["trips"][0]["trip_id"]
-        view = (await web.get(f"/v1/agent/trips/{tid}")).json()
+
+        async def see(ready):
+            """The trip, as soon as it is `ready`: each event is saved a moment after its work."""
+            for _ in range(200):
+                view = (await web.get(f"/v1/agent/trips/{tid}")).json()
+                if ready(view, [e["type"] for e in view["runs"][0]["events"]]):
+                    return view
+                await asyncio.sleep(0.02)
+            raise AssertionError(view)
+
+        view = await see(lambda _, types: "step" in types and "option" in types)
         assert view["busy"] and view["plan"] is None
-        so_far = [e["type"] for e in view["runs"][0]["events"]]
-        assert "step" in so_far and "option" in so_far and "plan" not in so_far
         go.set()
-        for _ in range(100):
-            view = (await web.get(f"/v1/agent/trips/{tid}")).json()
-            if not view["busy"]:
-                break
-            await asyncio.sleep(0.02)
+        view = await see(lambda view, _: not view["busy"])
     end = view["runs"][0]["events"][-1]
     assert (end["type"], end["stopped"]) == ("plan", False)
     assert view["plan"]["hotel"] and view["plan"] == end["plan"]

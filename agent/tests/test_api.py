@@ -90,8 +90,16 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "writer": "rules", "flights": "link", "hotels": "link"}
-    health |= {"currency": "INR", "model": "ok", "planner": "classic", "login": "off"}
+    health |= {"model": "ok", "planner": "classic", "login": "off"}
     assert client.get("/healthz").json() == health
+
+
+def test_an_old_setting_for_dollars_changes_nothing(tmp_path, monkeypatch):
+    """The page and the plans say rupees, so the prices must be in rupees."""
+    monkeypatch.setenv("CURRENCY", "USD")
+    settings = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db")
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        assert client.app.state.travel.currency == "INR"
 
 
 def refuse(_):

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address, ip_network
 
 import aiosqlite
 import structlog
@@ -17,7 +18,8 @@ log = structlog.get_logger()
 COOKIE = "desk"
 LINK_MINUTES = 15
 LOGIN_DAYS = 30
-LINKS_A_DAY = 5  # to one address
+LINKS_A_DAY = 5  # to one email address, for each network address that asks
+LINKS_FROM = 20  # a day from one network address, to all email addresses
 KEY = r"^[\w-]{43}$"  # secrets.token_urlsafe(32)
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 SCHEMA = """
@@ -40,6 +42,18 @@ def user_id(email: str) -> str:
     return _hash(email)[:32]
 
 
+def network_id(address: str) -> str:
+    """A hash of a network address, for the limits of a day. Empty for this computer, and when the
+    address is not known. One home can have a whole /64 of IPv6 addresses: they count as one."""
+    try:
+        ip = ip_address(address.strip())
+    except ValueError:
+        return ""
+    if ip.is_loopback:
+        return ""
+    return _hash(str(ip) if ip.version == 4 else str(ip_network((ip, 64), strict=False)))[:32]
+
+
 def _in(**time: int) -> str:
     return (datetime.now(UTC) + timedelta(**time)).isoformat()
 
@@ -53,7 +67,7 @@ async def new_link(db: aiosqlite.Connection, email: str) -> str:
 
 def send(url: str, key: str) -> None:
     """shortcut: the link goes to the log of this computer. The settings refuse a public address
-    until phase G sends email. Then also limit the links for each network address.
+    until phase G sends email. Then also limit the links to one email address from all networks.
 
     The key is after the #: a browser does not send that part to a server."""
     log.info("login_link", link=f"{url}/#login={key}")
@@ -92,7 +106,7 @@ async def log_out(db: aiosqlite.Connection, cookie: str) -> None:
 
 
 async def remove(db: aiosqlite.Connection, user: str) -> None:
-    """The account, and not its trips."""
+    """The account. The caller deletes its trips in the same transaction."""
     of_user = "(SELECT email FROM users WHERE id = ?)"
     await db.execute(f"DELETE FROM links WHERE email = {of_user}", (user,))
     await db.execute("DELETE FROM browsers WHERE user = ?", (user,))
