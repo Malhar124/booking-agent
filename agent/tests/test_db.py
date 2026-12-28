@@ -116,8 +116,10 @@ def test_a_database_that_does_not_answer_stops_the_start_and_hides_the_password(
 async def test_a_log_that_prints_variables_does_not_print_the_password():
     with pytest.raises(psycopg.OperationalError) as e:
         await Postgres("postgresql://desk:hush-hush@127.0.0.1:1/postgres").execute("SELECT 1")
-    steps = [step.f_locals for step, _ in traceback.walk_tb(e.value.__traceback__)]
-    assert "hush-hush" not in str(steps) and e.value.__suppress_context__
+    of_the_app = e.value.__traceback__.tb_next  # this test itself has the password
+    steps = [step.f_locals for step, _ in traceback.walk_tb(of_the_app)]
+    assert len(steps) == 2 and "hush-hush" not in str(steps)
+    assert e.value.__suppress_context__
 
 
 async def test_the_credits_of_a_month_have_a_limit_of_their_own(tmp_path):
