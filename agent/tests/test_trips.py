@@ -66,7 +66,7 @@ def test_a_question_waits_for_its_answer(client):
 def test_a_changed_field_needs_no_message(client):
     tid = run(client, FLIGHT)[0]["trip_id"]
     r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "people", "value": 2})
-    assert r.json()["trip"]["people"] == {"value": 2, "source": "edit", "quote": None}
+    assert r.json()["trip"]["people"] == {"value": 2, "source": "edit", "quote": None, "each": None}
     r = client.patch(f"/v1/agent/trips/{tid}", json={"field": "nights", "value": None})
     assert r.json()["trip"]["nights"] is None
     flight = run(client, trip_id=tid)[-1]["plan"]["flight"]

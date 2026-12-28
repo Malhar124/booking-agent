@@ -317,18 +317,47 @@ WISH_SAID = re.compile(
 )
 
 
+# "I do not want a noisy hotel that is near the highway": what can stand between the "not" and the
+# wish. With any other word, the "not" is about that word: "not pay over 5000 for a hotel near".
+# "*+" never gives a word back: with "*", a message of 30 times "hotel" took minutes.
+_STAY = r"(?:hotels?|resorts?|hostels?|rooms?|places?|areas?|propert(?:y|ies)|accommodation)\b"
+_BETWEEN = (
+    r"(?: (?:to|stay(?:ing)?|sleep|be|being|book|get|have|put|us|me|it|anything|something|somewhere"
+    r"|anywhere|in|at|on|a|an|any|the|my|our|one|that|which|is|are|located|right|too|so|very"
+    rf"|{_STAY}|(?!stops?\b|layovers?\b|connections?\b|flights?\b)[\w-]+(?= {_STAY}))\b)*+"
+)
+UNWANTED = re.compile(
+    r"(?:(?:n't|\bdont|\bnot|\bnever) (?:really )?"
+    r"(?:want|like|prefer|wish|stay|book|put|choose|pick|be|give|show)"
+    r"|(?<!why )(?<!there )(?<!there is )\b(?:avoid(?:ing)?|nothing|nowhere|no|not|never))"
+    rf"{_BETWEEN} $"
+)
+
+
+def _said(clause: str) -> Iterator[tuple[str, str]]:
+    """Each wish of a clause, and how to keep it: "not near the highway" when the user does not want
+    it."""
+    end, unwanted = 0, False
+    for m in WISH_SAID.finditer(clause):
+        also = unwanted and re.fullmatch(rf" n?or{_BETWEEN} ", _lower(clause[end : m.start()]))
+        unwanted = bool(also or UNWANTED.search(_lower(clause[: m.start()])))
+        end = m.end()
+        yield m[0], f"not {m[0]}" if unwanted else m[0]
+        unwanted = unwanted or m[0].lower().startswith("not ")
+
+
 def _wishes(names: set[str], values: Json, message: str) -> list[str]:
     """The wishes of a message that none of `values` holds, in the user's words. `names`: the
     fields of this topic, which take their own words ("wifi")."""
     held = " ".join(map(str, values.values())).lower()
     fields = "|".join(words for k, words in WISH_WORDS.items() if k in names) or "(?!)"
     return [
-        m[0]
+        kept
         for clause in re.split(CLAUSES, message)
         if not re.search(NO_NEED, _lower(clause))
-        for m in WISH_SAID.finditer(clause)
+        for wish, kept in _said(clause)
         if any(
-            not re.search(rf"\b{w}\b", held) and not re.match(fields, w) for w in wish_words(m[0])
+            not re.search(rf"\b{w}\b", held) and not re.match(fields, w) for w in wish_words(wish)
         )
     ]
 
@@ -441,9 +470,18 @@ FOR_FLIGHT = r"\b(?:flights?|fly|flying|(?:air ?)?fares?|tickets?)\b"
 FOR_HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|stay|rooms?)\b"
 
 
-def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str]]:
-    """Each amount that the user names in this currency, its words, and what it is for: "night",
-    "flight", "hotel" or "hotel total". "": the whole trip, or the user does not say it.
+A_NIGHT = r"\s*(?:a|per|each|/)\s*night\b"
+_ONE = r"(?:person|head|adult|travell?er|passenger|pax|guest|ticket|seat)\b"
+FOR_EACH = (
+    rf"\s*(?:for )?(?:(?:per|an?|each|every|/)\s*{_ONE}|pp\b|each of us\b"
+    r"|each\b(?! (?:way|night|room|day|direction|leg|trip|flight|hotel)))"
+)
+
+
+def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str, bool]]:
+    """Each amount that the user names in this currency, its words, what it is for, and whether it
+    is for each person. What it is for: "night", "flight", "hotel" or "hotel total". "": the whole
+    trip, or the user does not say it.
     A number with no mark counts only next to a word such as "under" or "total"."""
     sure = {number(m) for m in chain(_totals(message), _limits(message))}
     said, found = digits(_lower(message)), []
@@ -451,7 +489,10 @@ def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str]]
         marked = m["before"] or m["after"]
         if marked and not is_in(m, currency):
             continue
-        named = re.search(r"\b(?:total|budget)(?: (?:of|is))? ?$", said[: m.start()])
+        named = re.search(
+            rf"\b(?:total|budget)(?: per {_ONE})?(?: (?:of|is))? ?$", said[: m.start()]
+        )
+        named = named or re.match(FOR_EACH, said[m.end() :])
         if marked or number(m) in sure or (named and number(m) >= 100):
             found.append(m)
     out, start = [], 0  # the words of an amount begin after the amount before it
@@ -459,6 +500,10 @@ def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str]]
         after, part = said[m.end() :], ""
         text = re.split(r"[.,:;!?\n]", said[start : m.start()])[-1]
         start = m.end()
+        if each := re.match(rf"({A_NIGHT})?{FOR_EACH}", after):
+            start += each.end()
+            after = (each[1] or "") + after[each.end() :]
+        for_one = bool(each or re.search(rf"\bper {_ONE}", text))
         if near := re.match(
             rf"\s*(?:for|on) (?:the |a |my |our )?(?:{FOR_FLIGHT}|{FOR_HOTEL})", after
         ):
@@ -467,14 +512,14 @@ def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str]]
         elif m is found[-1] and re.match(rf"\s*(?:with|including) (?:the |a )?{FOR_HOTEL}", after):
             text += " hotel"  # "a flight under 40000 with hotel"
         flight, hotel = re.search(FOR_FLIGHT, text), re.search(FOR_HOTEL, text)
-        if re.match(r"\s*(?:a|per|each|/)\s*night", after):
+        if re.match(A_NIGHT, after):
             part = "night"
         elif flight and not hotel:
             part = "flight"
         elif hotel and not flight:
             total = re.search(r"\btotal\b", text) or re.match(r"\s*(?:in )?total\b", after)
             part = "hotel total" if total else "hotel"
-        out.append((number(m), m[0].strip(), part))
+        out.append((number(m), m[0].strip(), part, for_one))
     return out
 
 

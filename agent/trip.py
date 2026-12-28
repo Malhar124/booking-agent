@@ -55,6 +55,7 @@ class Fact(BaseModel):
     value: Value
     source: Literal["user", "result", "edit", "default"]
     quote: str | None = None  # the user's words, or the result ID
+    each: int | None = None  # the amount for one person, when the user gives a limit in this way
 
 
 class Trip(BaseModel):
@@ -225,6 +226,13 @@ PART = (
     r"\b(?:in the (morning|afternoon|evening)"
     r"|(morning|afternoon|evening|night) (?:flights?|departure))\b"
 )
+# "I do not want to leave before 10 am", "no morning flights": the user wants the other times.
+NOT_THEN = (
+    r"(?:(?:n't|\bdont|\bnot|\bnever|\bavoid|\bno|\bcannot)"
+    r"(?: (?:want|like|wish|prefer|be|able|to|a|an|any|the|have|take|book|flights?"
+    r"|leav(?:e|es|ing)|depart(?:s|ing)?|fly(?:ing)?|go(?:ing)?|in|at|on|that"
+    r"|arriv(?:e|es|ing)|land(?:ing)?|reach(?:ing)?|com(?:e|ing)|return(?:ing)?|back|there))*) $"
+)
 # What a time in a message is for: the last of these words before it says it.
 WHEN = re.compile(
     r"\b(?:(?P<back>(?:(?:come|coming|fly|flying|get|getting|on the way) )?back\b(?! to)"
@@ -272,6 +280,18 @@ def _times(said: str) -> tuple[dict[str, str], list[str]]:
     checks, in the words of the user: of the arrival and of the way back."""
     out, open_ = dict[str, str](), list[str]()
 
+    def unwanted(m: re.Match[str]) -> bool:
+        return re.search(NOT_THEN, said[: m.start()]) is not None
+
+    def leaves(m: re.Match[str], limits: dict[str, str]) -> None:
+        if not unwanted(m):
+            out.update(limits)
+        elif len(limits) == 1:  # "not in the afternoon" is before or after it: no limit says that
+            [(name, at)] = limits.items()
+            out["leave_before" if name == "leave_after" else "leave_after"] = at
+        else:
+            open_.append(f"not {m[0]}")
+
     def about(m: re.Match[str], ends: str) -> tuple[str, str, int]:
         """What the time is for, the words that say it, and how far before it they are."""
         if back := re.match(WAY_BACK, said[m.end() :]):
@@ -283,16 +303,17 @@ def _times(said: str) -> tuple[dict[str, str], list[str]]:
     for m in re.finditer(PART, said):
         what, words, far = about(m, r"[.,;!?\n]")
         if what == "back" or (what == "arrive" and m[1]):
-            open_.append(f"{words} {m[0]}")
+            open_.append("not " * unwanted(m) + f"{words} {m[0]}")
         elif m[2] or (what == "leave" and far <= 30):
-            out |= PARTS_OF_DAY[m[1] or m[2]]
+            leaves(m, PARTS_OF_DAY[m[1] or m[2]])
     for m in re.finditer(CLOCK, said):
         what, words, _ = about(m, r"[.;!?\n]")
         if what in ("back", "arrive") or (not what and m[1] == "by"):
-            open_.append(f"{words} {m[0]}".strip())
+            open_.append("not " * unwanted(m) + f"{words} {m[0]}".strip())
             continue
         hour = int(m[2]) % 12 + (12 if m[4] == "p" else 0)
-        out["leave_after" if m[1] == "after" else "leave_before"] = f"{hour:02}:{m[3] or '00'}"
+        name = "leave_after" if m[1] == "after" else "leave_before"
+        leaves(m, {name: f"{hour:02}:{m[3] or '00'}"})
     return out, open_
 
 
@@ -325,9 +346,10 @@ def understand(
             refused.append(str(e).removesuffix(".") + what)
             return None
 
-    def limit(name: str, value: Value, quote: str = message) -> None:
+    def limit(name: str, value: Value, quote: str = message, each: int | None = None) -> None:
         if (v := valid(name, value)) is not None:
             trip.must[name] = fact(v, quote)
+            trip.must[name].each = each
 
     # --- Where
     ends, ways = said_cities(message), legs(message)
@@ -411,17 +433,21 @@ def understand(
     prices = price_limits(message, "INR")
     # "Hotel under 5000" is for one night when the flight or the trip has a limit of its own.
     apart = len(prices) > 1 or trip.budget_inr or "max_fare" in trip.must
-    for amount, quote, part in prices:
+    for amount, quote, part, for_one in prices:
+        each = amount if for_one else None
         if part == "hotel total" and apart:
             refused.append(FOR_A_NIGHT)
         elif part == "night" or (part == "hotel" and apart):
-            limit("max_night", amount, quote)
+            limit("max_night", amount, quote, each)
         elif part != "flight" and trip.hotel and not trip.flight:
-            limit("max_night", amount, quote)
+            limit("max_night", amount, quote, each)
         elif part == "flight" or not trip.hotel:
-            limit("max_fare", amount, quote)
+            limit("max_fare", amount, quote, each)
         elif (total := valid("budget_inr", amount)) is not None:
             trip.budget_inr = fact(total, quote)
+            trip.budget_inr.each = each
+
+    _for_all(trip)
 
     if m := match(CHEAPEST):  # then only the price counts
         trip.costs = {name: fact(0, m[0]) for name in COSTS}
@@ -443,8 +469,10 @@ def understand(
     kept_now = split_wish(no.wish)
     trip.prefer = [f for f in trip.prefer if f.value in kept_now]
     for wish in [*free_wishes(message), *open_times]:
-        held = re.match("leav|depart", wish.lower()) and _times(wish.lower())[0]  # a limit has it
+        held = re.match("leav|depart", _bare(wish)) and _times(_bare(wish))[0]  # a limit has it
         if not held and wish.lower() not in [str(f.value).lower() for f in trip.prefer]:
+            now = _bare(wish)  # "not near the beach" takes the place of "near the beach"
+            trip.prefer = [f for f in trip.prefer if _bare(str(f.value)) != now]
             trip.prefer.append(fact(wish, wish))
 
     same = trip.model_copy(update={"flight": before.flight}) == before
@@ -457,6 +485,20 @@ def understand(
             name = message if re.fullmatch(r"\w[\w.'-]*(?: \w[\w.'-]*){0,2}\W?", message) else ""
             refused.append(_unknown(name.rstrip("?!.")) if name else NO_CITY_SAID)
     return trip, list(dict.fromkeys(refused))
+
+
+def _bare(wish: str) -> str:
+    return wish.lower().removeprefix("not ")
+
+
+def _for_all(trip: Trip) -> None:
+    """A limit "per person" counts for all people, also when their number changes later. The limit
+    of a hotel is for one room."""
+    limits = {"budget_inr": trip.budget_inr} | {k: trip.must.get(k) for k in LIMITS["max_price"]}
+    for name, fact in limits.items():
+        if fact and fact.each:
+            rooms = trip.rooms if name == "max_night" else 1
+            fact.value = min(fact.each * trip.travellers // rooms, NUMBERS[name][1])
 
 
 def _day(value: object, today: date) -> str:
@@ -542,9 +584,11 @@ def change(
             setattr(trip, name, None)
             if name in ("date_from", "date_to"):
                 trip.date_from = trip.date_to = None
+            _for_all(trip)
             return trip
         first, last = trip.date_from, trip.date_to
         setattr(trip, name, fact(_valid(name, value, today)))
+        _for_all(trip)
         if trip.origin and trip.destination and trip.origin.value == trip.destination.value:
             raise Refused("The trip starts and ends in the same city.")
         if name == "date_from" and trip.date_from:

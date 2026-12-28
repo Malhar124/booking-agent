@@ -1,4 +1,5 @@
 import re
+import time
 from datetime import date
 
 import pytest
@@ -272,6 +273,127 @@ TOTAL = {"budget_inr": 9000, "max_fare": None, "max_night": None}
 def test_a_limit_is_for_the_part_that_the_user_names(said, limits):
     got = flat(told(f"Delhi to Goa in January, 3 nights, {said}"))
     assert {k: got.get(k) for k in limits} == limits
+
+
+@pytest.mark.parametrize(
+    ("said", "limits"),
+    [
+        ("2 people, flight and hotel, under 5000 per person", {"budget_inr": 10000}),
+        ("2 people, flight and hotel, 20000 each", {"budget_inr": 40000}),
+        ("2 people, flight and hotel, 40000 pp", {"budget_inr": 80000}),
+        ("4 people, flight and hotel, budget of 20,000 rupees per head", {"budget_inr": 80000}),
+        ("4 people, flight and hotel, budget per person is 20,000", {"budget_inr": 80000}),
+        ("2 people, flight and hotel, ₹1 lakh for each of us", {"budget_inr": 200000}),
+        ("2 people, flight under 5000 per person", {"max_fare": 10000}),
+        ("2 people, flight under 5000 per ticket", {"max_fare": 10000}),
+        ("2 adults, 5000 per person for the flight", {"max_fare": 10000}),
+        ("2 adults and 1 child, flight under 5000 a head", {"max_fare": 15000}),
+        ("flight under 20000 per person", {"max_fare": 20000}),
+        # A hotel limit is for one room, and two people share a room.
+        ("3 people, hotel under 1500 a night per person", {"max_night": 2250}),
+        ("2 people, hotel under 1500 per person per night", {"max_night": 3000}),
+        (
+            "2 people, flight under 9000, hotel under 3000 per person a night",
+            {"max_fare": 9000, "max_night": 6000, "budget_inr": None},
+        ),
+        (
+            "2 people, hotel, 5000 per person for the flight, total 30000",
+            {"max_fare": 10000, "budget_inr": 30000},
+        ),
+        # These are not for each person.
+        ("2 people, hotel under 3000 each night", {"max_night": 3000}),
+        ("2 people, flight and hotel, under 5000", {"budget_inr": 5000}),
+        ("2 people, one person is tall, flight under 5000", {"max_fare": 5000}),
+    ],
+)
+def test_a_price_per_person_is_for_all_people(said, limits):
+    got = flat(told(f"Delhi to Goa in January, 3 nights, {said}"))
+    assert {k: got.get(k) for k in limits} == limits
+
+
+def test_a_price_per_person_follows_the_number_of_people():
+    trip = told("Delhi to Goa in January, flight under 5000 per person", "we are 3")
+    assert trip.must["max_fare"].value == 15000
+    assert change(trip, "people", 2, TODAY).must["max_fare"].value == 10000
+    assert change(trip, "people", None, TODAY).must["max_fare"].value == 5000
+    own = change(trip, "max_fare", 8000, TODAY)  # the field on the page is for all people
+    assert change(own, "people", 2, TODAY).must["max_fare"].value == 8000
+
+
+@pytest.mark.parametrize(
+    ("said", "prefer"),
+    [
+        ("I do not want to stay near the highway", ["not near the highway"]),
+        ("I don\u2019t want a hotel near the airport", ["not near the airport"]),
+        ("i dont want a noisy hotel near the airport", ["not near the airport"]),
+        ("we would not like a place that is near the highway", ["not near the highway"]),
+        ("hotel, avoid places near the highway", ["not near the highway"]),
+        ("no hotels near the airport please", ["not near the airport"]),
+        ("nothing near the airport", ["not near the airport"]),
+        ("never put us near the airport", ["not near the airport"]),
+        ("hotel not near the highway", ["not near the highway"]),
+        (
+            "I don't want a hotel near the airport or near the highway",
+            ["not near the airport", "not near the highway"],
+        ),
+        # The "not" is about another thing.
+        ("I don't want a layover, hotel near the beach", ["near the beach"]),
+        ("I don't want a layover and want a hotel near the beach", ["near the beach"]),
+        ("I do not want to pay more than 5000 for a hotel near the beach", ["near the beach"]),
+        ("flight without a layover and a hotel near the beach", ["near the beach"]),
+        ("no stops, hotel near the beach", ["near the beach"]),
+        ("no I want a hotel near the beach", ["near the beach"]),
+        ("hotel not near the highway and with a pool", ["not near the highway", "with a pool"]),
+        ("I don't want to miss a hotel near the beach", ["near the beach"]),
+        ("I don't need a hotel near the beach", []),
+    ],
+)
+def test_a_wish_that_the_user_does_not_want_is_no_wish(said, prefer):
+    got = told(f"Delhi to Goa in January for 3 nights. {said}")
+    assert [f.value for f in got.prefer] == prefer
+
+
+@pytest.mark.parametrize(
+    ("said", "must", "prefer"),
+    [
+        ("I do not want to leave before 10 am", {"leave_after": "10:00"}, []),
+        ("I don't want to fly after 9 pm", {"leave_before": "21:00"}, []),
+        ("never fly before 6 am", {"leave_after": "06:00"}, []),
+        ("no flights before 6:30 am", {"leave_after": "06:30"}, []),
+        ("no morning flights", {"leave_after": "12:00"}, []),
+        ("I don't want a morning flight", {"leave_after": "12:00"}, []),
+        ("not a night flight please", {"leave_before": "20:00"}, []),
+        ("I do not want to fly in the evening", {"leave_before": "17:00"}, []),
+        ("no afternoon flights", {}, ["not afternoon flights"]),
+        ("I do not want to arrive after 9 pm", {}, ["not arrive after 9 pm"]),
+        # The "not" is about another thing.
+        ("no layover, leave after 6 pm", {"max_stops": 0, "leave_after": "18:00"}, []),
+        (
+            "I don't want a layover, a morning flight",
+            {"max_stops": 0, "leave_before": "12:00"},
+            [],
+        ),
+    ],
+)
+def test_a_time_that_the_user_does_not_want_is_turned_around(said, must, prefer):
+    trip = told(f"Delhi to Goa on 14 January, {said}")
+    assert {k: v for k, v in flat(trip).items() if k.startswith(("leave", "max_"))} == must
+    assert [f.value for f in trip.prefer] == prefer
+
+
+def test_a_word_many_times_does_not_block_the_reader():
+    began = time.perf_counter()
+    told("I do not want " + "the hotel " * 26 + "zzz near the sea")
+    assert time.perf_counter() - began < 0.5
+
+
+def test_a_later_message_can_turn_a_wish_around():
+    trip = told(
+        "Delhi to Goa in January, hotel near the beach", "I do not want to be near the beach"
+    )
+    assert [f.value for f in trip.prefer] == ["not near the beach"]
+    trip = read("a hotel near the beach", trip, TODAY)
+    assert [f.value for f in trip.prefer] == ["near the beach"]
 
 
 BOTH = "Delhi to Goa on 14 January, 3 nights, flight and hotel"
