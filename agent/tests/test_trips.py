@@ -197,6 +197,15 @@ def test_a_question_about_the_app_has_an_answer(client, said, answer):
     assert (after["field"], client.world.credits) == (None, paid) and answer in after["text"]
 
 
+def test_the_page_and_the_answers_name_the_contact_address(tmp_path):
+    with desk(tmp_path, contact_email="help@example.com", keep_days=7) as client:
+        health = client.get("/healthz").json()
+        assert (health["contact"], health["keep_days"]) == ("help@example.com", 7)
+        assert "Write to help@example.com." in run(client, "Can I talk to a person?")[-1]["text"]
+        data = run(client, "What do you do with my data?")[-1]["text"]
+        assert "7 days" in data and "Privacy" in data
+
+
 @pytest.mark.parametrize(
     "said",
     [

@@ -88,6 +88,8 @@ class AgentSettings(BaseSettings):
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
     keep_days: int = Field(30, ge=1)  # a conversation is deleted this long after its last turn
+    # Where a user can write to. The page shows it. Empty: the page says that there is none.
+    contact_email: str = Field("", pattern=rf"^$|{accounts.EMAIL}")
     allowed_hosts: list[str] = [*LOCAL_HOSTS]  # names that clients may use for the agent
     # The header in which a web server with a login names the user (deploy/README.md). Empty: one
     # user on one computer. Only that web server may reach this port, because it is believed.
@@ -496,7 +498,7 @@ def create_app(
                 state.trip = cheaper(state.trip, state.plan.price, message)
         # "What do you do with my data?" looks like a wish: with a "?" only the rest counts
         rest = {"prefer": before.prefer} if message and "?" in message else {}
-        about = about_app(message, cfg.keep_days) if message else None
+        about = about_app(message, cfg.keep_days, cfg.contact_email) if message else None
         if about and state.trip.model_copy(update=rest) == before:
             state.trip, state.asked = before, missing(before)
             ask = f" {QUESTIONS[state.asked]}" if state.asked else ""
@@ -825,7 +827,7 @@ def create_app(
         response.delete_cookie(accounts.COOKIE)
 
     @app.get("/healthz")
-    async def healthz() -> dict[str, str]:
+    async def healthz() -> dict[str, str | int]:
         agent: Agent | None = app.state.agent
         hasdata = "hasdata" if cfg.hasdata_api_key.get_secret_value() else "link"
         return {
@@ -835,6 +837,8 @@ def create_app(
             "hotels": hasdata,
             "planner": cfg.planner,
             "login": cfg.login,
+            "contact": cfg.contact_email,
+            "keep_days": cfg.keep_days,
             "model": "ok" if not agent or await agent.gate.ready() else "down",
         }
 

@@ -90,8 +90,18 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "writer": "rules", "flights": "link", "hotels": "link"}
-    health |= {"model": "ok", "planner": "classic", "login": "off"}
+    health |= {"model": "ok", "planner": "classic", "login": "off", "contact": "", "keep_days": 30}
     assert client.get("/healthz").json() == health
+
+
+def test_the_contact_address_is_an_address_or_nothing(monkeypatch):
+    monkeypatch.setenv("CONTACT_EMAIL", "")
+    assert AgentSettings(_env_file=None).contact_email == ""
+    monkeypatch.setenv("CONTACT_EMAIL", "help@example.com")
+    assert AgentSettings(_env_file=None).contact_email == "help@example.com"
+    monkeypatch.setenv("CONTACT_EMAIL", "help at example.com")
+    with pytest.raises(ValidationError):
+        AgentSettings(_env_file=None)
 
 
 def test_an_old_setting_for_dollars_changes_nothing(tmp_path, monkeypatch):
