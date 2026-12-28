@@ -341,9 +341,10 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                     {r.stopped && (
                       <p>{r.late ? "The search took too long." : "You stopped the search."} This is what I had.</p>
                     )}
-                    {now && !busy && !error && !r.plan && !r.question && (
+                    {/* No plan, and no question about a detail: the trip can be searched as it is. */}
+                    {now && !busy && !error && !r.plan && !r.question?.field && (
                       <>
-                        <p>This search stopped before it had an answer.</p>
+                        {!r.question && <p>This search stopped before it had an answer.</p>}
                         <button type="button" className={OUTLINE} onClick={() => void search(null)}>
                           Search again
                         </button>

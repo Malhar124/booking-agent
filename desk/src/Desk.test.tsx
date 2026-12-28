@@ -424,6 +424,20 @@ describe("Desk", () => {
     expect(calls().at(-1)).toEqual(["POST", "/v1/agent/runs", { message: null, trip_id: TID }]);
   });
 
+  it("gives a way back to the plan when a message has nothing to search", async () => {
+    const no = { type: "question", field: null, text: "I do not know a city with the name Coorg." };
+    const calls = stubFetch(sse(begin(), done()), sse(begin(), no), sse(begin(), done()));
+    render(<App />);
+    await say("Delhi to Goa");
+    await screen.findByText("₹25,010");
+    await say("fly to Coorg");
+    expect(await screen.findByText(no.text)).toBeVisible();
+    expect(screen.queryByText(/stopped before/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Search again" }));
+    expect(await screen.findByText("₹25,010")).toBeVisible();
+    expect(calls().at(-1)).toEqual(["POST", "/v1/agent/runs", { message: null, trip_id: TID }]);
+  });
+
   it("does the same when the answer ends with no plan", async () => {
     stubFetch(sse(begin(), step("Compared 31 days.")));
     render(<App />);
