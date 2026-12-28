@@ -217,7 +217,6 @@ export function Classic({ health }: { health: Health | null | undefined }) {
     open: listing >= 0 || handoff,
     asked: Boolean(asked),
   });
-  const sign = health?.currency === "USD" ? "$" : "\u20b9";
   const lastUser = lines.findLastIndex((l) => l.role === "user");
   const onMap = preview && !citiesOf(domain, known).length ? preview : { domain, known };
 
@@ -250,7 +249,7 @@ export function Classic({ health }: { health: Health | null | undefined }) {
         </header>
         {started && (
           <div className="px-5 pt-1 pb-4 lg:px-6 lg:pt-3">
-            <Trip domain={domain} known={known} intent={intent} sign={sign} onChange={change} />
+            <Trip domain={domain} known={known} intent={intent} onChange={change} />
           </div>
         )}
 

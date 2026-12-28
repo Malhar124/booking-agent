@@ -23,6 +23,5 @@ describe("solidKey", () => {
 });
 
 it("writes a limit in rupees with Indian groups", () => {
-  expect(shown("max_price", "120000", "₹")).toBe("₹1,20,000");
-  expect(shown("max_price", "120000", "$")).toBe("$120,000");
+  expect(shown("max_price", "120000")).toBe("₹1,20,000");
 });

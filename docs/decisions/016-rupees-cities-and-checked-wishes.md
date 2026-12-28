@@ -17,7 +17,8 @@ BookingDesk is for travellers in India. A test of the agent on 2026-12-16 found 
 - Restaurants are recorded sample data from 2019. A booking of one looked real.
 
 ## Decision
-**One currency and one region for the app.** `CURRENCY` (`INR`) and `REGION` (`in`) go to both price
+**One currency and one region for the app.** (Changed 2026-12-28: `CURRENCY` is gone. The trip planner of
+later says rupees only, so `USD` showed dollars as rupees.) `CURRENCY` (`INR`) and `REGION` (`in`) go to both price
 sources, and limits are read in that currency: "under 40k", "Rs. 5,000", "1.5 lakh". A limit in
 another currency is not converted. The answer names it as not checked.
 

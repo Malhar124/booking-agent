@@ -74,9 +74,9 @@ export const inOrder = (keys: string[]) => [...new Set(keys)].sort((a, b) => pla
 const WORDS: Record<string, string> = { True: "Yes", False: "No", dontcare: "Any" };
 
 export const label = (k: string) => LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replaceAll("_", " ");
-/** `sign` is the sign of the app's currency: the agent sends a limit as a number. */
-export const shown = (k: string, v: string, sign: string) => {
-  if (k === "max_price") return sign + Number(v).toLocaleString(sign === "₹" ? "en-IN" : "en-US");
+/** The agent sends a limit as a number, in rupees. */
+export const shown = (k: string, v: string) => {
+  if (k === "max_price") return "₹" + Number(v).toLocaleString("en-IN");
   return k === "number_stops" && v === "0" ? "Nonstop" : (WORDS[v] ?? v);
 };
 

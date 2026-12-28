@@ -39,12 +39,11 @@ export function Trip(props: {
   domain: Domain | null;
   known: Fields;
   intent?: string;
-  sign: string; // of the currency
   onChange: (start: string) => void;
 }) {
-  const { domain, known, intent, sign, onChange } = props;
+  const { domain, known, intent, onChange } = props;
   const rows = inOrder([...(NEEDED[intent ?? ""] ?? []), ...Object.keys(known)]);
-  const start = (k: string) => (k === "max_price" ? `At most ${sign}` : (CHANGE[k] ?? `${label(k)}: `));
+  const start = (k: string) => (k === "max_price" ? "At most ₹" : (CHANGE[k] ?? `${label(k)}: `));
   const name = title(domain, known);
   const long = name.split(" ").some((w) => w.length > 14); // "Thiruvananthapuram" must not break
   return (
@@ -64,7 +63,7 @@ export function Trip(props: {
             <li key={k} className="shrink-0">
               <button
                 type="button"
-                aria-label={`Change ${label(k)}: ${k in known ? shown(k, known[k]!, sign) : "Not given yet"}`}
+                aria-label={`Change ${label(k)}: ${k in known ? shown(k, known[k]!) : "Not given yet"}`}
                 className="group min-h-12 text-left"
                 onClick={() => onChange(start(k))}
               >
@@ -73,7 +72,7 @@ export function Trip(props: {
                   {label(k)}
                 </span>
                 <span className="block font-semibold underline decoration-2 underline-offset-4 group-hover:decoration-4">
-                  {k in known ? shown(k, known[k]!, sign) : "Not given yet"}
+                  {k in known ? shown(k, known[k]!) : "Not given yet"}
                 </span>
               </button>
             </li>

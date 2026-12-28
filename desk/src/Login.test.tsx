@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
-const HEALTH = { status: "ok", flights: "link", hotels: "link", currency: "INR", model: "ok" };
+const HEALTH = { status: "ok", flights: "link", hotels: "link", model: "ok" };
 const TID = "b".repeat(32);
 const KEY = "k".repeat(43);
 const ANN = { email: "ann@example.com" };
