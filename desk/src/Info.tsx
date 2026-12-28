@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Health } from "./api";
 import { WorldMap } from "./map/Map";
-import { PANEL, TALL, TEXT_KEY } from "./ui";
+import { LINK, Panel, TEXT_KEY } from "./ui";
 
 const TITLES = { help: "Help", privacy: "Privacy", terms: "Terms" };
 export type Page = keyof typeof TITLES;
@@ -24,9 +24,9 @@ export function usePage(): Page | null {
 
 export function Links() {
   return (
-    <nav aria-label="About BookingDesk" className="flex flex-wrap gap-x-5">
+    <nav aria-label="About BookingDesk" className="flex flex-wrap gap-x-part">
       {Object.entries(TITLES).map(([page, title]) => (
-        <a key={page} href={`#${page}`} className={`${TEXT_KEY} inline-flex items-center`}>
+        <a key={page} href={`#${page}`} className={TEXT_KEY}>
           {title}
         </a>
       ))}
@@ -43,7 +43,7 @@ function contact(health: Health | null | undefined): Section {
     to ? (
       <>
         Write to{" "}
-        <a href={`mailto:${to}`} className="underline underline-offset-4">
+        <a href={`mailto:${to}`} className={LINK}>
           {to}
         </a>
         .
@@ -143,14 +143,16 @@ export function Info({ page, health }: { page: Page; health: Health | null | und
   return (
     <>
       <WorldMap domain="flight" known={{}} searching={false} panel={panel} />
-      <div ref={panel} className={`${PANEL} ${TALL}`}>
-        <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
-          <h1 className="font-bold">BookingDesk</h1>
-          <a href="#" className={`${TEXT_KEY} inline-flex items-center`}>
+      <Panel
+        key={page} // each page opens at its start
+        at={panel}
+        keys={
+          <a href="#" className={TEXT_KEY}>
             Back
           </a>
-        </header>
-        <main className="min-h-0 grow space-y-5 overflow-y-auto overscroll-contain px-5 pt-2 pb-5 lg:px-6">
+        }
+      >
+        <div className="space-y-apart">
           <h2 ref={top} tabIndex={-1} className="text-title font-bold tracking-tight outline-none">
             {TITLES[page]}
           </h2>
@@ -161,8 +163,8 @@ export function Info({ page, health }: { page: Page; health: Health | null | und
               <p className="break-words text-pretty">{words}</p>
             </section>
           ))}
-        </main>
-      </div>
+        </div>
+      </Panel>
     </>
   );
 }

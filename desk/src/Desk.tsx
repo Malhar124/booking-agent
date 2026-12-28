@@ -18,7 +18,7 @@ import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
 import { type Change, TripPanel } from "./TripPanel";
 import { WorldMap } from "./map/Map";
-import { Dot, HALF, OUTLINE, PANEL, TALL, TEXT_KEY, solidKey } from "./ui";
+import { Alert, BLOCK, Dot, OUTLINE, Panel, TEXT_KEY, solidKey } from "./ui";
 
 /** One message and what the agent did with it. */
 interface Run {
@@ -85,9 +85,9 @@ function places(trip: Trip | null): Pick<Example, "domain" | "known"> {
 
 function Steps({ steps }: { steps: Run["steps"] }) {
   return (
-    <ol aria-label="Steps" className="space-y-1 text-small">
+    <ol aria-label="Steps" className="space-y-line text-small">
       {steps.map((s) => (
-        <li key={s.n} className="flex items-baseline gap-2">
+        <li key={s.n} className="flex items-baseline gap-near">
           <Dot filled={s.done} />
           <span>{s.text}</span>
         </li>
@@ -260,11 +260,12 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
         searching={busy && Boolean(last?.steps.length)}
         panel={panel}
       />
-      <div ref={panel} className={`${PANEL} ${started ? TALL : HALF}`}>
-        <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
-          <h1 className="font-bold">BookingDesk</h1>
-          {started && (
-            <div className="flex gap-5">
+      <Panel
+        at={panel}
+        tall={started}
+        keys={
+          started && (
+            <>
               {trip && tid.current && (
                 <button type="button" className={TEXT_KEY} disabled={busy} onClick={() => void remove()}>
                   Delete
@@ -273,130 +274,110 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
               <button type="button" className={TEXT_KEY} disabled={busy} onClick={startOver}>
                 New trip
               </button>
-            </div>
-          )}
-        </header>
-
-        {started && trip && (
-          <div className="px-5 pt-1 pb-4 lg:px-6 lg:pt-3">
-            <TripPanel trip={trip} onSave={save} />
-          </div>
+            </>
+          )
+        }
+        top={started && trip && <TripPanel trip={trip} onSave={save} />}
+        foot={<MessageForm box={box} draft={draft} solid={solid === "send"} onDraft={setDraft} onSubmit={send} />}
+      >
+        {!started && (
+          <Start examples={EXAMPLES} health={health} intro={INTRO} onPreview={setPreview} onSay={(x) => say(x.text)}>
+            {health && (
+              <Trips days={health.keep_days} onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)} />
+            )}
+            {account && (
+              <Account
+                email={account.email}
+                onOut={() => {
+                  keep(null); // the next user of this computer does not get it
+                  account.onOut();
+                }}
+              />
+            )}
+          </Start>
         )}
-
-        <main className="flex min-h-0 grow flex-col">
-          <div
-            className={`min-h-0 grow overflow-y-auto overscroll-contain border-white px-5 pb-5 lg:px-6 ${started ? "border-t-2" : ""}`}
-          >
-            {!started && (
-              <Start
-                examples={EXAMPLES}
-                health={health}
-                intro={INTRO}
-                onPreview={setPreview}
-                onSay={(x) => say(x.text)}
+        <ol className="space-y-part" aria-live="polite" aria-label="Conversation">
+          {runs.map((r, i) => {
+            const now = i === runs.length - 1;
+            return (
+              <li
+                key={i}
+                ref={now ? turn : undefined}
+                className="scroll-mt-part space-y-part border-white not-last:border-b-2 not-last:pb-part"
               >
-                {health && (
-                  <Trips days={health.keep_days} onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)} />
+                <p className="animate-wipe font-semibold">
+                  <span className="sr-only">You: </span>
+                  {r.said}
+                </p>
+                {now && busy && (
+                  <>
+                    {r.steps.length > 0 ? <Steps steps={r.steps} /> : <p>Reading your message</p>}
+                    <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full">
+                      <span className="block h-full w-1/4 animate-run rounded-full bg-white" />
+                    </span>
+                    {r.early && (
+                      <div className={`${BLOCK} animate-wipe`}>
+                        <Part offer={r.early} people={Number(trip?.people?.value ?? 1)} />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className={OUTLINE}
+                      onClick={() => runId.current !== null && void agentApi.stop(runId.current).catch(() => {})}
+                    >
+                      Stop
+                    </button>
+                  </>
                 )}
-                {account && (
-                  <Account
-                    email={account.email}
-                    onOut={() => {
-                      keep(null); // the next user of this computer does not get it
-                      account.onOut();
-                    }}
+                {r.question && <p className="animate-wipe text-pretty">{r.question.text}</p>}
+                {now && asked && <QuickAnswers key={asked} slot={asked} onSay={say} />}
+                {r.stopped && (
+                  <p>{r.late ? "The search took too long." : "You stopped the search."} This is what I had.</p>
+                )}
+                {/* No plan, and no question about a detail: the trip can be searched as it is. */}
+                {now && !busy && !error && !r.plan && !r.question?.field && (
+                  <>
+                    {!r.question && <p>This search stopped before it had an answer.</p>}
+                    <button type="button" className={OUTLINE} onClick={() => void search(null)}>
+                      Search again
+                    </button>
+                  </>
+                )}
+                {r.plan && now && trip && (
+                  <Plans
+                    plan={r.plan}
+                    open={r.open}
+                    onAsk={(about, plan) => void search(null, { about, plan })}
+                    trip={trip}
+                    busy={busy}
+                    onAgain={() => void search(null)}
+                    onSave={compare}
                   />
                 )}
-              </Start>
-            )}
-            <ol className="space-y-5" aria-live="polite" aria-label="Conversation">
-              {runs.map((r, i) => {
-                const now = i === runs.length - 1;
-                return (
-                  <li key={i} ref={now ? turn : undefined} className="space-y-4 border-white pt-4 not-first:border-t-2">
-                    <p className="animate-wipe font-semibold">
-                      <span className="sr-only">You: </span>
-                      {r.said}
-                    </p>
-                    {now && busy && (
-                      <>
-                        {r.steps.length > 0 ? <Steps steps={r.steps} /> : <p>Reading your message</p>}
-                        <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full">
-                          <span className="block h-full w-1/4 animate-run rounded-full bg-white" />
-                        </span>
-                        {r.early && (
-                          <div className="animate-wipe rounded-2xl bg-white text-blue">
-                            <Part offer={r.early} people={Number(trip?.people?.value ?? 1)} />
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          className={OUTLINE}
-                          onClick={() => runId.current !== null && void agentApi.stop(runId.current).catch(() => {})}
-                        >
-                          Stop
-                        </button>
-                      </>
-                    )}
-                    {r.question && <p className="animate-wipe text-pretty">{r.question.text}</p>}
-                    {now && asked && <QuickAnswers key={asked} slot={asked} onSay={say} />}
-                    {r.stopped && (
-                      <p>{r.late ? "The search took too long." : "You stopped the search."} This is what I had.</p>
-                    )}
-                    {/* No plan, and no question about a detail: the trip can be searched as it is. */}
-                    {now && !busy && !error && !r.plan && !r.question?.field && (
-                      <>
-                        {!r.question && <p>This search stopped before it had an answer.</p>}
-                        <button type="button" className={OUTLINE} onClick={() => void search(null)}>
-                          Search again
-                        </button>
-                      </>
-                    )}
-                    {r.plan && now && trip && (
-                      <Plans
-                        plan={r.plan}
-                        open={r.open}
-                        onAsk={(about, plan) => void search(null, { about, plan })}
-                        trip={trip}
-                        busy={busy}
-                        onAgain={() => void search(null)}
-                        onSave={compare}
-                      />
-                    )}
-                    {r.plan && !now && (
-                      <p className="text-small">
-                        {[r.plan.flight, r.plan.hotel]
-                          .flatMap((o) => (o ? (o.option.hotel_name ?? o.option.airlines) : []))
-                          .join(", ") || "I found nothing for this trip."}
-                      </p>
-                    )}
-                    {r.plan && now && r.steps.length > 0 && (
-                      <details className="text-small">
-                        <summary className="inline-flex min-h-12 items-center underline underline-offset-4">
-                          How I found this
-                        </summary>
-                        <Steps steps={r.steps} />
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+                {r.plan && !now && (
+                  <p className="text-small">
+                    {[r.plan.flight, r.plan.hotel]
+                      .flatMap((o) => (o ? (o.option.hotel_name ?? o.option.airlines) : []))
+                      .join(", ") || "I found nothing for this trip."}
+                  </p>
+                )}
+                {r.plan && now && r.steps.length > 0 && (
+                  <details className="text-small">
+                    <summary className={TEXT_KEY}>How I found this</summary>
+                    <Steps steps={r.steps} />
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ol>
 
-            {error && (
-              <div role="alert" className="mt-5 animate-wipe space-y-1 rounded-xl bg-white p-4 text-blue">
-                <p className="flex items-center gap-2 font-semibold text-error">
-                  <Dot error />
-                  No answer
-                </p>
-                <p>{error}</p>
-              </div>
-            )}
+        {error && (
+          <div className="not-first:mt-part">
+            <Alert title="No answer">{error}</Alert>
           </div>
-
-          <MessageForm box={box} draft={draft} solid={solid === "send"} onDraft={setDraft} onSubmit={send} />
-        </main>
-      </div>
+        )}
+      </Panel>
     </>
   );
 }

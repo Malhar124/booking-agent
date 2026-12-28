@@ -20,7 +20,7 @@ export function Sources({ plan }: { plan: Plan }) {
 
 function Key(props: { text: string; cost: string; onClick: () => void }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-line">
       <button type="button" className={`${OUTLINE} w-full`} onClick={props.onClick}>
         {props.text}
       </button>
@@ -44,12 +44,12 @@ export type Ask = "live" | "sellers";
 
 export function SellerList({ sellers }: { sellers: NonNullable<Plan["sellers"]> }) {
   return (
-    <section aria-label="Sellers" className="space-y-1">
+    <section aria-label="Sellers" className="space-y-line">
       <h3 className="font-semibold">{sellers.note}</h3>
       {sellers.back && <p className="text-small">{sellers.back}</p>}
       <ul className="text-small">
         {sellers.found.map((s) => (
-          <li key={s.name} className="flex justify-between gap-4 py-1">
+          <li key={s.name} className="flex justify-between gap-part py-line">
             <span className="min-w-0 break-words">{s.name}</span>
             <span className="font-semibold">{s.price === null ? "Price not given" : rupees(s.price)}</span>
           </li>

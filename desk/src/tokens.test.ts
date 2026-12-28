@@ -23,3 +23,37 @@ describe("colours", () => {
     }
   });
 });
+
+/** Every class in the page, with the file that has it: "lg:px-5" gives ["lg:px-5", "px-5"]. */
+const classes = files
+  .filter(([path]) => path.endsWith(".tsx"))
+  .flatMap(([path, text]) =>
+    text.split(/[\s"'`]+/).map((c): [string, string, string] => [path, c, c.replace(/^.*:(?!\/)/, "")]),
+  );
+const wrong = (family: RegExp, allowed: RegExp) =>
+  classes.filter(([, , c]) => family.test(c) && !allowed.test(c)).map(([path, c]) => `${path}: ${c}`);
+
+describe("space and lines", () => {
+  it("takes each distance from the five roles", () => {
+    const family = /^-?(?:[pm][xytrbl]?|scroll-m[xytrbl]?|gap(?:-[xy])?|space-[xy])-(?:\d|\[|[a-z])/;
+    expect(wrong(family, /-(?:line|near|part|apart|edge|auto|0)$/)).toEqual([
+      "ui.tsx: pb-[env(safe-area-inset-bottom)]", // the phone says it
+    ]);
+  });
+
+  it("has one height for everything that you press", () => {
+    expect(wrong(/^(?:min-)?h-(?:key|1[0-9])$/, /-key$/)).toEqual([]);
+  });
+
+  it("draws one line, 2 px, and one ring", () => {
+    expect(wrong(/^(?:border|divide)(?:-[xytrbl])?(?:-\d+|-\[.*)?$/, /-2$/)).toEqual([
+      "Results.tsx: checked:border-5", // the hole in the middle of a radio
+    ]);
+    expect(wrong(/^decoration-\d/, /-[24]$/)).toEqual([]); // hover doubles the line
+    expect(wrong(/^shadow-\[/, /inset_0_0_0_2px_/)).toEqual([]);
+  });
+
+  it("rounds by what the thing is", () => {
+    expect(wrong(/^rounded(?:-|$)/, /-(?:key|block|panel|full)$/)).toEqual([]);
+  });
+});

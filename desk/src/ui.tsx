@@ -1,24 +1,77 @@
-// What several parts of the page share: the keys, the dot, and slot names in words.
+// What several parts of the page share: the panel, all that you press, the white block, and slot names
+// in words. The rules are in ADR-024. Use these before you write a class for a key, a field or a row.
+import type { ReactNode, RefObject } from "react";
 import type { Fields } from "./api";
 
-// A key is solid for the next action, outlined for any other, dashed when it is not available.
-// Hover adds more line; a press swaps the two tones and sinks the key. The tones never fade: a fade
-// makes a third tone.
+// What you can press has a line: a box around it, or a line under its words. Hover doubles the line, a
+// press swaps the two tones, and dashed means not available. The tones never fade: a fade makes a third
+// tone. A key is solid for the next action, and outlined for any other.
 const KEY =
-  "inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-white px-5 text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
-export const SOLID = `${KEY} bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
-export const OUTLINE = `${KEY} bg-blue text-white hover:shadow-[inset_0_0_0_1px_var(--color-white)] active:bg-white active:text-blue`;
+  "inline-flex min-h-key items-center justify-center rounded-key border-2 px-part py-near text-center font-semibold select-none transition-transform duration-120 ease-out-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-blue disabled:text-white disabled:shadow-none";
+export const SOLID = `${KEY} border-white bg-white text-blue hover:shadow-[inset_0_0_0_2px_var(--color-blue)] active:bg-blue active:text-white`;
+export const OUTLINE = `${KEY} border-white bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] active:bg-white active:text-blue`;
 /** The next action inside a white block. */
 export const ON_WHITE = `${KEY} border-blue bg-blue text-white hover:shadow-[inset_0_0_0_2px_var(--color-white)] focus-visible:outline-blue active:bg-white active:text-blue`;
-export const TEXT_KEY =
-  "min-h-12 font-semibold underline decoration-2 underline-offset-4 hover:decoration-4 disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed";
+/** A link in a sentence. */
+export const LINK = "underline decoration-2 underline-offset-4 hover:decoration-4";
+export const TEXT_KEY = `inline-flex min-h-key items-center font-semibold ${LINK} disabled:cursor-not-allowed disabled:decoration-2 disabled:decoration-dashed`;
+/** A line of a list that you can press. The chosen one is white. */
+export const ROW =
+  "min-h-key rounded-key border-2 border-white px-part py-near text-left hover:shadow-[inset_0_0_0_2px_var(--color-white)] active:bg-white active:text-blue";
+/** What you fill in. */
+export const FIELD = "min-h-key rounded-key border-2 border-white bg-blue px-part scheme-dark";
+/** What the agent brings: an offer, or an error. */
+export const BLOCK = "rounded-block bg-white text-blue";
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);
 
-/** The panel over the map, and its two heights on a phone: a first screen, and a page to read. */
-export const PANEL =
-  "fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0";
-export const HALF = "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh";
-export const TALL = "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh";
+// The two heights of the panel on a phone: a first screen, and a page to read.
+const HALF = "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh";
+const TALL = "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh";
+
+/** The panel over the map: the name and the keys, then what stays in view, then what scrolls, then the
+ *  message box. A line marks each edge where text goes out of view. */
+export function Panel(props: {
+  at?: RefObject<HTMLDivElement | null>;
+  tall?: boolean;
+  keys?: ReactNode;
+  top?: ReactNode;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
+  const { at, tall = true, keys, top, foot, children } = props;
+  return (
+    <div
+      ref={at}
+      className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-panel border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-apart lg:right-auto lg:left-apart lg:h-auto lg:w-115 lg:rounded-panel lg:border-2 lg:pb-0 ${tall ? TALL : HALF}`}
+    >
+      <header className="flex shrink-0 items-center justify-between gap-part px-edge py-line">
+        <h1 className="flex min-h-key items-center font-bold">BookingDesk</h1>
+        {keys && <div className="flex gap-part">{keys}</div>}
+      </header>
+      {top && <div className="shrink-0 px-edge pb-part">{top}</div>}
+      <main className="flex min-h-0 grow flex-col">
+        <div className="min-h-0 grow overflow-y-auto overscroll-contain border-t-2 border-white px-edge">
+          {/* The space is inside: a sticky key then stands on the edge, with no row showing under it. */}
+          <div className="pt-part pb-edge">{children}</div>
+        </div>
+        {foot}
+      </main>
+    </div>
+  );
+}
+
+/** An error, the same everywhere: the red dot and what went wrong, then what to do. */
+export function Alert({ id, title, children }: { id?: string; title: string; children?: ReactNode }) {
+  return (
+    <div id={id} role="alert" className={`${BLOCK} animate-wipe space-y-line p-part break-words`}>
+      <p className="flex items-baseline gap-near font-semibold text-error">
+        <Dot error />
+        <span className="min-w-0 text-pretty">{title}</span>
+      </p>
+      {children && <p className="text-pretty">{children}</p>}
+    </div>
+  );
+}
 
 /** Which key is solid: the first rule that applies. At most one at a time. */
 export function solidKey(now: {

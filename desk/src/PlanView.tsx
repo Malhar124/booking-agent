@@ -4,7 +4,7 @@ import { Checks, OpenLink, about } from "./Results";
 import { type Ask, FlightKeys, SellerList, Sources } from "./Sources";
 import { sayDate } from "./Trip";
 import { rupees } from "./TripPanel";
-import { ON_WHITE, OUTLINE, nameOf } from "./ui";
+import { BLOCK, ON_WHITE, OUTLINE, TEXT_KEY, nameOf } from "./ui";
 
 const SOURCES: Record<string, string> = {
   Aviasales: "Flight prices that Aviasales users found in the last 48 hours.",
@@ -56,8 +56,8 @@ export function Part({ offer, people }: { offer: Offer; people: number }) {
       ? `a night${o.price_per_night?.endsWith("before taxes") ? ", before taxes" : ""}`
       : [people > 1 && `for ${people} travellers`, nights > 0 && "both ways"].filter(Boolean).join(", ");
   return (
-    <section aria-label={kind === "hotel" ? "Hotel" : "Flight"} className="space-y-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+    <section aria-label={kind === "hotel" ? "Hotel" : "Flight"} className="space-y-near p-part">
+      <div className="flex flex-wrap items-start justify-between gap-x-part gap-y-line">
         <div className="min-w-0 grow basis-40 break-words">
           <h3 className="font-semibold">{nameOf(o)}</h3>
           <p className="text-small">{kind === "hotel" ? `${when}, ${stay}` : when}</p>
@@ -134,17 +134,17 @@ export function PlanView(props: {
   const taxed = plan.tax != null;
   const net = !taxed && plan.hotel?.option.price_per_night?.endsWith("before taxes");
   return (
-    <div className="space-y-4">
+    <div className="space-y-part">
       <p className="animate-wipe text-pretty">
         {plan.lead || (parts.length ? fits : "I found nothing for this trip.")}
       </p>
       {parts.length > 0 && (
-        <div className="animate-wipe divide-y-2 divide-dashed divide-blue rounded-2xl bg-white text-blue">
+        <div className={`${BLOCK} animate-wipe divide-y-2 divide-blue`}>
           {parts.map((o) => (
             <Part key={o.kind} offer={o} people={people} />
           ))}
           {plan.total !== null && (
-            <p className="flex items-baseline justify-between gap-4 p-4 font-semibold">
+            <p className="flex items-baseline justify-between gap-part p-part font-semibold">
               <span>
                 Total
                 {taxed && (
@@ -158,7 +158,7 @@ export function PlanView(props: {
         </div>
       )}
       {expired && (
-        <div role="status" className="space-y-3">
+        <div role="status" className="space-y-part">
           <p>{parts.length > 1 ? "These prices have expired." : "This price has expired."}</p>
           <button type="button" className={`${OUTLINE} w-full`} onClick={onAgain}>
             Check again
@@ -185,10 +185,8 @@ export function PlanView(props: {
       ))}
       {(plan.checks.length > 0 || parts.length > 0) && (
         <details open>
-          <summary className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
-            Why this plan
-          </summary>
-          <div className="space-y-4">
+          <summary className={TEXT_KEY}>Why this plan</summary>
+          <div className="space-y-part">
             {plan.checks.length > 0 && <Checks checks={plan.checks} />}
             {plan.lines && plan.lines.length > 0 && plan.total !== null && (
               <table className="w-full text-small">
@@ -196,10 +194,10 @@ export function PlanView(props: {
                 <tbody>
                   {[...plan.lines, { text: "Total", amount: plan.total }].map((l) => (
                     <tr key={l.text} className="last:font-semibold">
-                      <th scope="row" className="py-1 pr-4 text-left [font-weight:inherit]">
+                      <th scope="row" className="py-line pr-part text-left [font-weight:inherit]">
                         {l.text}
                       </th>
-                      <td className="py-1 text-right">{rupees(l.amount)}</td>
+                      <td className="py-line text-right">{rupees(l.amount)}</td>
                     </tr>
                   ))}
                 </tbody>

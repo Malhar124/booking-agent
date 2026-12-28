@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { KEPT } from "./Desk";
-import { OUTLINE, PANEL, SOLID, TALL } from "./ui";
+import { Alert, OUTLINE, Panel, SOLID } from "./ui";
 
 interface Props {
   children: ReactNode;
@@ -18,11 +18,11 @@ export class Crash extends Component<Props, { broken: boolean }> {
     const { children, reload = () => location.reload() } = this.props;
     if (!this.state.broken) return children;
     return (
-      <main className={`${PANEL} ${TALL}`}>
-        <div role="alert" className="space-y-5 p-5 lg:p-6">
-          <h1 className="font-bold">BookingDesk</h1>
-          <h2 className="text-title font-bold tracking-tight">This page stopped working</h2>
-          <p>Your trips are still there. Load the page again. If it stops again, start a new trip.</p>
+      <Panel>
+        <div className="space-y-part">
+          <Alert title="This page stopped working">
+            Your trips are still there. Load the page again. If it stops again, start a new trip.
+          </Alert>
           <button type="button" className={`${SOLID} w-full`} onClick={reload}>
             Load the page again
           </button>
@@ -37,7 +37,7 @@ export class Crash extends Component<Props, { broken: boolean }> {
             Start a new trip
           </button>
         </div>
-      </main>
+      </Panel>
     );
   }
 }

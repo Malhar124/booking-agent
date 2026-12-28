@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { Domain, Fields } from "./api";
-import { Dot, OUTLINE, inOrder, label, shown } from "./ui";
+import { Dot, FIELD, OUTLINE, inOrder, label, shown } from "./ui";
 
 // What each step cannot run without, in the order the agent asks (SGD's required slots, and NEEDS
 // in agent/travel.py). The panel shows the gaps and the quick answers fill them.
@@ -57,17 +57,17 @@ export function Trip(props: {
       {rows.length > 0 && (
         <ul
           aria-label="Details"
-          className="-mx-5 mt-3 flex gap-x-5 gap-y-2 overflow-x-auto px-5 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
+          className="-mx-edge mt-line -mb-line flex gap-x-part gap-y-near overflow-x-auto px-edge py-line [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
         >
           {rows.map((k) => (
             <li key={k} className="shrink-0">
               <button
                 type="button"
                 aria-label={`Change ${label(k)}: ${k in known ? shown(k, known[k]!) : "Not given yet"}`}
-                className="group min-h-12 text-left"
+                className="group min-h-key text-left"
                 onClick={() => onChange(start(k))}
               >
-                <span className="flex items-center gap-1.5 text-small">
+                <span className="flex items-center gap-near text-small">
                   <Dot key={String(k in known)} filled={k in known} />
                   {label(k)}
                 </span>
@@ -122,7 +122,7 @@ export function QuickAnswers({ slot, onSay }: { slot: string; onSay: (shown: str
       onSay(sayDate(day), sayDate(day));
     };
     return (
-      <form onSubmit={submit} className="flex flex-wrap gap-2">
+      <form onSubmit={submit} className="flex flex-wrap gap-near">
         {/* Under a year ahead: the agent reads a date with no year as the next one. */}
         <input
           type="date"
@@ -132,7 +132,7 @@ export function QuickAnswers({ slot, onSay }: { slot: string; onSay: (shown: str
           min={isoDay(0)}
           max={isoDay(364)}
           onChange={(e) => setDay(e.target.value)}
-          className="min-h-12 rounded-xl border-2 border-white bg-blue px-4 scheme-dark"
+          className={FIELD}
         />
         <button type="submit" className={OUTLINE} disabled={!day}>
           Use this date
@@ -142,7 +142,7 @@ export function QuickAnswers({ slot, onSay }: { slot: string; onSay: (shown: str
   }
   const choices = CHOICES[slot];
   return choices ? (
-    <div role="group" aria-label="Quick answers" className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Quick answers" className="flex flex-wrap gap-near">
       {choices.map(([text, sent]) => (
         <button key={text} type="button" className={OUTLINE} onClick={() => onSay(text, sent)}>
           {text}

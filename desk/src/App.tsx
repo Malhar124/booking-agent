@@ -42,7 +42,7 @@ export default function App() {
   if (page && health?.planner !== "classic") return <Info page={page} health={health} />;
   // Which page it is: no trip page that goes away again, with the words that were typed in it.
   if (health === undefined || (accounts && email === undefined && !token)) {
-    return <p className="p-5">Connecting to the agent</p>;
+    return <p className="p-edge">Connecting to the agent</p>;
   }
   if (health?.planner === "classic") return <Classic health={health} />;
   if (!accounts) return <Desk health={health} />;

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { type Check, type Fields, type Link, isSafe } from "./api";
-import { Dot, key, nameOf } from "./ui";
+import { Dot, ROW, TEXT_KEY, key, nameOf } from "./ui";
 
 /** A link to the site that books. It opens a new tab and tells that page nothing about this one. */
 export function OpenLink(props: { link: Link; name?: string; solid?: boolean; quiet?: boolean }) {
@@ -13,9 +13,7 @@ export function OpenLink(props: { link: Link; name?: string; solid?: boolean; qu
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${text}${name ? `: ${name}` : ""}, opens in a new tab`}
-      className={
-        quiet ? "inline-flex min-h-12 items-center self-start underline underline-offset-4" : `${key(solid)} w-full`
-      }
+      className={quiet ? TEXT_KEY : `${key(solid)} w-full`}
     >
       {text}
     </a>
@@ -58,11 +56,11 @@ const RESULTS = { "not met": "Not met", "not checked": "Not checked", met: "Met"
 export function Checks({ checks }: { checks: Check[] }) {
   const order = Object.keys(RESULTS);
   return (
-    <ul aria-label="Your wishes" className="space-y-1 text-small">
+    <ul aria-label="Your wishes" className="space-y-line text-small">
       {checks
         .toSorted((a, b) => order.indexOf(a.result) - order.indexOf(b.result))
         .map((c) => (
-          <li key={c.wish} className="flex items-baseline gap-2">
+          <li key={c.wish} className="flex items-baseline gap-near">
             <Dot filled={c.result === "met"} />
             <span className="min-w-0 grow break-words first-letter:uppercase">{c.wish}</span>
             <span className="shrink-0 font-semibold">{RESULTS[c.result]}</span>
@@ -76,7 +74,7 @@ export function Checks({ checks }: { checks: Check[] }) {
 export function Results(props: { options: Fields[]; picked: number; onPick: (n: number) => void }) {
   const { options, picked, onPick } = props;
   return (
-    <fieldset className="-mx-3 min-w-0 space-y-1">
+    <fieldset className="min-w-0 space-y-near">
       <legend className="sr-only">Options</legend>
       {options.map((o, n) => {
         const times = [o.outbound_departure_time, o.inbound_departure_time].filter(Boolean);
@@ -86,7 +84,7 @@ export function Results(props: { options: Fields[]; picked: number; onPick: (n: 
           <label
             key={n}
             style={{ "--delay": `${n * 60}ms` } as CSSProperties}
-            className="flex min-h-16 animate-wipe flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2.5 hover:shadow-[inset_0_0_0_2px_var(--color-white)] has-checked:bg-white has-checked:text-blue has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-white"
+            className={`${ROW} flex animate-wipe flex-wrap items-center gap-x-part gap-y-line has-checked:bg-white has-checked:text-blue has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-white`}
           >
             <input
               type="radio"

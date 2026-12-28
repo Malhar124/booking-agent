@@ -16,7 +16,7 @@ import { Trace, doing } from "./Trace";
 import { WorldMap, citiesOf } from "./map/Map";
 import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers, Trip, ask, gaps } from "./Trip";
-import { Dot, TEXT_KEY, nameOf, solidKey } from "./ui";
+import { Alert, Panel, TEXT_KEY, nameOf, solidKey } from "./ui";
 
 interface Line {
   role: "user" | "agent";
@@ -228,14 +228,12 @@ export function Classic({ health }: { health: Health | null | undefined }) {
         searching={busy && doing(steps).startsWith("Searching")}
         panel={panel}
       />
-      <div
-        ref={panel}
-        className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-3xl border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-7 lg:right-auto lg:left-7 lg:h-auto lg:w-115 lg:rounded-3xl lg:border-2 lg:pb-0 ${started ? "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh" : "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh"}`}
-      >
-        <header className="flex min-h-14 items-center justify-between gap-4 px-5 pt-2 lg:px-6 lg:pt-4">
-          <h1 className="font-bold">BookingDesk</h1>
-          {started && (
-            <div className="flex gap-5">
+      <Panel
+        at={panel}
+        tall={started}
+        keys={
+          started && (
+            <>
               {state && (
                 <button type="button" className={TEXT_KEY} disabled={busy} onClick={() => void remove()}>
                   Delete
@@ -244,103 +242,11 @@ export function Classic({ health }: { health: Health | null | undefined }) {
               <button type="button" className={TEXT_KEY} disabled={busy} onClick={startOver}>
                 New request
               </button>
-            </div>
-          )}
-        </header>
-        {started && (
-          <div className="px-5 pt-1 pb-4 lg:px-6 lg:pt-3">
-            <Trip domain={domain} known={known} intent={intent} onChange={change} />
-          </div>
-        )}
-
-        <main className="flex min-h-0 grow flex-col">
-          <div
-            className={`min-h-0 grow overflow-y-auto overscroll-contain border-white px-5 lg:px-6 ${started ? "border-t-2 pt-4" : ""}`}
-          >
-            <div className="pb-5">
-              {!started && (
-                <Start examples={EXAMPLES} health={health} onPreview={setPreview} onSay={(x) => void say(x.text)} />
-              )}
-
-              <ol className="space-y-5" aria-live="polite" aria-label="Conversation">
-                {lines.map((l, i) => {
-                  if (l.role === "user")
-                    return (
-                      <li
-                        key={i}
-                        ref={i === lastUser ? turn : undefined}
-                        className="scroll-mt-4 animate-wipe font-semibold"
-                      >
-                        <span className="sr-only">You: </span>
-                        {l.text}
-                      </li>
-                    );
-                  const open = i === listing;
-                  const checks = open ? (state?.checks ?? []) : [];
-                  return (
-                    <li key={i} className="space-y-4">
-                      <p className="animate-wipe text-pretty whitespace-pre-line">
-                        <span className="sr-only">BookingDesk: </span>
-                        {wording(l, open, checks.length > 0)}
-                      </p>
-                      {checks.length > 0 && <Checks checks={checks} />}
-                      {open && chosen && (
-                        <>
-                          <Results options={options} picked={pick} onPick={setPicked} />
-                          {/* The key stays in view above the message box when the list is long. */}
-                          <div className="sticky bottom-0 -mx-5 bg-blue px-5 py-2 lg:-mx-6 lg:px-6">
-                            {/* On a phone the selected row can be out of view. The key says the name to a screen reader. */}
-                            <p aria-hidden="true" className="truncate pb-1.5 text-small font-semibold lg:hidden">
-                              Selected:{" "}
-                              {[nameOf(chosen), chosen.price ?? chosen.price_per_night].filter(Boolean).join(", ")}
-                            </p>
-                            {chosen.link && chosen.site && (
-                              <OpenLink
-                                link={{ site: chosen.site, url: chosen.link }}
-                                name={nameOf(chosen)}
-                                solid={solid === "result" && !handoff}
-                              />
-                            )}
-                          </div>
-                          <p className="text-small">{source(state!)}</p>
-                        </>
-                      )}
-                      {l.options && !open && <p className="text-small">{l.options.map(nameOf).join(", ")}</p>}
-                      {l.link &&
-                        (l.options ? (
-                          <OpenLink link={l.link} quiet />
-                        ) : (
-                          <OpenLink link={l.link} solid={i === lines.length - 1 && solid === "result"} />
-                        ))}
-                      {i === lines.length - 1 && asked && (
-                        <QuickAnswers key={asked} slot={asked} onSay={(text, sent) => void say(text, sent)} />
-                      )}
-                      {i === lines.length - 1 && <Trace steps={l.steps ?? []} />}
-                    </li>
-                  );
-                })}
-                {busy && (
-                  <li className="space-y-3">
-                    <p>{doing(steps)}</p>
-                    <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full">
-                      <span className="block h-full w-1/4 animate-run rounded-full bg-white" />
-                    </span>
-                  </li>
-                )}
-              </ol>
-
-              {error && (
-                <div role="alert" className="mt-5 animate-wipe space-y-1 rounded-xl bg-white p-4 text-blue">
-                  <p className="flex items-center gap-2 font-semibold text-error">
-                    <Dot error />
-                    No answer
-                  </p>
-                  <p>{error}</p>
-                </div>
-              )}
-            </div>
-          </div>
-
+            </>
+          )
+        }
+        top={started && <Trip domain={domain} known={known} intent={intent} onChange={change} />}
+        foot={
           <MessageForm
             box={box}
             draft={draft}
@@ -349,8 +255,84 @@ export function Classic({ health }: { health: Health | null | undefined }) {
             onDraft={setDraft}
             onSubmit={send}
           />
-        </main>
-      </div>
+        }
+      >
+        {!started && (
+          <Start examples={EXAMPLES} health={health} onPreview={setPreview} onSay={(x) => void say(x.text)} />
+        )}
+
+        <ol className="space-y-part" aria-live="polite" aria-label="Conversation">
+          {lines.map((l, i) => {
+            if (l.role === "user")
+              return (
+                <li
+                  key={i}
+                  ref={i === lastUser ? turn : undefined}
+                  className="scroll-mt-part animate-wipe font-semibold"
+                >
+                  <span className="sr-only">You: </span>
+                  {l.text}
+                </li>
+              );
+            const open = i === listing;
+            const checks = open ? (state?.checks ?? []) : [];
+            return (
+              <li key={i} className="space-y-part">
+                <p className="animate-wipe text-pretty whitespace-pre-line">
+                  <span className="sr-only">BookingDesk: </span>
+                  {wording(l, open, checks.length > 0)}
+                </p>
+                {checks.length > 0 && <Checks checks={checks} />}
+                {open && chosen && (
+                  <>
+                    <Results options={options} picked={pick} onPick={setPicked} />
+                    {/* The key stays in view above the message box when the list is long. */}
+                    <div className="sticky bottom-0 -mx-edge bg-blue px-edge py-near">
+                      {/* On a phone the selected row can be out of view. The key says the name to a screen reader. */}
+                      <p aria-hidden="true" className="truncate pb-line text-small font-semibold lg:hidden">
+                        Selected: {[nameOf(chosen), chosen.price ?? chosen.price_per_night].filter(Boolean).join(", ")}
+                      </p>
+                      {chosen.link && chosen.site && (
+                        <OpenLink
+                          link={{ site: chosen.site, url: chosen.link }}
+                          name={nameOf(chosen)}
+                          solid={solid === "result" && !handoff}
+                        />
+                      )}
+                    </div>
+                    <p className="text-small">{source(state!)}</p>
+                  </>
+                )}
+                {l.options && !open && <p className="text-small">{l.options.map(nameOf).join(", ")}</p>}
+                {l.link &&
+                  (l.options ? (
+                    <OpenLink link={l.link} quiet />
+                  ) : (
+                    <OpenLink link={l.link} solid={i === lines.length - 1 && solid === "result"} />
+                  ))}
+                {i === lines.length - 1 && asked && (
+                  <QuickAnswers key={asked} slot={asked} onSay={(text, sent) => void say(text, sent)} />
+                )}
+                {i === lines.length - 1 && <Trace steps={l.steps ?? []} />}
+              </li>
+            );
+          })}
+          {busy && (
+            <li className="space-y-part">
+              <p>{doing(steps)}</p>
+              <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full">
+                <span className="block h-full w-1/4 animate-run rounded-full bg-white" />
+              </span>
+            </li>
+          )}
+        </ol>
+
+        {error && (
+          <div className="not-first:mt-part">
+            <Alert title="No answer">{error}</Alert>
+          </div>
+        )}
+      </Panel>
     </>
   );
 }

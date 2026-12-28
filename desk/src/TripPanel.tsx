@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { ApiError, type Trip, type Value } from "./api";
 import { OFFLINE } from "./Start";
 import { isoDay, sayDate } from "./Trip";
-import { Dot, OUTLINE, SOLID, TEXT_KEY } from "./ui";
+import { Alert, Dot, FIELD, OUTLINE, SOLID, TEXT_KEY } from "./ui";
 
 /** One control of an editor: an input of this type, or a list of choices. */
 interface Control {
@@ -208,8 +208,6 @@ const WANTS: Record<string, Change[]> = {
   ],
 };
 
-const INPUT = "min-h-12 w-full rounded-xl border-2 border-white bg-blue px-3 scheme-dark";
-
 function Editor(props: { detail: Detail; onSave: (changes: Change[]) => Promise<void>; onClose: () => void }) {
   const { detail, onSave, onClose } = props;
   const [typed, setTyped] = useState(() => detail.controls.map((c) => c.value));
@@ -243,20 +241,20 @@ function Editor(props: { detail: Detail; onSave: (changes: Change[]) => Promise<
       onSubmit={submit}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       aria-label={`Change ${detail.name}`}
-      className="mt-3 animate-wipe space-y-3"
+      className="mt-part animate-wipe space-y-part"
     >
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-near">
         {detail.controls.map((c, i) => {
           const set = (text: string) => setTyped((t) => t.map((old, at) => (at === i ? text : old)));
           return (
-            <label key={c.field} className="block min-w-0 grow basis-0 text-small font-semibold">
-              <span className="block pb-1">{c.label}</span>
+            <label key={c.field} className="block min-w-0 grow basis-36 text-small font-semibold">
+              <span className="block pb-near">{c.label}</span>
               {c.type === "choice" ? (
                 <select
                   autoFocus={i === 0}
                   value={typed[i]}
                   onChange={(e) => set(e.target.value)}
-                  className={`${INPUT} text-body`}
+                  className={`${FIELD} w-full text-body`}
                 >
                   {c.choices!.map(([value, text]) => (
                     <option key={value} value={value}>
@@ -276,19 +274,15 @@ function Editor(props: { detail: Detail; onSave: (changes: Change[]) => Promise<
                   maxLength={c.type === "text" ? 200 : undefined}
                   autoComplete="off"
                   onChange={(e) => set(e.target.value)}
-                  className={`${INPUT} text-body`}
+                  className={`${FIELD} w-full text-body`}
                 />
               )}
             </label>
           );
         })}
       </div>
-      {error && (
-        <p role="alert" className="rounded-xl bg-white p-3 font-semibold text-error">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {error && <Alert title={error} />}
+      <div className="flex flex-wrap items-center gap-x-part gap-y-near">
         {detail.controls.length > 0 && (
           <button type="submit" className={SOLID} disabled={saving}>
             Save and search
@@ -340,7 +334,7 @@ export function TripPanel({ trip, onSave }: { trip: Trip; onSave: (changes: Chan
       </h2>
       <ul
         aria-label="Details"
-        className="-mx-5 -mb-1 mt-2 flex gap-x-5 gap-y-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
+        className="-mx-edge mt-line -mb-line flex gap-x-part gap-y-near overflow-x-auto px-edge py-line [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
       >
         {details.map((d) => (
           <li key={d.name} className="shrink-0">
@@ -351,10 +345,10 @@ export function TripPanel({ trip, onSave }: { trip: Trip; onSave: (changes: Chan
               type="button"
               aria-expanded={d.name === open}
               aria-label={`Change ${d.name}: ${d.text}`}
-              className="group min-h-12 max-w-64 text-left"
+              className="group min-h-key max-w-64 text-left"
               onClick={() => setOpen(d.name === open ? null : d.name)}
             >
-              <span className="flex items-center gap-1.5 text-small">
+              <span className="flex items-center gap-near text-small">
                 <Dot key={String(d.known)} filled={d.known} />
                 {d.name}
               </span>

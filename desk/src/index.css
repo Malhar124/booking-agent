@@ -24,6 +24,20 @@
   --text-display: clamp(3rem, 2rem + 4vw, 4.75rem);
   --text-display--line-height: 0.95;
 
+  /* Space says what belongs together: the nearer two things are, the more they are one thing. Take
+     the role, not a size that looks right (ADR-024). tokens.test.ts refuses any other distance. */
+  --spacing-line: 0.25rem; /* the lines of one thing: a word and the note under it */
+  --spacing-near: 0.5rem; /* one thing and its pair: a label and its field, two keys, a dot and its word */
+  --spacing-part: 1rem; /* the parts of one block, and the inside of a block, a key and a field */
+  --spacing-apart: 1.5rem; /* from one block to the next. Not "block": inline-block is then a width */
+  --spacing-edge: 1.25rem; /* from the edge of the panel to everything in it; wider on a desktop */
+  --spacing-key: 3rem; /* the height of everything that you press or fill in */
+
+  --radius-*: initial;
+  --radius-key: 0.75rem; /* what you press or fill in */
+  --radius-block: 1rem; /* a white block, and the message box around its key */
+  --radius-panel: 1.5rem;
+
   --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
@@ -56,6 +70,11 @@
 }
 
 @layer base {
+  @media (width >= 64rem) {
+    :root {
+      --spacing-edge: 1.5rem;
+    }
+  }
   html {
     background: var(--color-blue);
     color: var(--color-white);

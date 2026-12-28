@@ -18,6 +18,20 @@ test("a sentence gives a plan, and a new visit finds the trip again", async ({ p
     .textContent();
   expect(Number(total?.match(/₹([\d,]+)$/)?.[1]?.replaceAll(",", ""))).toBeLessThanOrEqual(45_000);
 
+  // The design (ADR-024), as the browser draws it: the tests of the classes cannot see it.
+  const drawn = await page.evaluate(() => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const left = (css: string) => [...document.querySelectorAll(css)].map((e) => Math.round(box(e).left));
+    return {
+      edges: new Set(left("h1, h2, label[for=message], form > div, main summary, main ol > li")).size,
+      dots: [...document.querySelectorAll("ul .rounded-full")].map(
+        (e) => Math.round(box(e).width - box(e).height) || 0,
+      ),
+    };
+  });
+  expect(drawn.edges).toBe(1); // one left edge
+  expect(new Set(drawn.dots)).toEqual(new Set([0])); // and round dots
+
   // A new tab knows nothing of the trip: the list on the first screen leads back to it.
   await page.evaluate(() => sessionStorage.clear());
   await page.goto("/");

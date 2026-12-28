@@ -3,7 +3,7 @@ import { COSTS, type Cost, type Plan, type Trip } from "./api";
 import { PlanView } from "./PlanView";
 import type { Ask } from "./Sources";
 import { type Change, rupees } from "./TripPanel";
-import { OUTLINE } from "./ui";
+import { OUTLINE, ROW, TEXT_KEY } from "./ui";
 
 const WORTH: [Cost, string][] = [
   ["stop", "One stop less, for each traveller"],
@@ -21,14 +21,12 @@ function Priorities({ trip, onSave }: { trip: Trip; onSave: (changes: Change[]) 
   const changes = asked.filter(([c]) => now[c] !== before(c)).map(([c]): Change => [`cost_${c}`, now[c]]);
   return (
     <details>
-      <summary className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
-        What matters to you
-      </summary>
-      <div className="space-y-3">
+      <summary className={TEXT_KEY}>What matters to you</summary>
+      <div className="space-y-part">
         <p>How much more do you pay for these?</p>
         {asked.map(([c, label]) => (
           <label key={c} className="block text-small">
-            <span className="flex justify-between gap-4">
+            <span className="flex justify-between gap-part">
               {label}
               <span className="font-semibold">{rupees(now[c])}</span>
             </span>
@@ -40,7 +38,7 @@ function Priorities({ trip, onSave }: { trip: Trip; onSave: (changes: Change[]) 
               value={now[c]}
               aria-valuetext={rupees(now[c])}
               onChange={(e) => setNow({ ...now, [c]: Number(e.target.value) })}
-              className="h-12 w-full"
+              className="h-key w-full"
             />
           </label>
         ))}
@@ -69,17 +67,17 @@ export function Plans(props: {
   const [picked, setPicked] = useState(open < all.length ? open : 0);
   const cost = (p: Plan) => p.total ?? p.flight?.price ?? null;
   return (
-    <div className="space-y-4">
+    <div className="space-y-part">
       {plan.news && <p className="animate-wipe font-semibold text-pretty">{plan.news}</p>}
       {all.length > 1 && (
-        <div role="group" aria-label="Plans" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Plans" className="flex flex-wrap gap-near">
           {all.map((p, n) => (
             <button
               key={n}
               type="button"
               aria-pressed={n === picked}
               onClick={() => setPicked(n)}
-              className="min-h-12 grow basis-28 rounded-xl border-2 border-white px-3 py-2 text-left hover:shadow-[inset_0_0_0_1px_var(--color-white)] aria-pressed:bg-white aria-pressed:text-blue"
+              className={`${ROW} grow basis-28 aria-pressed:bg-white aria-pressed:text-blue`}
             >
               <span className="block text-small">{p.label}</span>
               <span className="block font-semibold">{cost(p) === null ? "" : rupees(cost(p)!)}</span>

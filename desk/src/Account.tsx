@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { type TripRow, accountApi } from "./api";
 import { days, title } from "./TripPanel";
-import { TEXT_KEY } from "./ui";
+import { Alert, ROW, TEXT_KEY } from "./ui";
 
 /** On the first screen: the trips of before. With no login they are the trips of this computer. */
 export function Trips({ days: kept, onOpen }: { days?: number; onOpen: (id: string) => void }) {
@@ -19,19 +19,15 @@ export function Trips({ days: kept, onOpen }: { days?: number; onOpen: (id: stri
     };
   }, []);
 
-  if (failed) return <p role="alert">Your trips did not load. Reload the page.</p>;
+  if (failed) return <Alert title="Your trips did not load. Reload the page." />;
   return (
     trips.length > 0 && (
-      <section className="space-y-3">
-        <h3 className="font-bold">Your trips</h3>
-        <ul aria-label="Your trips" className="-mx-3 space-y-1">
+      <section className="space-y-near">
+        <h3 className="font-semibold">Your trips</h3>
+        <ul aria-label="Your trips" className="space-y-near">
           {trips.map(({ trip_id, trip }) => (
             <li key={trip_id}>
-              <button
-                type="button"
-                className="min-h-13 w-full rounded-xl px-3 py-2 text-left hover:bg-white hover:text-blue active:bg-white active:text-blue"
-                onClick={() => onOpen(trip_id)}
-              >
+              <button type="button" className={`${ROW} w-full`} onClick={() => onOpen(trip_id)}>
                 <span className="block font-semibold">{title(trip)}</span>
                 {trip.date_from && (
                   <span className="block text-small">
@@ -64,9 +60,9 @@ export function Account({ email, onOut }: { email: string; onOut: () => void }) 
   }
 
   return (
-    <section aria-label="Your account" className="space-y-3">
+    <section aria-label="Your account">
       <p className="text-small break-words">Logged in as {email}</p>
-      <div className="flex gap-5">
+      <div className="flex gap-part">
         <button
           type="button"
           className={TEXT_KEY}
@@ -78,11 +74,7 @@ export function Account({ email, onOut }: { email: string; onOut: () => void }) 
           Delete account
         </button>
       </div>
-      {error && (
-        <p role="alert" className="font-semibold">
-          {error}
-        </p>
-      )}
+      {error && <Alert title={error} />}
     </section>
   );
 }

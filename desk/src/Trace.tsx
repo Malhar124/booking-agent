@@ -1,4 +1,5 @@
 import type { Fields, StepEvent } from "./api";
+import { TEXT_KEY } from "./ui";
 
 const fields = (f: Fields) =>
   Object.entries(f)
@@ -58,16 +59,14 @@ export function Trace({ steps }: { steps: StepEvent[] }) {
   if (steps.length === 0) return null;
   return (
     <details className="text-small">
-      <summary className="inline-flex min-h-12 items-center underline underline-offset-4">
-        How this answer was made
-      </summary>
-      <ol className="space-y-2 border-l-2 border-white pl-4">
+      <summary className={TEXT_KEY}>How this answer was made</summary>
+      <ol className="space-y-near border-l-2 border-white pl-part">
         {steps.map((s, i) => {
           const [label, detail] = describe(s);
           const path = typeof s.path === "string" ? PATHS[s.path] : undefined;
           return (
             <li key={i}>
-              <p className="flex flex-wrap gap-x-1">
+              <p className="flex flex-wrap gap-x-line">
                 <span>{label}</span>
                 {path && <span>by {path}</span>}
                 {typeof s.latency_ms === "number" && <span>in {took(s.latency_ms)}</span>}
