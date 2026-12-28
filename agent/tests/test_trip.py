@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from agent.trip import Refused, Trip, change, missing, read
+from agent.trip import Refused, Trip, change, missing, read, understand
 
 TODAY = date(2026, 12, 17)
 
@@ -169,7 +169,7 @@ def test_a_field_takes_a_value_or_loses_it(name, value, kept):
         ("budget_inr", -5, "from 500"),
         ("date_from", "2026-12-16", "in the past"),
         ("date_from", "next week", "a date"),
-        ("date_from", "2028-01-01", "less than a year"),
+        ("date_from", "2028-01-01", "in the next 330 days"),
         ("cabin", "cargo", "Economy"),
         ("leave_after", "25:00", "a time"),
         ("airlines", ["Delta"], "IndiGo"),
@@ -214,3 +214,231 @@ def test_wishes_are_one_list():
 )
 def test_cabin_and_time_of_the_flight(said, must):
     assert {k: f.value for k, f in read(said, Trip(), TODAY).must.items()} == must
+
+
+# --- What a message must not be read as -----------------------------------------------------------
+@pytest.mark.parametrize(
+    ("said", "people"),
+    [
+        # the children are in the number already
+        ("family of 4 with 2 kids", 4),
+        ("4 people including 2 children", 4),
+        ("4 people: 2 adults and 2 kids", 4),
+        # the children come on top of it
+        ("2 adults and 2 kids", 4),
+        ("2 adults, 1 child", 3),
+        ("2 people and a child", 3),
+        ("2 people and 1 kid", 3),
+        ("me and my wife and 2 kids", 4),
+        ("me, my wife and 2 kids", 4),
+        ("my husband, 2 kids and I", 4),
+        ("2 adults, in a kid friendly hotel", 2),
+        # words, up to the most that the page takes
+        ("nine people", 9),
+        ("a flight for 3", 3),
+        ("a flight for 14 and 15 January", None),
+    ],
+)
+def test_each_traveller_counts_once(said, people):
+    assert flat(told(f"Delhi to Goa, {said}")).get("people") == people
+
+
+TOTAL = {"budget_inr": 9000, "max_fare": None, "max_night": None}
+
+
+@pytest.mark.parametrize(
+    ("said", "limits"),
+    [
+        (
+            "flight under 9000 and hotel under 6000 a night",
+            {"max_fare": 9000, "max_night": 6000, "budget_inr": None},
+        ),
+        ("flight under 9000 and hotel under 6000", {"max_fare": 9000, "max_night": 6000}),
+        ("a hotel, and under 9000 for the flight", {"max_fare": 9000, "budget_inr": None}),
+        (
+            "9000 rupees for the flight and 6000 rupees for the hotel",
+            {"max_fare": 9000, "max_night": 6000},
+        ),
+        (
+            "hotel, tickets below 9000, total 30000",
+            {"max_fare": 9000, "budget_inr": 30000, "max_night": None},
+        ),
+        ("flight and hotel under 9000", TOTAL),
+        ("flight + hotel, under 9000", TOTAL),
+        ("a flight under 9000 with hotel", TOTAL),
+        ("hotel, under 9000", TOTAL),
+    ],
+)
+def test_a_limit_is_for_the_part_that_the_user_names(said, limits):
+    got = flat(told(f"Delhi to Goa in January, 3 nights, {said}"))
+    assert {k: got.get(k) for k in limits} == limits
+
+
+BOTH = "Delhi to Goa on 14 January, 3 nights, flight and hotel"
+
+
+@pytest.mark.parametrize(
+    ("said", "flight", "hotel"),
+    [
+        ("Cancel the hotel", True, None),
+        ("Actually I don't want a hotel", True, None),
+        ("I don't need a hotel, I will stay with a friend", True, None),
+        ("No hotel please", True, None),
+        ("Remove the hotel and keep the flight", True, None),
+        ("We already booked a hotel", True, None),
+        ("The hotel is not needed", True, None),
+        ("hotel nahi chahiye", True, None),
+        ("Only the flight", True, None),
+        ("Flight only please", True, None),
+        ("Without a hotel in Goa", True, None),
+        ("Cancel the flight", None, True),
+        ("I don't need a flight from Delhi", None, True),
+        ("We don't want to fly", None, True),
+        ("Just the hotel", None, True),
+        # still a hotel and a flight
+        ("No hotel near the highway", True, True),
+        ("I don't want a hotel with a casino", True, True),
+        ("Cancel the hotel, find a cheaper hotel", True, True),
+        ("Don't cancel the hotel", True, True),
+        ("Don't forget the hotel", True, True),
+        ("No flights before 6 am", True, True),
+        ("I don't want to stay in a hostel", True, True),
+        ("A hotel with free cancellation", True, True),
+        ("Why is there no hotel?", True, True),
+    ],
+)
+def test_the_user_can_take_a_part_away(said, flight, hotel):
+    got = flat(told(BOTH, said))
+    assert (got.get("flight"), got.get("hotel")) == (flight, hotel)
+
+
+def test_the_last_part_of_a_trip_stays():
+    assert told("A hotel in Goa", "Cancel the hotel").hotel
+    assert told("A flight from Delhi to Goa", "Cancel the flight").flight
+    assert told("Delhi to Goa, no hotel").hotel is None
+    assert told("A hotel in Goa, no flight").flight is None
+
+
+@pytest.mark.parametrize(
+    ("said", "must", "prefer"),
+    [
+        # the time of an arrival or of the way back is no time to leave
+        ("reach before 6 pm", {}, ["reach before 6 pm"]),
+        ("reach Goa by 6 pm", {}, ["reach by 6 pm"]),
+        ("arrive before 6 pm", {}, ["arrive before 6 pm"]),
+        ("return after 6 pm", {}, ["return after 6 pm"]),
+        ("return in the evening", {}, ["return in the evening"]),
+        ("before 6 pm on the way back", {}, ["on the way back before 6 pm"]),
+        (
+            "leave after 9 am and return before 6 pm",
+            {"leave_after": "09:00"},
+            ["return before 6 pm"],
+        ),
+        (
+            "leave in the morning and come back in the evening",
+            {"leave_before": "12:00"},
+            ["come back in the evening"],
+        ),
+        # the time to leave, which is checked: it is no open wish also
+        ("leaving after 6 pm", {"leave_after": "18:00"}, []),
+        ("leave by 10 am", {"leave_before": "10:00"}, []),
+        ("a return trip, leaving in the evening", {"leave_after": "17:00"}, []),
+    ],
+)
+def test_the_time_of_an_arrival_is_not_the_time_to_leave(said, must, prefer):
+    trip = told(f"Delhi to Goa on 14 January, {said}")
+    assert {k: f.value for k, f in trip.must.items()} == must
+    assert [f.value for f in trip.prefer] == prefer
+
+
+@pytest.mark.parametrize(
+    ("said", "asked", "ends", "why"),
+    [
+        ("Mumbai to Dubai on 14 January", None, ("Mumbai", None), "the name Dubai"),
+        ("flights from Mumbai to coorg", None, ("Mumbai", None), "the name coorg"),
+        ("I want to go to Coorg", None, (None, None), "the name Coorg"),
+        ("A hotel in Coorg from 14 January", None, (None, None), "the name Coorg"),
+        ("Goa from Mysuruu", None, (None, "Goa"), "the name Mysuruu"),
+        ("Coorg", "destination", (None, None), "the name Coorg"),
+        ("hmm I am not sure about that yet", "origin", (None, None), "a city in that answer"),
+        ("Pune to Delhi to Goa", None, (None, None), "between two cities"),
+        ("from Delhi to Goa and then to Mumbai", None, ("Delhi", None), "between two cities"),
+        # there is nothing to refuse
+        ("Delhi to Goa on 10 January and Goa to Delhi on 14 January", None, ("Delhi", "Goa"), ""),
+        ("Delhi-Goa-Delhi", None, ("Delhi", "Goa"), ""),
+        ("a hotel in Goa to relax", None, (None, "Goa"), ""),
+        ("mumbai se chahiye", None, ("mumbai", None), ""),  # Hindi: "I want it from Mumbai"
+        ("I want to go to the beach from Delhi", None, ("Delhi", None), ""),
+        ("from Delhi to somewhere warm", None, ("Delhi", None), ""),
+        ("from Monday, Delhi to Goa", None, ("Delhi", "Goa"), ""),
+        ("Delhi", "origin", ("Delhi", None), ""),
+    ],
+)
+def test_a_city_that_the_app_does_not_know_is_named(said, asked, ends, why):
+    trip, refused = understand(said, Trip(), TODAY, asked)
+    got = flat(trip)
+    assert (got.get("origin"), got.get("destination")) == ends
+    assert why in " ".join(refused) and bool(why) == bool(refused)
+
+
+def test_an_unknown_city_takes_the_place_of_the_old_one():
+    trip, refused = understand("Mumbai to Dubai", told("Delhi to Goa on 14 January"), TODAY)
+    assert (trip.origin.value, trip.destination, len(refused)) == ("Mumbai", None, 1)
+
+
+def test_the_way_back_between_two_cities_is_no_other_trip():
+    trip = told("Delhi to Goa on 10 January and Goa to Delhi on 14 January")
+    assert (trip.date_from.value, trip.nights.value) == ("2027-01-10", 4)
+    assert missing(told("Delhi-Goa-Delhi on 10 January")) == "nights"
+
+
+@pytest.mark.parametrize(
+    ("said", "field", "why"),
+    [
+        ("on 1 December 2026", "date_from", "in the past"),
+        ("on 5 March 2029", "date_from", "in the next 330 days"),
+        ("in March 2029", "date_from", "in the next 330 days"),
+        ("on 31 April", "date_from", "I could not read the day"),
+        ("for 12 people", "people", "from 1 to 9 for the travellers"),
+        ("for a group of 100", "people", "from 1 to 9 for the travellers"),
+        ("for 45 nights", "nights", "from 1 to 30 for the nights"),
+        ("budget 100", "max_fare", "for the flight price"),
+        ("rated 9", "min_rating", "from 1 to 5 for the guest rating"),
+        (
+            "flight under 9000, hotel total under 20000",
+            "max_night",
+            "Give the hotel price for one night.",
+        ),
+    ],
+)
+def test_a_message_has_the_limits_of_the_page(said, field, why):
+    trip, refused = understand(f"Delhi to Goa {said}", Trip(), TODAY)
+    assert field not in flat(trip)
+    assert len(refused) == 1 and why in refused[0]
+    assert flat(trip)["destination"] == "Goa"  # the rest of the message counts
+
+
+def test_a_day_to_come_back_is_no_day_to_leave():
+    trip = told("Delhi to Goa on 14 January", "The return should be on 18 January")
+    assert (trip.date_from.value, trip.nights.value) == ("2027-01-14", 4)
+    trip = told("Delhi to Goa on 14 January", "A return trip on 18 January")
+    assert (trip.date_from.value, trip.nights.value) == ("2027-01-18", 0)
+
+
+def test_days_that_are_partly_possible_are_cut():
+    trip, refused = understand("Delhi to Goa in November 2027", Trip(), TODAY)
+    assert (trip.date_from.value, trip.date_to.value) == ("2027-11-01", "2027-11-12")
+    assert refused == []
+
+
+@pytest.mark.parametrize(
+    ("said", "asked", "why"),
+    [
+        ("whenever it suits", "date", "I could not read the day"),
+        ("a few", "nights", "I could not read the nights"),
+        ("2 people", "date", ""),  # another detail is no wrong answer
+    ],
+)
+def test_an_answer_that_is_not_understood_gets_an_example(said, asked, why):
+    refused = understand(said, told("Delhi to Goa with a hotel"), TODAY, asked)[1]
+    assert why in " ".join(refused) and bool(why) == bool(refused)

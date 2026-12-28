@@ -438,19 +438,44 @@ def price_limit(message: str, currency: Currency = "USD") -> int | None:
     return _first(_limits(message), currency)
 
 
-def price_limits(message: str, currency: Currency) -> list[tuple[int, str, bool]]:
-    """Each amount that the user names in this currency, its words, and whether it is for one night.
+FOR_FLIGHT = r"\b(?:flights?|fly|flying|(?:air ?)?fares?|tickets?)\b"
+FOR_HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|stay|rooms?)\b"
+
+
+def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str]]:
+    """Each amount that the user names in this currency, its words, and what it is for: "night",
+    "flight", "hotel" or "hotel total". "": the whole trip, or the user does not say it.
     A number with no mark counts only next to a word such as "under" or "total"."""
     sure = {number(m) for m in chain(_totals(message), _limits(message))}
-    said, out = digits(_lower(message)), []
+    said, found = digits(_lower(message)), []
     for m in re.finditer(AMOUNT, said):
         marked = m["before"] or m["after"]
         if marked and not is_in(m, currency):
             continue
         named = re.search(r"\b(?:total|budget)(?: (?:of|is))? ?$", said[: m.start()])
         if marked or number(m) in sure or (named and number(m) >= 100):
-            a_night = re.match(r"\s*(?:a|per|each|/)\s*night", said[m.end() :])
-            out.append((number(m), m[0].strip(), a_night is not None))
+            found.append(m)
+    out, start = [], 0  # the words of an amount begin after the amount before it
+    for m in found:
+        after, part = said[m.end() :], ""
+        text = re.split(r"[.,:;!?\n]", said[start : m.start()])[-1]
+        start = m.end()
+        if near := re.match(
+            rf"\s*(?:for|on) (?:the |a |my |our )?(?:{FOR_FLIGHT}|{FOR_HOTEL})", after
+        ):
+            text = near[0]  # "9000 for the flight"
+            start += near.end()
+        elif m is found[-1] and re.match(rf"\s*(?:with|including) (?:the |a )?{FOR_HOTEL}", after):
+            text += " hotel"  # "a flight under 40000 with hotel"
+        flight, hotel = re.search(FOR_FLIGHT, text), re.search(FOR_HOTEL, text)
+        if re.match(r"\s*(?:a|per|each|/)\s*night", after):
+            part = "night"
+        elif flight and not hotel:
+            part = "flight"
+        elif hotel and not flight:
+            total = re.search(r"\btotal\b", text) or re.match(r"\s*(?:in )?total\b", after)
+            part = "hotel total" if total else "hotel"
+        out.append((number(m), m[0].strip(), part))
     return out
 
 

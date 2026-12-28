@@ -159,7 +159,7 @@ NO_DAY = rf"\b(?:\d{{1,2}}|{'|'.join(COUNTS)})[- ]?(?:{COUNTED})\b"
 A_CHOICE = r"\b(?:between|any ?time|sometime|any day|flexible)\b"
 
 
-def _some(said: str) -> int:
+def how_many(said: str) -> int:
     """The number of a match of SOME."""
     if said.isdecimal():
         return int(said)
@@ -171,7 +171,7 @@ def _from_now(said: str, today: date) -> tuple[str | None, str]:
     parts = re.split(r"([.,;!?\n]|\b(?:and|then)\b)", said)
     for i, part in enumerate(parts):
         if (m := FROM_NOW.search(part)) and not re.search(GOES_BACK, part):
-            days = _some(m[1] or m[3]) * (7 if "week" in (m[2], m[4]) else 1)
+            days = how_many(m[1] or m[3]) * (7 if "week" in (m[2], m[4]) else 1)
             parts[i] = part.replace(m[0], ";")
             return (today + timedelta(days=days)).isoformat(), "".join(parts)
     return None, said
@@ -192,7 +192,7 @@ def trip_days(said: str, today: date) -> tuple[str | None, str | None, int | Non
     if not (month_days(said) or re.search(SOON, said)):
         from_now, said = _from_now(said, today)
     m = NIGHTS.search(said)
-    nights = (_some(m[1]) if m[1] else 7 * _some(m[2])) if m else None
+    nights = (how_many(m[1]) if m[1] else 7 * how_many(m[2])) if m else None
     if from_now:
         return from_now, from_now, nights
     said = _each_day(re.sub(NO_DAY, ";", said))

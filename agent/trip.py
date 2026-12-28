@@ -13,10 +13,30 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from agent.cities import cities_in, known_city, said_cities
-from agent.dates import COUNTS, to_count, to_date, trip_days
+from agent.cities import (
+    CITY,
+    FROM_NEW,
+    GO_TO_NEW,
+    STAY_IN_NEW,
+    TO_NEW,
+    cities_in,
+    ends_in,
+    known_city,
+    legs,
+    new_name,
+    said_cities,
+)
+from agent.dates import (
+    COUNTS,
+    GOES_BACK,
+    how_many,
+    month_days,
+    to_count,
+    to_date,
+    trip_days,
+)
 from agent.money import money
-from agent.words import denied, free_wishes, price_limits, split_wish, stops_said
+from agent.words import CLAUSES, denied, free_wishes, price_limits, split_wish, stops_said
 
 AIRLINES = ("IndiGo", "Air India Express", "Air India", "Akasa Air", "SpiceJet", "Star Air")
 CABINS = ("Economy", "Premium Economy", "Business", "First Class")
@@ -90,6 +110,16 @@ NUMBERS: dict[str, tuple[int, int]] = {
     "stars": (1, 5),
     "min_rating": (1, 5),
 }
+NAMES = {  # of the fields above, for the user
+    "nights": "the nights",
+    "people": "the travellers",
+    "budget_inr": "the budget",
+    "max_fare": "the flight price",
+    "max_night": "the hotel price",
+    "max_stops": "the stops",
+    "stars": "the stars",
+    "min_rating": "the guest rating",
+}
 TIMES = ("leave_after", "leave_before")  # of the way out, HH:MM
 FIELDS = (
     *("origin", "destination", "date_from", "date_to", "flight", "hotel", *NUMBERS, *TIMES),
@@ -99,20 +129,84 @@ FIELDS = (
 DAYS_AHEAD = 330  # airlines sell no later flight
 
 
-_N = rf"(\d{{1,2}}|{'|'.join(COUNTS)})"
+# What the app says when it cannot use an answer or a part of a message
+NO_DAY = "I could not read the day. Write it like 14 January."
+NO_NIGHTS = "I could not read the nights. Write them like 3 nights."
+NO_CITY_SAID = "I could not find a city in that answer. Give a city in India that has an airport."
+TWO_CITIES = "I plan one trip between two cities."
+FOR_A_NIGHT = "Give the hotel price for one night."
+
+
+def _unknown(city: str) -> str:
+    name = f"I do not know a city with the name {city[:40]}."
+    return f"{name} Give a city in India that has an airport."
+
+
+_N = rf"(\d{{1,3}}|{'|'.join(COUNTS)})"
+KIDS = rf"(?:{_N}|an?) (?:(?:small|young|little) )?(?:child(?:ren)?|kids?)\b(?![- ]friendly)"
 PEOPLE = (
-    rf"\b{_N} (?:\w+ )?(?:people|persons?|adults?|passengers?|travell?ers?|pax)\b",
+    rf"\b{_N} (?:\w+ )?(?:people|persons?|(?P<adults>adults?)|passengers?|travell?ers?|pax)\b",
     rf"\b{_N} (?:tickets?|seats?|guests?)\b",
     rf"\b{_N} of us\b",
-    rf"\b(?:family|group) of {_N}\b",
+    rf"\b(?P<all>family|group) of {_N}\b",
     rf"\bwe are {_N}\b",
-    rf"\bfor {_N}(?=\s*(?:$|[.,;!?]|from|in|on|and|with|under)\b|$|[.,;!?])",
+    rf"\bfor (\d{{1,2}}|{'|'.join(COUNTS)})"
+    r"(?=\s*(?:$|[.,;!?]|from|in|on|and(?! \d)|with|under)\b|$|[.,;!?])",
 )
 ONE_MORE = "my (?:wife|husband|partner|friend)"
-TWO = rf"\b(?:(?:me|i) and {ONE_MORE}|{ONE_MORE} and i)\b"
-CHILDREN = rf"\b{_N} (?:child(?:ren)?|kids?)\b"
+TWO = rf"\b(?:(?:me|i)(?: and|,) {ONE_MORE}|{ONE_MORE}(?:,? (?:and )?{KIDS})?,? and (?:i|me))\b"
 HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|stay|rooms?)\b"
 FLIGHT = r"\b(?:fly|flights?|flying|one[- ]way)\b"
+
+
+def _not_wanted(noun: str) -> str:
+    """ "Cancel the hotel", but not "no hotel near the highway": that is a wish for another one."""
+    ends = (
+        r"(?= (?:please|now|any ?more|at all|bookings?|part|search|today|yet|also|just|only|and"
+        rf"|then|for (?:now|me|us|this trip|the trip))\b| (?:in|to|from) {CITY}|[^\w\n]*$)"
+    )
+    return (
+        r"(?:(?<!n't )(?<!not )\b(?:cancel|remove|drop|skip|forget|delete|leave out|never ?mind)"
+        r"|\bwithout|(?<!there )(?<!is )(?<!are )(?<!why )(?<!have )(?<!has )(?<!was )\bno"
+        r"|\bno need (?:for|of)|(?:n't|\bnot) (?:really )?(?:need|want|require|book)"
+        rf"|\balready (?:have|booked|got|reserved)) (?:(?:the|a|an|any|my|our) )?{noun}{ends}"
+        rf"|\b{noun} (?:(?:is |are )?(?:not |already |nahi|nahin|mat\b|hata)|(?:is|are)n't )"
+        r"(?: ?(?:needed|required|necessary|booked|done|reserved|chahiye))?"
+    )
+
+
+# For each part: the words that take it away, "only the other part", and the words that ask for it
+# also after a no ("cancel the hotel, find a cheaper hotel").
+_ONLY = r"\b(?:(?:only|just) (?:(?:the|a|an) )?{0}|{0} only)(?: please| now)?[^\w\n]*$"
+_HOTELS, _FLIGHTS = "(?:hotels?|accommodation|stay|rooms?)", "(?:flights?|air tickets?)"
+PARTS = {
+    "hotel": (
+        _not_wanted(_HOTELS),
+        _ONLY.format(_FLIGHTS),
+        r"(?<!the )(?<!this )(?<!my )\b(?:hotels?|resorts?|hostels?|accommodation)\b",
+        HOTEL,
+    ),
+    "flight": (
+        _not_wanted(_FLIGHTS) + r"|(?:n't|\bnot) (?:want|need|have) to fly[^\w\n]*$",
+        _ONLY.format(_HOTELS),
+        r"(?<!the )(?<!this )(?<!my )\bflights?\b",
+        FLIGHT,
+    ),
+}
+
+
+def _wanted(part: str, said: str) -> bool | None:
+    """Whether a message asks for a part (True) or takes it away (False). None: it does neither."""
+    no, only_other, again, words = PARTS[part]
+    text = "\n".join(clause.strip() for clause in re.split(CLAUSES, said))
+    rest, denied_ = re.subn(no, " ", text, flags=re.M)
+    if denied_:
+        return re.search(again, rest) is not None
+    if re.search(only_other, text, re.M):
+        return False
+    return True if re.search(words, said) else None
+
+
 ROUND = r"\b(?:round[- ]?trip|return|and back|come back)\b"
 STARS = r"\b([1-5])[- ]?stars?\b"
 RATING = r"\brat(?:ed|ing)(?: of| above| over| at least)* (\d(?:\.\d)?)\b"
@@ -126,11 +220,22 @@ LIMITS = {
 }
 CABIN = r"\b(premium economy|(?:economy|business|first)(?=[- ]class\b))"
 CHEAPEST = r"\b(?:cheapest|as cheap(?:ly)? as|lowest (?:price|rate|fare|cost))\b"
-CLOCK = r"\b(after|before) (\d{1,2})(?:[:.](\d\d))? ?([ap])\.?m\b"
+CLOCK = r"\b(after|before|by) (\d{1,2})(?:[:.](\d\d))? ?([ap])\.?m\b"
 PART = (
-    r"\b(morning|afternoon|evening|night) (?:flights?|departure)\b"
-    r"|\b(?:fly|leave|depart|flights?)\b[^.;,]{0,30}\bin the (morning|afternoon|evening)\b"
+    r"\b(?:in the (morning|afternoon|evening)"
+    r"|(morning|afternoon|evening|night) (?:flights?|departure))\b"
 )
+# What a time in a message is for: the last of these words before it says it.
+WHEN = re.compile(
+    r"\b(?:(?P<back>(?:(?:come|coming|fly|flying|get|getting|on the way) )?back\b(?! to)"
+    r"|(?:the|my|our) return|return(?:s|ing)?(?! (?:trip|tickets?|flights?|journey)\b)"
+    r"|(?:come|coming) home)"
+    r"|(?P<arrive>arriv(?:e|es|ing|al)|reach(?:es|ing)?|land(?:s|ing)?|(?:be|get) there"
+    r"|check(?:ing)?[- ]?in)"
+    r"|(?P<leave>leav(?:e|es|ing)|depart(?:s|ing|ure)?|fly(?:ing)?|flights?|take ?off"
+    r"|go(?:ing)?))\b"
+)
+WAY_BACK = r"\s*(on the way back|for the (?:return|way back)|on the return)\b"
 PARTS_OF_DAY = {
     "morning": {"leave_before": "12:00"},
     "afternoon": {"leave_after": "12:00", "leave_before": "17:00"},
@@ -146,30 +251,64 @@ SLOTS = {
 
 
 def _people(said: str) -> tuple[int, str] | None:
+    """The travellers. Children come on top of "2 adults", but they are in "a family of 4"."""
+    kids = re.search(rf"\b{KIDS}", said)
+    more = how_many(kids[1] or "a") if kids else 0
     for pattern in PEOPLE:
-        if (m := re.search(pattern, said)) and (n := to_count(m[1])):
-            kids = re.search(CHILDREN, said)
-            return n + (to_count(kids[1]) or 0 if kids else 0), m[0]
+        if m := re.search(pattern, said):
+            groups = m.groupdict()
+            n = how_many(next(g for g in m.groups() if g and g not in groups.values()))
+            on_top = re.match(rf"\s*(?:and|plus|&|\+)\s*{KIDS}", said[m.end() :])
+            if groups.get("adults") or (on_top and not groups.get("all")):
+                n += more
+            return n, m[0]
     if m := re.search(TWO, said):
-        return 2, m[0]
+        return 2 + more, m[0]
     return None
 
 
-def _times(said: str) -> dict[str, str]:
-    """When the flight can leave: "a morning flight", "after 6 pm"."""
-    out: dict[str, str] = {}
-    if m := re.search(PART, said):
-        out |= PARTS_OF_DAY[m[1] or m[2]]
+def _times(said: str) -> tuple[dict[str, str], list[str]]:
+    """When the flight can leave ("a morning flight", "after 6 pm"), and the times that no source
+    checks, in the words of the user: of the arrival and of the way back."""
+    out, open_ = dict[str, str](), list[str]()
+
+    def about(m: re.Match[str], ends: str) -> tuple[str, str, int]:
+        """What the time is for, the words that say it, and how far before it they are."""
+        if back := re.match(WAY_BACK, said[m.end() :]):
+            return "back", back[1], 0
+        before = re.split(ends, said[: m.start()])[-1]
+        last = max(WHEN.finditer(before), key=lambda w: w.start(), default=None)
+        return (last.lastgroup or "", last[0], len(before) - last.end()) if last else ("", "", 0)
+
+    for m in re.finditer(PART, said):
+        what, words, far = about(m, r"[.,;!?\n]")
+        if what == "back" or (what == "arrive" and m[1]):
+            open_.append(f"{words} {m[0]}")
+        elif m[2] or (what == "leave" and far <= 30):
+            out |= PARTS_OF_DAY[m[1] or m[2]]
     for m in re.finditer(CLOCK, said):
+        what, words, _ = about(m, r"[.;!?\n]")
+        if what in ("back", "arrive") or (not what and m[1] == "by"):
+            open_.append(f"{words} {m[0]}".strip())
+            continue
         hour = int(m[2]) % 12 + (12 if m[4] == "p" else 0)
-        out[f"leave_{m[1]}"] = f"{hour:02}:{m[3] or '00'}"
-    return out
+        out["leave_after" if m[1] == "after" else "leave_before"] = f"{hour:02}:{m[3] or '00'}"
+    return out, open_
 
 
 def read(message: str, trip: Trip, today: date, asked: TripField | None = None) -> Trip:
-    """The trip after a message. `asked`: the field that the last question was about, so that
+    """The trip after a message, for a caller that does not show what the trip refused."""
+    return understand(message, trip, today, asked)[0]
+
+
+def understand(
+    message: str, trip: Trip, today: date, asked: TripField | None = None
+) -> tuple[Trip, list[str]]:
+    """The trip after a message, and why it did not take a part of it: each value has the limits
+    that it has on the page (`_valid`). `asked`: the field that the last question was about, so that
     "Delhi" or "3" is its answer."""
-    trip, said = trip.model_copy(deep=True), message.lower().replace("’", "'")
+    before, trip = trip, trip.model_copy(deep=True)
+    said, refused = message.lower().replace("\u2019", "'"), list[str]()
 
     def fact(value: str | int | float | bool, quote: str = message) -> Fact:
         return Fact(value=value, source="user", quote=quote if quote in message else message)
@@ -177,57 +316,117 @@ def read(message: str, trip: Trip, today: date, asked: TripField | None = None) 
     def match(pattern: str) -> re.Match[str] | None:
         return re.search(pattern, said)
 
-    ends, others = said_cities(message), cities_in(message)
-    if origin := ends.get("origin_city"):
+    def valid(name: str, value: Value) -> Value | None:
+        """The value, or None and a reason."""
+        try:
+            return _valid(name, value, today)
+        except Refused as e:
+            what = f" for {NAMES[name]}." if name in NAMES else "."
+            refused.append(str(e).removesuffix(".") + what)
+            return None
+
+    def limit(name: str, value: Value, quote: str = message) -> None:
+        if (v := valid(name, value)) is not None:
+            trip.must[name] = fact(v, quote)
+
+    # --- Where
+    ends, ways = said_cities(message), legs(message)
+    others = [c for c in cities_in(message) if c not in ends.values()]
+    if len(ends_in(message)) > 2:
+        refused.append(TWO_CITIES)
+        others = []
+    elif len(ways) > 1:  # there and back
+        ends, others = dict(zip(("origin_city", "destination_city"), ways[0], strict=True)), []
+    origin, dest = ends.get("origin_city"), ends.get("destination_city")
+    if not dest and not refused and (new := new_name(TO_NEW, message)):
+        refused.append(_unknown(new[0]))
+        origin, trip.destination, others = origin or new[1], None, []
+    if origin:
         trip.origin = fact(origin, origin)
-    if dest := ends.get("destination_city"):
+    if dest:
         trip.destination = fact(dest, dest)
-    others = [c for c in others if c not in ends.values()]
     if asked == "origin" and others and not origin:
         trip.origin = fact(others[0], others[0])
     elif others and not dest and (trip.destination is None or asked == "destination"):
         trip.destination = fact(others[0], others[0])
+    elif not dest and not refused:
+        new = new_name(GO_TO_NEW, message)
+        if new := new or (None if trip.destination else new_name(STAY_IN_NEW, message)):
+            refused.append(_unknown(new[0]))
 
-    if m := match(HOTEL):
+    # --- What
+    hotel, flight = _wanted("hotel", said), _wanted("flight", said)
+    if hotel and (m := match(HOTEL)):
         trip.hotel = fact(True, m[0])
-    if (m := match(FLIGHT)) or origin or asked == "origin":
-        trip.flight = fact(True, m[0] if m else message)
+    if flight or (flight is None and (origin or asked == "origin")):
+        trip.flight = fact(True, m[0] if (m := match(FLIGHT)) else message)
+    if hotel is False and trip.flight:  # the last part of a trip stays
+        trip.hotel = None
+    if flight is False and trip.hotel:
+        trip.flight = None
+    if trip.wants_flight and not trip.origin and not refused:
+        if new := new_name(FROM_NEW, message):
+            refused.append(_unknown(new[0]))
 
+    # --- When, and for whom
     first, last, nights = trip_days(message, today)
     if asked == "date" and not first:
         first = last = to_date(message, today)
     if asked == "nights" and not nights:
         nights = to_count(message)
+    one_day = trip.date_from and trip.date_to and trip.date_from.value == trip.date_to.value
+    leave = str(trip.date_from.value) if trip.date_from and one_day else ""
+    if first and first == last and not nights and "" < leave < first:
+        if re.search(GOES_BACK, said):  # "back on 18 January": the day to leave stays
+            nights = (date.fromisoformat(first) - date.fromisoformat(leave)).days
+            first = last = leave
     if first and last:
-        trip.date_from, trip.date_to = fact(first), fact(last)
+        now, end = today.isoformat(), (today + timedelta(days=DAYS_AHEAD)).isoformat()
+        if first < now <= last or first <= end < last:  # a part of these days is possible
+            first, last = max(first, now), min(last, end)
+        if valid("date_from", first) and valid("date_to", last):
+            trip.date_from, trip.date_to = fact(first), fact(last)
+    elif month_days(message):
+        refused.append(NO_DAY)
     if nights:
-        trip.nights = fact(nights)
-    elif match(ROUND) and not trip.nights:
+        if (n := valid("nights", nights)) is not None:
+            trip.nights = fact(n)
+    elif (match(ROUND) or len(ways) > 1) and not trip.nights:
         trip.nights = fact(0)  # a way back on an unknown day: `missing` asks for the nights
-    if people := _people(said):
-        trip.people = fact(*people)
+    if (people := _people(said)) and (n := valid("people", people[0])) is not None:
+        trip.people = fact(n, people[1])
 
+    # --- The limits
     if (stops := stops_said(message)) is not None:
         trip.must["max_stops"] = fact(int(stops))
     if m := match(STARS):
-        trip.must["stars"] = fact(int(m[1]), m[0])
+        limit("stars", int(m[1]), m[0])
     if m := match(RATING):
-        trip.must["min_rating"] = fact(float(m[1]), m[0])
+        limit("min_rating", float(m[1]), m[0])
     if m := match(CABIN):
         trip.must["cabin"] = fact(next(c for c in CABINS if c.lower().startswith(m[1])), m[0])
-    for key, at in _times(said).items():
+    times, open_times = _times(said)
+    for key, at in times.items():
         trip.must[key] = fact(at)
-    for amount, quote, a_night in price_limits(message, "INR"):
-        if a_night or (trip.hotel and not trip.flight):
-            trip.must["max_night"] = fact(amount, quote)
-        elif trip.hotel:
-            trip.budget_inr = fact(amount, quote)
-        else:
-            trip.must["max_fare"] = fact(amount, quote)
+    prices = price_limits(message, "INR")
+    # "Hotel under 5000" is for one night when the flight or the trip has a limit of its own.
+    apart = len(prices) > 1 or trip.budget_inr or "max_fare" in trip.must
+    for amount, quote, part in prices:
+        if part == "hotel total" and apart:
+            refused.append(FOR_A_NIGHT)
+        elif part == "night" or (part == "hotel" and apart):
+            limit("max_night", amount, quote)
+        elif part != "flight" and trip.hotel and not trip.flight:
+            limit("max_night", amount, quote)
+        elif part == "flight" or not trip.hotel:
+            limit("max_fare", amount, quote)
+        elif (total := valid("budget_inr", amount)) is not None:
+            trip.budget_inr = fact(total, quote)
 
     if m := match(CHEAPEST):  # then only the price counts
         trip.costs = {name: fact(0, m[0]) for name in COSTS}
 
+    # --- The wishes, and what the user takes back
     kept = "; ".join(str(f.value) for f in trip.prefer)
     no = denied(SLOTS, {}, message, {"wish": kept})
     if (m := match(WIFI)) and "has_wifi" not in no.cleared:
@@ -243,8 +442,21 @@ def read(message: str, trip: Trip, today: date, asked: TripField | None = None) 
         trip.avoid["airlines"] = fact(", ".join(names))
     kept_now = split_wish(no.wish)
     trip.prefer = [f for f in trip.prefer if f.value in kept_now]
-    trip.prefer += [fact(w, w) for w in free_wishes(message) if w not in kept_now]
-    return trip
+    for wish in [*free_wishes(message), *open_times]:
+        held = re.match("leav|depart", wish.lower()) and _times(wish.lower())[0]  # a limit has it
+        if not held and wish.lower() not in [str(f.value).lower() for f in trip.prefer]:
+            trip.prefer.append(fact(wish, wish))
+
+    same = trip.model_copy(update={"flight": before.flight}) == before
+    if asked and same and not refused:  # the answer says nothing that the rules know
+        if asked == "date":
+            refused.append(NO_DAY)
+        elif asked == "nights":
+            refused.append(NO_NIGHTS)
+        else:
+            name = message if re.fullmatch(r"\w[\w.'-]*(?: \w[\w.'-]*){0,2}\W?", message) else ""
+            refused.append(_unknown(name.rstrip("?!.")) if name else NO_CITY_SAID)
+    return trip, list(dict.fromkeys(refused))
 
 
 def _day(value: object, today: date) -> str:
@@ -255,7 +467,7 @@ def _day(value: object, today: date) -> str:
     if day < today:
         raise Refused("That day is in the past.")
     if day > today + timedelta(days=DAYS_AHEAD):
-        raise Refused("Choose a day that is less than a year from now.")
+        raise Refused(f"Choose a day in the next {DAYS_AHEAD} days: airlines sell no later flight.")
     return day.isoformat()
 
 
@@ -263,7 +475,7 @@ def _valid(name: str, value: object, today: date) -> Value:
     """The value in the form that the trip keeps, or the reason why it cannot have it."""
     if name in ("origin", "destination"):
         if not (city := known_city(str(value))):
-            raise Refused(f"I do not know a city with the name {str(value)[:40]}.")
+            raise Refused(_unknown(str(value)))
         return city[1]
     if name in ("date_from", "date_to"):
         return _day(value, today)

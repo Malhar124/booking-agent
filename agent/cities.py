@@ -6,6 +6,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from agent.dates import MONTHS, WEEKDAYS
+
 # Code -> the names, the official one first. Checked with the place service on 2026-12-17.
 NAMES = {
     # India
@@ -122,14 +124,14 @@ def known_city(said: str) -> tuple[str, str] | None:
     return KNOWN.get(plain(said))
 
 
-_NAME = "|".join(r"\W+".join(key.split()) for key in sorted(KNOWN, key=len, reverse=True))
-_NAME = rf"({_NAME})(?!\w)"
+CITY = "|".join(r"\W+".join(key.split()) for key in sorted(KNOWN, key=len, reverse=True))
+CITY = rf"({CITY})(?!\w)"
 WORDS_TOO = {"male", "la", "dc", "sf"}
 # "return from Goa" is no origin, and "change the departure city to Delhi" is no destination.
 FROM_TO = {
-    "origin_city": rf"(?<!return )(?<!back )\bfrom {_NAME}|\b{_NAME}(?: to |-)(?={_NAME})"
-    rf"|\b{_NAME} se\b",  # Hindi: "delhi se goa"
-    "destination_city": rf"(?<!city )\bto {_NAME}",
+    "origin_city": rf"(?<!return )(?<!back )\bfrom {CITY}|\b{CITY}(?: to |-)(?={CITY})"
+    rf"|\b{CITY} se\b",  # Hindi: "delhi se goa"
+    "destination_city": rf"(?<!city )\bto {CITY}",
 }
 
 
@@ -144,9 +146,54 @@ def said_cities(message: str) -> dict[str, str]:
     return found
 
 
+def legs(message: str) -> list[tuple[str, str]]:
+    """Each way that the message names: Delhi to Goa and Goa to Delhi for "Delhi-Goa-Delhi"."""
+    found = re.finditer(rf"\b{CITY}(?: to | se |-)(?={CITY})", message, re.IGNORECASE)
+    return [(m[1], m[2]) for m in found]
+
+
+def ends_in(message: str) -> set[str]:
+    """The official names of all cities from or to which the message goes. One trip has two."""
+    found = [m for p in FROM_TO.values() for m in re.finditer(p, message, re.IGNORECASE)]
+    return {known[1] for m in found if (known := known_city(m[1] or m[2] or m[4]))}
+
+
+# Words after "to", "in" and "from" that are no name of a city
+NO_CITY = (
+    "the an any my our your this that these those here there home somewhere anywhere some all both "
+    "now then today tonight tomorrow next last early late mid noon morning afternoon evening night "
+    "work office airport hotel hotels flight flights abroad beach beaches mountains hills sea "
+    "advance total general budget business economy first walking central city town downtown north "
+    "south east west old new me you us him her them where which what when one two three four five "
+    "six seven eight nine ten eleven twelve relax celebrate chill meet see visit enjoy attend "
+    "explore spend have stay get work party surf swim rest find book travel take eat shop watch "
+    "play learn join make show look check compare start leave return come reach fly"
+).split()
+_NEW = rf"(?!{CITY})(?!(?:{'|'.join([*NO_CITY, *MONTHS, *WEEKDAYS])})\b)(?P<name>[a-z]{{3,}})"
+# "Mumbai to Dubai", but not "a hotel in Goa to unwind"
+TO_NEW = re.compile(
+    rf"(?<!\bin )(?<!\bat )(?<!\bto )(?<!\bvisit )\b{CITY} to {_NEW}", re.IGNORECASE
+)
+GO_TO_NEW = re.compile(
+    rf"\b(?:go|going|fly|flying|travel|travelling|trip|flights?|tickets?) to {_NEW}", re.IGNORECASE
+)
+STAY_IN_NEW = re.compile(
+    rf"\b(?:hotels?|resorts?|hostels?|rooms?|stay|accommodation) in {_NEW}", re.IGNORECASE
+)
+FROM_NEW = re.compile(rf"\bfrom {_NEW}", re.IGNORECASE)
+
+
+def new_name(pattern: re.Pattern[str], message: str) -> tuple[str, str] | None:
+    """The name that the table does not have, and the known city before it (TO_NEW) or ""."""
+    if not (m := pattern.search(message)):
+        return None
+    both = re.match(r"[A-Z][a-z]+(?: [A-Z][a-z]+)+", message[m.start("name") :])  # "Abu Dhabi"
+    return both[0] if both else m["name"], m[1] if pattern is TO_NEW else ""
+
+
 def cities_in(message: str) -> list[str]:
     """Each city of the table in a text, in the words of the user, but not the one in "not Delhi".
     A short name that is also a word ("male", "la") counts only with a capital."""
-    found = re.finditer(rf"(?<!\w)(?<!not )(?<!except ){_NAME}", message, re.IGNORECASE)
+    found = re.finditer(rf"(?<!\w)(?<!not )(?<!except ){CITY}", message, re.IGNORECASE)
     said = [m[1] for m in found if m[1][0].isupper() or plain(m[1]) not in WORDS_TOO]
     return list(dict.fromkeys(said))
