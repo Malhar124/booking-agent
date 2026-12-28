@@ -46,8 +46,8 @@ also shows if the local model is ready (`"model": "ok"`).
 
 With `PLANNER=script`, the default, `agent/trip.py` reads the trip from the messages, `agent/script.py`
 searches, and `agent/verify.py` checks the plan against each limit. `agent/ledger.py` keeps each fact
-with its source, and `agent/audit.py` checks the text of the plan (ADR-020). The page is
-`desk/src/Desk.tsx`.
+with its source, and `agent/audit.py` takes out each sentence that no fact proves (ADR-020). The page
+is `desk/src/Desk.tsx`.
 The rest of this section is about `PLANNER=classic`.
 
 ```
@@ -118,8 +118,9 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
    local model picks the wish that goes first, and the answer names it. "Is there a cheaper one?"
    searches below the lowest price shown.
 
-- SchemaGate gets `options.cloud = false`, so booking values come from the cache or the local
-  model, never from the cloud path.
+- SchemaGate gets `options.cloud = false` and `options.use_cache = false`, so booking values come
+  from the local model only. Its cache keeps prompts for 24 hours, and a deleted trip must leave no
+  words there.
 - Sessions and turns are stored in SQLite (`data/agent.db`).
 - When Gemini answers a question, it sees the last six messages. The free tier lets Google use them
   to improve its products, so send test conversations only.

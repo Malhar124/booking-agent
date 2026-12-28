@@ -153,7 +153,8 @@ class Gate:
         return isinstance(health, dict) and health.get("worker") == "ok"
 
     async def json(self, prompt: str, schema: Json, max_tokens: int) -> tuple[Any, Json]:
-        options = {"max_tokens": max_tokens, "cloud": False}
+        # No cache: it keeps the prompt, so a deleted trip would leave its words there.
+        options = {"max_tokens": max_tokens, "cloud": False, "use_cache": False}
         body = {"prompt": prompt, "schema": schema, "options": options}
         try:
             async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:

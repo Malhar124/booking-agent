@@ -155,7 +155,7 @@ def test_search_matches_case_blind_and_shows_the_asked_date_and_count():
     assert search(pool, {"city": "Fremont"}) == []
 
 
-async def test_gate_keeps_requests_off_the_cloud_and_rejects_invalid_answers():
+async def test_gate_keeps_requests_off_the_cloud_and_the_cache_and_rejects_invalid_answers():
     sent = []
 
     def gateway(request):
@@ -165,7 +165,8 @@ async def test_gate_keeps_requests_off_the_cloud_and_rejects_invalid_answers():
 
     gate = Gate("http://gw", transport=httpx.MockTransport(gateway))
     out, _ = await gate.json("p", {"type": "object"}, 16)
-    assert out == {"domain": "hotel"} and sent[0]["options"]["cloud"] is False
+    assert out == {"domain": "hotel"}
+    assert (sent[0]["options"]["cloud"], sent[0]["options"]["use_cache"]) == (False, False)
     with pytest.raises(GateError):
         await gate.json("p", {"type": "object"}, 16)
 
