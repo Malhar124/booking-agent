@@ -5,6 +5,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       INFERENCE_BACKEND: fake
+    services:
+      postgres: # a new one for each run, only on this machine: it needs no password
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2 # no short tags since v8
@@ -14,6 +21,10 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy gateway agent --exclude tests
       - run: uv run pytest -q
+      # The same tests of the API again, on the database of the public address (ADR-026).
+      - run: uv run pytest -q agent/tests/test_api.py agent/tests/test_trips.py agent/tests/test_accounts.py agent/tests/test_db.py
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
   frontend:
     runs-on: ubuntu-latest
     steps:

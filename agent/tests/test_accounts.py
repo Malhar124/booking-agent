@@ -5,15 +5,16 @@ import json
 import re
 import sqlite3
 import threading
-from contextlib import closing
 from datetime import date
 
 import httpx
+import psycopg
 import pytest
 import structlog
 from pydantic import ValidationError
 
 from agent.api import AgentSettings
+from agent.tests.fixtures import break_, repair, rows
 from agent.tests.test_trips import FLIGHT, desk, run
 from bench.goals.world import World
 
@@ -51,13 +52,6 @@ def log_in(client, email) -> dict[str, str]:
     assert r.status_code == 200 and r.json() == {"email": email.strip().lower()}
     client.cookies.clear()
     return {"Cookie": r.headers["set-cookie"].split(";")[0]}
-
-
-def rows(tmp_path, query):
-    with closing(sqlite3.connect(tmp_path / "agent.db")) as db:
-        out = db.execute(query).fetchall()
-        db.commit()
-        return out
 
 
 def test_only_the_owner_can_read_change_or_delete_a_trip(client):
@@ -158,11 +152,11 @@ def test_a_deleted_account_leaves_nothing_of_the_user(client, tmp_path):
 def test_an_account_goes_with_all_its_trips_or_not_at_all(client, tmp_path):
     ann = log_in(client, "ann@example.com")
     run(client, FLIGHT, headers=ann)
-    rows(tmp_path, "CREATE TRIGGER t BEFORE DELETE ON facts BEGIN SELECT RAISE(ABORT, 'no'); END")
-    with pytest.raises(sqlite3.IntegrityError):
+    break_(tmp_path, "DELETE", "facts")
+    with pytest.raises((sqlite3.IntegrityError, psycopg.IntegrityError)):
         client.delete("/v1/agent/me", headers=ann)
     assert len(client.get("/v1/agent/trips", headers=ann).json()["trips"]) == 1
-    rows(tmp_path, "DROP TRIGGER t")
+    repair(tmp_path, "facts")
     assert client.delete("/v1/agent/me", headers=ann).status_code == 204
     assert client.get("/v1/agent/me", headers=ann).status_code == 401
 
@@ -198,7 +192,7 @@ def test_an_account_that_nobody_uses_is_forgotten(client, tmp_path):
     old = "'2020-01-01T00:00:00+00:00'"
     rows(tmp_path, f"UPDATE links SET expires = {old}")
     ann = "(SELECT id FROM users WHERE email = 'ann@example.com')"
-    rows(tmp_path, f"UPDATE browsers SET expires = {old} WHERE user = {ann}")
+    rows(tmp_path, f'UPDATE browsers SET expires = {old} WHERE "user" = {ann}')
     run(client, FLIGHT, headers=bob)  # each new run cleans
     assert rows(tmp_path, "SELECT email FROM users") == [("bob@example.com",)]
     assert rows(tmp_path, "SELECT * FROM links") == []

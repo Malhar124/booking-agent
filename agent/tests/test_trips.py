@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -13,7 +12,7 @@ import structlog
 from fastapi.testclient import TestClient
 
 from agent.api import RUN_S, AgentSettings, Running, create_app
-from agent.tests.fixtures import TRAVEL_DATASET, FakeGate, FakeGemma
+from agent.tests.fixtures import TRAVEL_DATASET, FakeGate, FakeGemma, rows
 from agent.travel import Travel
 from bench.goals.world import TODAY, World
 
@@ -447,11 +446,6 @@ def test_an_error_before_the_first_event_reaches_the_page(client, monkeypatch):
     monkeypatch.undo()
 
 
-def rows(tmp_path, query="SELECT * FROM facts"):
-    with sqlite3.connect(tmp_path / "agent.db") as db:
-        return db.execute(query).fetchall()
-
-
 def test_each_price_on_the_page_is_in_the_ledger(client, tmp_path):
     events = run(client, FLIGHT + ", with a hotel")
     tid, run_id = events[0]["trip_id"], events[0]["run_id"]
@@ -637,9 +631,9 @@ def test_a_real_answer_shows_the_airline_that_gives_no_price(tmp_path):
 def test_a_trip_that_was_saved_with_no_offers_keeps_its_hotel(client, tmp_path):
     events = run(client, FLIGHT + ", with a hotel")
     tid = events[0]["trip_id"]
-    with sqlite3.connect(tmp_path / "agent.db") as db:
-        db.execute("UPDATE sessions SET state = json_remove(state, '$.pool')")
-    db.close()
+    [(state,)] = rows(tmp_path, "SELECT state FROM sessions")
+    old = {k: v for k, v in json.loads(state).items() if k != "pool"}
+    rows(tmp_path, "UPDATE sessions SET state = ?", json.dumps(old))
     plan = about(client, tid, "live")["plan"]
     assert plan["hotel"]["option"] == events[-1]["plan"]["hotel"]["option"]
 

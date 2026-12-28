@@ -1,0 +1,146 @@
+"""What only a database that many servers share must do. The rest of the API: test_api, test_trips
+and test_accounts run on both databases."""
+
+import asyncio
+import json
+import traceback
+
+import httpx
+import psycopg
+import pytest
+
+from agent.db import NUL, Postgres
+from agent.tests.conftest import SERVER
+from agent.tests.fixtures import rows
+from agent.tests.test_accounts import log_in
+from agent.tests.test_trips import FLIGHT, desk, run
+from bench.goals.world import World
+
+shared = pytest.mark.skipif(not SERVER, reason="needs a Postgres in TEST_DATABASE_URL")
+
+
+@shared
+def test_a_trip_of_one_server_is_there_on_another_and_after_a_restart(tmp_path):
+    with desk(tmp_path) as one, desk(tmp_path) as two:
+        assert one.get("/healthz").json()["database"] == "postgres"
+        tid = run(one, FLIGHT)[0]["trip_id"]
+        there = two.get(f"/v1/agent/trips/{tid}").json()
+        assert there == one.get(f"/v1/agent/trips/{tid}").json() and there["plan"]
+        plan = run(two, "Now the hotel", tid)[-1]["plan"]
+        assert plan["hotel"]
+    with desk(tmp_path) as three:
+        assert three.get(f"/v1/agent/trips/{tid}").json()["plan"] == plan
+        assert three.delete(f"/v1/agent/sessions/{tid}").status_code == 204
+    for table in ("sessions", "turns", "facts"):
+        assert rows(tmp_path, f"SELECT * FROM {table}") == [], table
+
+
+@shared
+async def test_many_servers_start_together_and_count_the_credits_as_one(tmp_path):
+    """The free plan of HasData pays for all of them."""
+    apps = [desk(tmp_path, hasdata_daily_credits=100).app for _ in range(4)]
+    open_ = [app.router.lifespan_context(app) for app in apps]
+    await asyncio.gather(*[server.__aenter__() for server in open_])
+    paid = await asyncio.gather(*[app.state.spend(15) for app in apps * 5])
+    assert paid.count(True) == 6 and rows(tmp_path, "SELECT n FROM used") == [(90,)]
+    await asyncio.gather(*[server.__aexit__(None, None, None) for server in open_])
+
+
+@shared
+async def test_a_search_on_another_server_brings_no_deleted_account_back(tmp_path):
+    world, asked, go = World(), asyncio.Event(), asyncio.Event()
+
+    async def slow(request):
+        if request.url.path.endswith("/google/hotels"):
+            asked.set()
+            await go.wait()
+        return world.answer(request)
+
+    def http(app):
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        )
+
+    one = desk(tmp_path, httpx.MockTransport(slow), login="email").app
+    two = desk(tmp_path, login="email")
+    with two:
+        ann = log_in(two, "ann@example.com")
+        async with one.router.lifespan_context(one), http(one) as client:
+            body = {"message": FLIGHT + ", with a hotel"}
+            search = asyncio.create_task(client.post("/v1/agent/runs", json=body, headers=ann))
+            await asyncio.wait_for(asked.wait(), 5)
+            gone = await asyncio.to_thread(two.delete, "/v1/agent/me", headers=ann)
+            assert gone.status_code == 204
+            go.set()
+            assert "session_not_found" in (await search).text
+    for table in ("users", "browsers", "sessions", "turns", "facts"):
+        assert rows(tmp_path, f"SELECT * FROM {table}") == [], table
+
+
+@shared
+async def test_a_save_that_ends_in_the_middle_leaves_nothing_and_holds_nobody_up(database_url):
+    db = Postgres(database_url)
+    async with db.transaction() as one:
+        await one.execute("CREATE TABLE t (n INTEGER)")
+
+    async def leaves():
+        async with db.transaction() as one:
+            await one.execute("INSERT INTO t VALUES (?)", (1,))
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(leaves())
+    await asyncio.sleep(0.2)
+    task.cancel()
+    async with asyncio.timeout(5), db.transaction() as one:
+        assert await one.execute("SELECT * FROM t") == []
+
+
+@shared
+def test_the_schema_that_supabase_shows_to_the_internet_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", SERVER)  # the login of the dashboard: schema public
+    with pytest.raises(RuntimeError, match="supabase.sql"), desk(tmp_path):
+        pass
+    with psycopg.connect(SERVER) as server:
+        assert server.execute("SELECT to_regclass('public.sessions')").fetchone() == (None,)
+
+
+def test_a_database_that_does_not_answer_stops_the_start_and_hides_the_password(
+    tmp_path, monkeypatch, capfd
+):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://desk:hush-hush@127.0.0.1:1/postgres")
+    with pytest.raises(psycopg.OperationalError) as e, desk(tmp_path):
+        pass
+    assert "hush-hush" not in f"{e.value!r}{capfd.readouterr()}"
+
+
+async def test_a_log_that_prints_variables_does_not_print_the_password():
+    with pytest.raises(psycopg.OperationalError) as e:
+        await Postgres("postgresql://desk:hush-hush@127.0.0.1:1/postgres").execute("SELECT 1")
+    steps = [step.f_locals for step, _ in traceback.walk_tb(e.value.__traceback__)]
+    assert "hush-hush" not in str(steps) and e.value.__suppress_context__
+
+
+async def test_the_credits_of_a_month_have_a_limit_of_their_own(tmp_path):
+    app = desk(tmp_path, hasdata_daily_credits=100, hasdata_monthly_credits=40).app
+    async with app.router.lifespan_context(app):
+        assert [await app.state.spend(15) for _ in range(3)] == [True, True, False]
+        assert await app.state.spend(10)  # a refused search counted nothing
+
+
+def test_a_server_on_the_internet_must_prove_its_name():
+    far = "postgresql://desk:x@aws-1-ap-south-1.pooler.supabase.com:6543/postgres"
+    assert "sslmode=verify-full" in Postgres(far).address
+    assert Postgres(f"{far}?sslmode=require").address == f"{far}?sslmode=require"
+    assert "sslmode" not in Postgres("postgresql://desk@127.0.0.1/postgres").address
+
+
+def test_a_message_with_a_character_that_postgres_refuses_is_saved(tmp_path):
+    with desk(tmp_path) as client:
+        tid = run(client, FLIGHT + " \0 \\u0000")[0]["trip_id"]
+        assert [t["trip_id"] for t in client.get("/v1/agent/trips").json()["trips"]] == [tid]
+
+
+@pytest.mark.parametrize("text", ["a\0b", "a\\", "\\\0", "\\u0000", "\\\\u0000", '"\\"'])
+def test_json_stays_json_without_that_character(text):
+    clean = NUL.sub(lambda m: m[1] or "", json.dumps({"t": text}))
+    assert json.loads(clean) == {"t": text.replace("\0", "")}

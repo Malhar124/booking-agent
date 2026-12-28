@@ -3,6 +3,7 @@ aiosqlite
 fastapi
 httpx
 jsonschema
+psycopg[binary]
 pydantic-settings
 sse-starlette
 structlog

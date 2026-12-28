@@ -1,6 +1,7 @@
 import asyncio
 import gc
 import json
+import os
 import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
@@ -15,7 +16,7 @@ from agent.api import AgentSettings, create_app
 from agent.core import Gate
 from agent.dates import india_today
 from agent.llm import Reply
-from agent.tests.fixtures import DATASET, TRAVEL_DATASET, FakeGate, FakeGemma
+from agent.tests.fixtures import DATASET, TRAVEL_DATASET, FakeGate, FakeGemma, break_, rows
 
 FIND = {"cuisine": "Italian", "city": "San Jose"}
 
@@ -32,12 +33,20 @@ def desk(tmp_path, **settings) -> TestClient:
     } | settings  # the sample restaurants
     cfg = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **settings)
     client = TestClient(create_app(cfg, DATASET, gate, gemma), base_url="http://localhost")
-    client.db_path = cfg.agent_db_path
+    client.path = tmp_path
     return client
 
 
 @pytest.fixture
 def client(tmp_path):
+    with desk(tmp_path) as c:
+        yield c
+
+
+@pytest.fixture
+def on_file(tmp_path, monkeypatch):
+    """The database is a file, also in a run of the tests on Postgres."""
+    monkeypatch.setenv("DATABASE_URL", "")
     with desk(tmp_path) as c:
         yield c
 
@@ -91,6 +100,7 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "writer": "rules", "flights": "link", "hotels": "link"}
     health |= {"model": "ok", "planner": "classic", "login": "off", "contact": "", "keep_days": 30}
+    health["database"] = "postgres" if os.environ["DATABASE_URL"] else "sqlite"
     assert client.get("/healthz").json() == health
 
 
@@ -166,17 +176,12 @@ def test_the_gateway_gets_the_id_of_the_chat_request(tmp_path):
 
 
 def broken_for(client, message):
-    """The second write of a save fails for this message, as on a full disk."""
-    with sqlite3.connect(client.db_path) as db:
-        db.execute(
-            f"CREATE TRIGGER full BEFORE INSERT ON turns WHEN NEW.input = '{message}'"
-            " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
-        )
+    """The second write of a save fails for this message."""
+    break_(client.path, "INSERT", "turns", f"NEW.input = '{message}'")
 
 
 def count(client, table):
-    with sqlite3.connect(client.db_path) as db:
-        return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+    return rows(client.path, f"SELECT count(*) FROM {table}")[0][0]
 
 
 def test_a_turn_that_cannot_be_saved_gives_an_error_and_no_reply(client):
@@ -200,18 +205,21 @@ def test_the_reply_comes_after_the_save(client):
                 assert count(client, "sessions") == 1
 
 
-def test_a_program_that_reads_the_database_does_not_stop_a_save(client):
+def test_a_program_that_reads_the_file_does_not_stop_a_save(on_file):
+    client = on_file
     sid = chat(client, "Italian in San Jose")[-1]["session_id"]
-    with sqlite3.connect(client.db_path) as reader:
+    with sqlite3.connect(client.path / "agent.db") as reader:
         reader.execute("BEGIN")
         reader.execute("SELECT * FROM sessions").fetchone()
         r = client.post(f"/v1/agent/sessions/{sid}/select", json={"index": 0})
     assert r.status_code == 200
 
 
-def test_a_deleted_conversation_leaves_nothing_in_the_files(client):
+def test_a_deleted_conversation_leaves_nothing_in_the_files(on_file):
+    client = on_file
+
     def in_files(text):
-        return any(text in f.read_bytes() for f in client.db_path.parent.iterdir())
+        return any(text in f.read_bytes() for f in client.path.iterdir())
 
     sid = chat(client, "Italian in San Jose")[-1]["session_id"]
     other = chat(client, "hello")[-1]["session_id"]
@@ -226,9 +234,8 @@ def test_a_deleted_conversation_leaves_nothing_in_the_files(client):
 
 def test_conversations_are_deleted_after_the_time_limit(tmp_path):
     def age(days):
-        with sqlite3.connect(tmp_path / "agent.db") as db:
-            then = (datetime.now(UTC) - timedelta(days=days)).isoformat()
-            db.execute("UPDATE sessions SET updated = ?", (then,))
+        then = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+        rows(tmp_path, "UPDATE sessions SET updated = ?", then)
 
     with desk(tmp_path, keep_days=30) as client:
         chat(client, "old")
@@ -319,12 +326,10 @@ def test_paid_searches_have_a_daily_limit_that_a_restart_does_not_reset(tmp_path
     client, ask = hotel_app(tmp_path, calls, hasdata_daily_credits=20)
     with client:
         assert "no searches left for today" in ask("Denver")
-        with sqlite3.connect(tmp_path / "agent.db") as db:
-            db.execute("UPDATE used SET day = '2026-01-01'")  # a day goes by
+        rows(tmp_path, "UPDATE used SET day = '2026-01-01'")  # a day goes by
         assert "Bahia" in ask("Denver")
     assert calls == ["Boston", "Chicago", "Denver"]
-    with sqlite3.connect(tmp_path / "agent.db") as db:
-        assert db.execute("SELECT count(*) FROM used").fetchone() == (1,)  # no old days
+    assert rows(tmp_path, "SELECT count(*) FROM used") == [(1,)]  # no old days
 
 
 def test_a_trip_and_the_credits_use_the_day_in_india(tmp_path, monkeypatch):
@@ -335,8 +340,7 @@ def test_a_trip_and_the_credits_use_the_day_in_india(tmp_path, monkeypatch):
     with client:
         ask("Boston")
         assert client.app.state.travel.today is india_today
-        with sqlite3.connect(tmp_path / "agent.db") as db:
-            assert db.execute("SELECT DISTINCT day FROM used").fetchall() == [("2031-05-06",)]
+        assert rows(tmp_path, "SELECT DISTINCT day FROM used") == [("2031-05-06",)]
 
 
 def test_paid_searches_have_a_monthly_limit(tmp_path):
@@ -345,11 +349,9 @@ def test_paid_searches_have_a_monthly_limit(tmp_path):
     client, ask = hotel_app(tmp_path, calls, account, hasdata_monthly_credits=20)
     with client:
         assert "Bahia" in ask("Boston") and "Bahia" in ask("Chicago")
-        with sqlite3.connect(tmp_path / "agent.db") as db:
-            db.execute("UPDATE used SET day = substr(day, 1, 8) || '01'")  # a day of this month
+        rows(tmp_path, "UPDATE used SET day = substr(day, 1, 8) || '01'")  # a day of this month
         assert "no searches left for today or this month" in ask("Denver")
-        with sqlite3.connect(tmp_path / "agent.db") as db:
-            db.execute("UPDATE used SET day = '2026-01-01' WHERE n > 0")  # a month goes by
+        rows(tmp_path, "UPDATE used SET day = '2026-01-01' WHERE n > 0")  # a month goes by
         account["availableCredits"] = 1000
         assert "Bahia" in ask("Denver")
     assert calls == ["Boston", "Chicago", "Denver"]
@@ -391,8 +393,7 @@ def test_a_paid_search_waits_until_its_cost_is_known_to_fit(tmp_path, answer, wh
     with client:
         client.app.state.travel.transport = httpx.MockTransport(hasdata)
         assert why in chat(client, "Boston March 10th 3 nights")[-1]["text"]
-        with sqlite3.connect(tmp_path / "agent.db") as db:
-            assert db.execute("SELECT sum(n) FROM used").fetchone()[0] in (None, 0)
+        assert rows(tmp_path, "SELECT sum(n) FROM used")[0][0] in (None, 0)
     assert paid == []
 
 
@@ -437,18 +438,13 @@ async def test_a_failed_save_takes_nothing_from_another_session(tmp_path):
     settings = AgentSettings(_env_file=None, planner="classic", agent_db_path=tmp_path / "agent.db")
     app = create_app(settings, DATASET, FakeGate({}), FakeGemma(*[Reply("Hi!", 1)] * 20))
     async with app.router.lifespan_context(app):
-        with sqlite3.connect(settings.agent_db_path) as db:
-            db.execute(
-                "CREATE TRIGGER full BEFORE INSERT ON turns WHEN NEW.input = 'bad'"
-                " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
-            )
+        break_(tmp_path, "INSERT", "turns", "NEW.input = 'bad'")
         web = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=web, base_url="http://localhost") as http:
             chats = [{"message": m} for m in ["good", "bad"] * 10]
             answers = await asyncio.gather(*[http.post("/v1/agent/chat", json=c) for c in chats])
     replied = sum('"reply"' in r.text for r in answers)
-    with sqlite3.connect(settings.agent_db_path) as db:
-        saved = [db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES]
+    saved = [rows(tmp_path, f"SELECT count(*) FROM {t}")[0][0] for t in TABLES]
     assert replied == 10 and saved == [10, 10]
 
 
@@ -519,14 +515,11 @@ def test_one_user_on_one_computer_has_no_login_and_no_limit(tmp_path):
             chat(c, "hello")
 
 
-def test_a_database_from_before_the_users_opens_and_keeps_its_conversations(tmp_path):
+def test_a_file_from_before_the_users_opens_and_keeps_its_conversations(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
     with desk(tmp_path) as c:
         sid = chat(c, "hello")[-1]["session_id"]
-        path = c.db_path
-    db = sqlite3.connect(path)
-    db.execute("ALTER TABLE sessions DROP COLUMN user")
-    db.commit()
-    db.close()
+    rows(tmp_path, "ALTER TABLE sessions DROP COLUMN user")
     with desk(tmp_path) as c:
         assert c.get(f"/v1/agent/sessions/{sid}").status_code == 200
         chat(c, "hello", sid)

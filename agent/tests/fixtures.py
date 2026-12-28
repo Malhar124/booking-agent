@@ -1,10 +1,41 @@
 """A small service and dialogue in the SGD format, written by hand for the tests."""
 
+import os
+import sqlite3
+from contextlib import closing
 from typing import Any
+
+import psycopg
 
 from agent.core import GateError
 from agent.sgd import Dataset
 from agent.travel import Found
+
+
+def rows(tmp_path, query: str, *values: object) -> list[tuple[Any, ...]]:
+    """Run this in the database of the test, as another program."""
+    if url := os.environ["DATABASE_URL"]:
+        with psycopg.connect(url) as server:
+            answer = server.execute(query.replace("?", "%s"), values or None)
+            return answer.fetchall() if answer.description else []
+    with closing(sqlite3.connect(tmp_path / "agent.db")) as file, file:
+        return file.execute(query, values).fetchall()
+
+
+def break_(tmp_path, change: str, table: str, when: str = "1 = 1") -> None:
+    """From now on this change of a row fails, as on a full disk."""
+    trigger = f"CREATE TRIGGER broken BEFORE {change} ON {table} "
+    if os.environ["DATABASE_URL"]:
+        body = "BEGIN RAISE integrity_constraint_violation; END"
+        rows(tmp_path, f"CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS '{body}'")
+        rows(tmp_path, f"{trigger} FOR EACH ROW WHEN ({when}) EXECUTE FUNCTION no()")
+    else:
+        rows(tmp_path, f"{trigger} WHEN {when} BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+
+
+def repair(tmp_path, table: str) -> None:
+    on = f" ON {table}" if os.environ["DATABASE_URL"] else ""
+    rows(tmp_path, f"DROP TRIGGER broken{on}")
 
 
 def slot(name: str, values: list[str] | None = None) -> dict[str, Any]:

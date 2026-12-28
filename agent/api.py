@@ -19,7 +19,6 @@ from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
-import aiosqlite
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
@@ -31,6 +30,7 @@ from agent import accounts, ledger, sgd
 from agent.audit import clean as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.dates import india_today
+from agent.db import Database, open_database
 from agent.help import about_app
 from agent.llm import Gemma
 from agent.money import Currency
@@ -50,7 +50,7 @@ MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns k
 RUN_S = 100  # a run gives the plan that it has before the host ends it (vercel.json: 120 s)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
-  id TEXT PRIMARY KEY, state TEXT NOT NULL, updated TEXT NOT NULL
+  id TEXT PRIMARY KEY, state TEXT NOT NULL, updated TEXT NOT NULL, "user" TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS turns (
   id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, ts TEXT NOT NULL,
@@ -87,6 +87,7 @@ class AgentSettings(BaseSettings):
     gemma_model: str = "gemini-3.1-flash-lite"
     gateway_url: str = "http://127.0.0.1:8000"
     agent_db_path: Path = Path("data/agent.db")
+    database_url: SecretStr = SecretStr("")  # a Postgres in place of the file (deploy/README.md)
     keep_days: int = Field(30, ge=1)  # a conversation is deleted this long after its last turn
     # Where a user can write to. The page shows it. Empty: the page says that there is none.
     contact_email: str = Field("", pattern=rf"^$|{accounts.EMAIL}")
@@ -231,7 +232,6 @@ def create_app(
     locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
     running: dict[int, Running] = {}  # the ID of a run -> its Stop
     at_work: set[asyncio.Task[None]] = set()  # the loop itself keeps no reference to a task
-    writing = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -256,19 +256,11 @@ def create_app(
                 currency=CURRENCY,
                 topics=cfg.topics,
             )
-        cfg.agent_db_path.parent.mkdir(parents=True, exist_ok=True)
-        async with aiosqlite.connect(cfg.agent_db_path) as db:
-            await db.execute("PRAGMA journal_mode=WAL")  # a reader does not stop a save
-            await db.execute("PRAGMA secure_delete=ON")  # deleted text does not stay in the file
-            await db.executescript(SCHEMA + ledger.SCHEMA + accounts.SCHEMA)
-            async with db.execute("PRAGMA table_info(sessions)") as cur:
-                if "user" not in [column[1] async for column in cur]:  # from before the users
-                    await db.execute(
-                        "ALTER TABLE sessions ADD COLUMN user TEXT NOT NULL DEFAULT ''"
-                    )
-            app.state.db = db
-            async with transaction():
-                await forget_old()
+        schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA
+        url = cfg.database_url.get_secret_value()
+        async with open_database(url, cfg.agent_db_path, schema) as app.state.db:
+            async with app.state.db.transaction() as db:
+                await forget_old(db)
             yield
             for run in running.values():  # each one saves the plan that it has
                 run.stop.set()
@@ -308,12 +300,11 @@ def create_app(
         """Whose limits of the day count: of the user, or of the network when nobody has a name."""
         return user or network_of(request)
 
-    async def saved(sid: str, user: str) -> dict[str, Any] | None:
+    async def saved(sid: str, user: str, db: Database | None = None) -> dict[str, Any] | None:
         """What is saved under this ID, when it belongs to the user: a session or a trip."""
-        query = "SELECT state FROM sessions WHERE id = ? AND user = ?"
-        async with app.state.db.execute(query, (sid, user)) as cur:
-            row = await cur.fetchone()
-        return None if row is None else json.loads(row[0])
+        query = 'SELECT state FROM sessions WHERE id = ? AND "user" = ?'
+        rows = await (db or app.state.db).execute(query, (sid, user))
+        return json.loads(rows[0][0]) if rows else None
 
     def classic() -> Agent:
         agent: Agent | None = app.state.agent
@@ -327,8 +318,8 @@ def create_app(
             return None
         return classic().fit(State.model_validate(data))
 
-    async def get_trip(tid: str, user: str) -> TripState | None:
-        data = await saved(tid, user)
+    async def get_trip(tid: str, user: str, db: Database | None = None) -> TripState | None:
+        data = await saved(tid, user, db)
         return None if data is None or "trip" not in data else TripState.model_validate(data)
 
     async def need(sid: str, user: str) -> State:
@@ -337,55 +328,39 @@ def create_app(
             raise HTTPException(404, detail=NO_SESSION)
         return state
 
-    @asynccontextmanager
-    async def transaction() -> AsyncIterator[aiosqlite.Connection]:
-        """All of it is saved, or nothing. All sessions share one connection, so one at a time."""
-        async with writing:
-            try:
-                yield app.state.db
-                await app.state.db.commit()
-            except BaseException:  # also when the client leaves: no half of a turn
-                await app.state.db.rollback()
-                raise
-
-    async def forget(where: str, *values: str) -> None:
+    async def forget(db: Database, where: str, *values: str) -> None:
         """Delete conversations, in a transaction. `where` is text of this file, never input."""
-        db = app.state.db
         ids = f"SELECT id FROM sessions WHERE {where}"
         await db.execute(f"DELETE FROM turns WHERE session_id IN ({ids})", values)
         await db.execute(f"DELETE FROM facts WHERE trip_id IN ({ids})", values)
         await db.execute(f"DELETE FROM sessions WHERE {where}", values)
 
-    async def forget_old() -> None:
+    async def forget_old(db: Database) -> None:
         oldest = datetime.now(UTC) - timedelta(days=cfg.keep_days)
-        await forget("updated < ?", oldest.isoformat())
-        await accounts.forget_old(app.state.db)
-
-    async def wipe() -> None:
-        """Deleted text is also in the write-ahead log: empty it now."""
-        async with writing:
-            await app.state.db.execute_fetchall("PRAGMA wal_checkpoint(TRUNCATE)")
+        await forget(db, "updated < ?", oldest.isoformat())
+        await accounts.forget_old(db)
 
     async def claim(n: int, *limits: tuple[str, int, int | None]) -> bool:
         """Count n uses today of each (what, the most a day, the most a month). False, and nothing
         is counted, when one of them passes its limit."""
         day = india_today().isoformat()
-        async with transaction() as db:
+        async with app.state.db.transaction() as db:  # nobody else counts between these steps
             # Only the total of the credits counts for a month. The rest is about a person.
             old = "DELETE FROM used WHERE day < ? AND (day < ? OR what != 'credits')"
             await db.execute(old, (day, f"{day[:8]}01"))
             for what, limit, monthly in limits:
-                await db.execute("INSERT OR IGNORE INTO used VALUES (?, ?, 0)", (day, what))
-                done = await db.execute(
-                    "UPDATE used SET n = n + :n "
-                    "WHERE day = :day AND what = :what AND n + :n <= :limit "
-                    "AND (:monthly IS NULL OR :n + "
-                    "(SELECT sum(n) FROM used WHERE what = :what) <= :monthly)",
-                    {"n": n, "day": day, "what": what, "limit": limit, "monthly": monthly},
-                )
-                if done.rowcount != 1:
-                    await db.rollback()
+                query = "SELECT day, n FROM used WHERE what = ?"
+                used = dict(await db.execute(query, (what,)))
+                if used.get(day, 0) + n > limit:
                     return False
+                if monthly is not None and sum(used.values()) + n > monthly:
+                    return False
+            for what, _, _ in limits:
+                await db.execute(
+                    "INSERT INTO used VALUES (?, ?, ?) "
+                    "ON CONFLICT (day, what) DO UPDATE SET n = used.n + excluded.n",
+                    (day, what, n),
+                )
         return True
 
     async def spend(credits: int) -> bool:
@@ -401,10 +376,10 @@ def create_app(
         if who and not await claim(1, (f"messages of {who}", most, None)):
             raise _error(429, "daily_limit", f"You sent {most} messages today. Come back tomorrow.")
 
-    async def keep(db: aiosqlite.Connection, sid: str, user: str, state: BaseModel) -> None:
+    async def keep(db: Database, sid: str, user: str, state: BaseModel) -> None:
         """Save a session or a trip, in a transaction."""
         await db.execute(
-            "INSERT INTO sessions (id, user, state, updated) VALUES (?, ?, ?, ?) "
+            'INSERT INTO sessions (id, "user", state, updated) VALUES (?, ?, ?, ?) '
             "ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated = excluded.updated",
             (sid, user, state.model_dump_json(), datetime.now(UTC).isoformat()),
         )
@@ -414,13 +389,13 @@ def create_app(
     ) -> None:
         state.history = state.history[-MAX_HISTORY:]
         now = datetime.now(UTC).isoformat()
-        async with transaction() as db:
+        async with app.state.db.transaction() as db:
             await keep(db, sid, user, state)
             await db.execute(
                 "INSERT INTO turns (session_id, ts, kind, input, events) VALUES (?, ?, ?, ?, ?)",
                 (sid, now, kind, given, json.dumps(events, ensure_ascii=False)),
             )
-            await forget_old()
+            await forget_old(db)
 
     @app.post(
         "/v1/agent/chat",
@@ -479,8 +454,8 @@ def create_app(
 
     # --- Trips: one run finds a whole plan ----------------------------------------------------
 
-    async def need_trip(tid: str, user: str) -> TripState:
-        if state := await get_trip(tid, user):
+    async def need_trip(tid: str, user: str, db: Database | None = None) -> TripState:
+        if state := await get_trip(tid, user, db):
             return state
         raise _error(404, "trip_not_found", "no such trip: start a new request")
 
@@ -607,15 +582,14 @@ def create_app(
                 out.put_nowait(("error", NO_SESSION))
                 return
             state = state or TripState()
-            async with transaction() as db:
+            async with app.state.db.transaction() as db:
                 await keep(db, tid, user, state)
-                row = await db.execute(
+                [(run_id,)] = await db.execute(
                     "INSERT INTO turns (session_id, ts, kind, input, events) "
-                    "VALUES (?, ?, 'run', ?, '[]')",
+                    "VALUES (?, ?, 'run', ?, '[]') RETURNING id",
                     (tid, datetime.now(UTC).isoformat(), req.message or said),
                 )
-                run_id = int(row.lastrowid or 0)
-                await forget_old()
+                await forget_old(db)
             running[run_id] = run
             queue: asyncio.Queue[Event | None] = asyncio.Queue()
             tools = Tools(app.state.travel, state.trip, queue.put_nowait, run.stop)
@@ -638,12 +612,12 @@ def create_app(
                         new = {i: o for i, o in tools.offers.items() if written.get(i) is not o}
                         facts = [(tid, run_id, *f) for f in ledger.facts_of(new)]
                         written |= new
-                        async with transaction() as db:
-                            if await saved(tid, user) is None:  # its account was deleted
+                        async with app.state.db.transaction() as db:
+                            if await saved(tid, user, db) is None:  # its account was deleted
                                 out.put_nowait(("error", NO_SESSION))
                                 return
                             await keep(db, tid, user, state)
-                            await db.executemany(ledger.INSERT, facts)
+                            await ledger.save(db, facts)
                             await db.execute(
                                 "UPDATE turns SET events = ? WHERE id = ?",
                                 (json.dumps(events, ensure_ascii=False), run_id),
@@ -688,16 +662,16 @@ def create_app(
     @app.get("/v1/agent/trips", response_model=TripList)
     async def trips(user: str = Depends(user_of)) -> TripList:
         """The trips of this user, the newest first. shortcut: the last 20, with no next page."""
+        db = app.state.db
+        found = f"CAST(state AS {db.json}) ->> 'trip'"
         query = (
-            "SELECT id, json_extract(state, '$.trip'), updated FROM sessions "
-            "WHERE user = ? AND json_extract(state, '$.trip') IS NOT NULL "
-            "ORDER BY updated DESC LIMIT 20"
+            f"SELECT id, {found}, updated FROM sessions "
+            f'WHERE "user" = ? AND {found} IS NOT NULL ORDER BY updated DESC LIMIT 20'
         )
-        async with app.state.db.execute(query, (user,)) as cur:
-            rows = [
-                TripRow(trip_id=row[0], trip=Trip.model_validate_json(row[1]), updated=row[2])
-                async for row in cur
-            ]
+        rows = [
+            TripRow(trip_id=tid, trip=Trip.model_validate_json(trip), updated=updated)
+            for tid, trip, updated in await db.execute(query, (user,))
+        ]
         return TripList(trips=rows)
 
     @app.get("/v1/agent/trips/{tid}", response_model=TripView)
@@ -706,11 +680,10 @@ def create_app(
         busy = any(r.trip_id == tid for r in running.values())
         state = await need_trip(tid, user)
         query = "SELECT id, input, events FROM turns WHERE session_id = ? ORDER BY id"
-        async with app.state.db.execute(query, (tid,)) as cur:
-            runs = [
-                {"run_id": row[0], "input": row[1], "events": json.loads(row[2])}
-                async for row in cur
-            ]
+        runs = [
+            {"run_id": run_id, "input": said, "events": json.loads(events)}
+            for run_id, said, events in await app.state.db.execute(query, (tid,))
+        ]
         return TripView(trip_id=tid, runs=runs, busy=busy, **state.model_dump(exclude={"pool"}))
 
     @app.patch("/v1/agent/trips/{tid}", response_model=TripView)
@@ -718,8 +691,8 @@ def create_app(
         """Change or remove one field, with no model call. It stops a run that is busy."""
         await need_trip(tid, user)
         stop_runs(tid, user)
-        async with turns_of(tid), transaction() as db:
-            state = await need_trip(tid, user)
+        async with turns_of(tid), app.state.db.transaction() as db:
+            state = await need_trip(tid, user, db)
             try:
                 state.trip = change(state.trip, req.field, req.value, app.state.travel.today())
             except Refused as e:
@@ -738,9 +711,9 @@ def create_app(
         the session of another user, which stays."""
         stop_runs(sid, user)
         async with turns_of(sid):
-            async with transaction():
-                await forget("id = ? AND user = ?", sid, user)
-            await wipe()
+            async with app.state.db.transaction() as db:
+                await forget(db, 'id = ? AND "user" = ?', sid, user)
+            await app.state.db.wipe()
 
     @app.post("/v1/agent/sessions/{sid}/select")
     async def select(
@@ -780,7 +753,7 @@ def create_app(
             *([(f"links from {network}", accounts.LINKS_FROM, None)] if network else []),
         ):
             raise _error(429, "too_many_links", "You asked for too many links today.")
-        async with transaction() as db:
+        async with app.state.db.transaction() as db:
             await accounts.forget_old(db)
             key = await accounts.new_link(db, req.email)
         accounts.send(cfg.public_url.rstrip("/"), key)
@@ -789,7 +762,7 @@ def create_app(
     async def confirm_login(req: LinkRequest, response: Response) -> Account:
         """The link opens the page, and the page sends this when the user presses. So a program
         that opens each link of an email does not use it up."""
-        async with transaction() as db:
+        async with app.state.db.transaction() as db:
             done = await accounts.use_link(db, req.token)
         if done is None:
             raise _error(401, "old_link", "This link is old or was used. Ask for a new one.")
@@ -806,7 +779,7 @@ def create_app(
 
     @app.post("/v1/agent/logout", status_code=204, dependencies=[Depends(login_on)])
     async def logout(request: Request, response: Response, user: str = Depends(user_of)) -> None:
-        async with transaction() as db:
+        async with app.state.db.transaction() as db:
             await accounts.log_out(db, request.cookies[accounts.COOKIE])
         response.delete_cookie(accounts.COOKIE)
 
@@ -817,13 +790,13 @@ def create_app(
     @app.delete("/v1/agent/me", status_code=204, dependencies=[Depends(login_on)])
     async def delete_me(response: Response, user: str = Depends(user_of)) -> None:
         """The account and all its trips, or nothing. The counts of today stay, with no address."""
-        async with transaction() as db:
+        async with app.state.db.transaction() as db:
             await accounts.remove(db, user)
-            await forget("user = ?", user)
+            await forget(db, '"user" = ?', user)
         for run in running.values():  # it finds no trip to save, and ends
             if run.user == user:
                 run.stop.set()
-        await wipe()
+        await app.state.db.wipe()
         response.delete_cookie(accounts.COOKIE)
 
     @app.get("/healthz")
@@ -837,6 +810,7 @@ def create_app(
             "hotels": hasdata,
             "planner": cfg.planner,
             "login": cfg.login,
+            "database": app.state.db.name,
             "contact": cfg.contact_email,
             "keep_days": cfg.keep_days,
             "model": "ok" if not agent or await agent.gate.ready() else "down",

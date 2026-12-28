@@ -16,7 +16,8 @@ PAGE = Path(__file__).parents[2] / "desk" / "dist"
 
 if __name__ == "__main__":
     travel = Travel("token", "key", World().transport, lambda: TODAY, currency="INR", region="in")
-    settings = AgentSettings(_env_file=None, agent_db_path=Path(tempfile.mkdtemp()) / "agent.db")
+    file = Path(tempfile.mkdtemp()) / "agent.db"
+    settings = AgentSettings(_env_file=None, agent_db_path=file, database_url="")
     app = create_app(settings, travel=travel)
     app.mount("/", StaticFiles(directory=PAGE, html=True))
     uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
