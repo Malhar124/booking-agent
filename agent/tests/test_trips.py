@@ -127,6 +127,35 @@ def test_what_matters_to_the_user_changes_the_best_plan_and_costs_no_credits(cli
     assert r.status_code == 422
 
 
+def test_a_refused_part_of_a_message_costs_no_credits_and_says_why(client):
+    asked = run(client, "Delhi to Goa on 5 March 2029 for 12 people, with a hotel for 3 nights")
+    assert [e["type"] for e in asked] == ["trip", "question"]
+    assert asked[-1]["field"] == "date"
+    assert "in the next 330 days" in asked[-1]["text"]
+    assert "from 1 to 9 for the travellers" in asked[-1]["text"]
+    assert asked[-1]["text"].endswith("do you want to leave?")
+    assert client.world.credits == 0
+    tid = asked[0]["trip_id"]
+    # what the message said rightly is kept, and the answer to the question finishes the trip
+    plan = run(client, "18/01/2027", tid)[-1]
+    assert (plan["type"], plan["plan"]["flight"]["day"]) == ("plan", "2027-01-18")
+
+    paid = client.world.credits
+    again = run(client, "Make it 12 people", tid)
+    assert (again[-1]["type"], again[-1]["field"]) == ("question", None)
+    assert again[-1]["text"] == "Give a number from 1 to 9 for the travellers."
+    assert client.world.credits == paid
+    assert client.get(f"/v1/agent/trips/{tid}").json()["plan"] == plan["plan"]
+
+
+def test_an_unknown_city_is_named_in_the_question(client):
+    asked = run(client, "Mumbai to Dubai on January 14th")
+    assert asked[-1]["field"] == "destination"
+    assert asked[-1]["text"].startswith("I do not know a city with the name Dubai.")
+    again = run(client, "Coorg", asked[0]["trip_id"])
+    assert again[-1]["text"].startswith("I do not know a city with the name Coorg.")
+
+
 def test_a_message_with_nothing_new_searches_nothing(client):
     tid = run(client, FLIGHT)[0]["trip_id"]
     events = run(client, "Thank you, that is nice", tid)

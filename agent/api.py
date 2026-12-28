@@ -32,10 +32,10 @@ from agent.audit import check as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.llm import Gemma
 from agent.money import Currency
-from agent.script import Script, check_live
+from agent.script import QUESTIONS, Script, check_live
 from agent.tools import RUN_CREDITS, Stopped, Tools
 from agent.travel import Offer, Travel
-from agent.trip import Refused, Trip, TripField, change, cheaper, read
+from agent.trip import Refused, Trip, TripField, change, cheaper, missing, understand
 from agent.verify import Plan
 from agent.words import asks_cheaper
 from gateway.middleware import LOCAL_HOSTS, install
@@ -454,13 +454,17 @@ def create_app(
 
     async def work(state: TripState, message: str | None, tools: Tools) -> Event:
         """The last event of a run: a question or a plan."""
-        before = state.trip
+        before, refused = state.trip, list[str]()
         if message:
-            state.trip = read(message, before, tools.travel.today(), state.asked)
+            state.trip, refused = understand(message, before, tools.travel.today(), state.asked)
             if state.plan and state.plan.price and asks_cheaper(message):
                 state.trip = cheaper(state.trip, state.plan.price, message)
         state.asked, tools.trip = None, state.trip
         tools.emit({"type": "trip", "trip": state.trip.model_dump(exclude_none=True)})
+        if refused:  # a search for a part of the message can cost credits for the wrong trip
+            state.asked = missing(state.trip)
+            text = [*refused, QUESTIONS[state.asked]] if state.asked else refused
+            return {"type": "question", "field": state.asked, "text": " ".join(text)}
         if message and state.plan and state.trip == before:
             return {"type": "question", "field": None, "text": NOTHING_NEW}
         script = Script(tools)
