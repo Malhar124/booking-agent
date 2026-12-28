@@ -144,7 +144,6 @@ export function Info({ page, health }: { page: Page; health: Health | null | und
     <>
       <WorldMap domain="flight" known={{}} searching={false} panel={panel} />
       <Panel
-        key={page} // each page opens at its start
         at={panel}
         keys={
           <a href="#" className={TEXT_KEY}>

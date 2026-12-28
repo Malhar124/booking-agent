@@ -39,7 +39,7 @@ export default function App() {
   }, [accounts]);
 
   // The pages describe the planner of today, not the agent of before.
-  if (page && health?.planner !== "classic") return <Info page={page} health={health} />;
+  if (page && health?.planner !== "classic") return <Info key={page} page={page} health={health} />;
   // Which page it is: no trip page that goes away again, with the words that were typed in it.
   if (health === undefined || (accounts && email === undefined && !token)) {
     return <p className="p-edge">Connecting to the agent</p>;
