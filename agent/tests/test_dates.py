@@ -27,13 +27,33 @@ TODAY = date(2026, 12, 15)  # a Tuesday
         ("this Tuesday", "2026-12-15"),
         ("Tuesday", "2026-12-22"),  # said on a Tuesday: next week
         ("2027-04-01", "2027-04-01"),
+        # the forms of India: the day is first
+        ("10/02/2027", "2027-02-10"),
+        ("10-2-2027", "2027-02-10"),
+        ("10.02.27", "2027-02-10"),
+        ("10/2", "2027-02-10"),
+        ("on 5/1", "2027-01-05"),
+        ("14-Jan-2027", "2027-01-14"),
+        ("14jan", "2027-01-14"),
+        ("4 Sept", "2027-09-04"),
+        ("10 Jan 20000 budget", "2027-01-10"),  # a price is no year
+        # a number with nothing else
+        ("21", "2026-12-21"),
+        ("on the 21.", "2026-12-21"),
     ],
 )
 def test_a_said_date_becomes_the_next_matching_day(said, iso):
     assert to_date(said, TODAY) == iso
 
 
-@pytest.mark.parametrize("said", ["soon", "February 30", "the 32nd", "", "2026-02-30"])
+@pytest.mark.parametrize(
+    "said",
+    [
+        *("soon", "February 30", "the 32nd", "", "2026-02-30", "31/04/2027", "14/13"),
+        # a number that is no day
+        *("in 2 weeks", "after 10 days", "we are 4", "24/7", "rated 4/5", "the 2nd week"),
+    ],
+)
 def test_a_date_that_cannot_be_read_is_none(said):
     assert to_date(said, TODAY) is None
 
@@ -154,6 +174,38 @@ def test_a_date_is_written_in_the_form_that_is_read(day, said):
         ("Make it 4 nights", (None, None, 4)),
         ("I may go to Goa", (None, None, None)),
         ("January 14 and 2 people", ("2027-01-14", "2027-01-14", None)),
+        # in numbers, the day first
+        ("Delhi to Goa on 10/02/2027", ("2027-02-10", "2027-02-10", None)),
+        ("Goa 10/2 to 14/2", ("2027-02-10", "2027-02-10", 4)),
+        ("Goa 10 to 14/02/2027", ("2027-02-10", "2027-02-10", 4)),
+        ("10/02/2027-14/02/2027", ("2027-02-10", "2027-02-10", 4)),
+        ("a hotel rated 4/5 with 24/7 wifi", (None, None, None)),
+        ("28 jan-2 feb", ("2027-01-28", "2027-01-28", 5)),
+        ("5 feb 3 pm", ("2027-02-05", "2027-02-05", None)),
+        # from today
+        ("Delhi to Goa in 2 weeks", ("2026-12-29", "2026-12-29", None)),
+        ("in 10 days for 3 nights", ("2026-12-25", "2026-12-25", 3)),
+        ("after 10 days", ("2026-12-25", "2026-12-25", None)),
+        ("a week from now", ("2026-12-22", "2026-12-22", None)),
+        ("14 January, return after 4 days", ("2027-01-14", "2027-01-14", 4)),
+        ("tomorrow, and after 4 days we come back", ("2026-12-16", "2026-12-16", 4)),
+        # a month with its year, or from today
+        ("in January 2027", ("2027-01-01", "2027-01-31", None)),
+        ("in March 2028", ("2028-03-01", "2028-03-31", None)),
+        ("in January 45000 budget", ("2027-01-01", "2027-01-31", None)),
+        ("next month", ("2027-01-01", "2027-01-31", None)),
+        ("this month", ("2026-12-15", "2026-12-31", None)),
+        ("the 2nd week of next month", ("2027-01-08", "2027-01-14", None)),
+        ("early December", ("2027-12-01", "2027-12-07", None)),  # this one is past
+        # a day that does not exist is not the whole month
+        ("Delhi to Goa on 31 April", (None, None, None)),
+        ("for twelve nights in May", ("2027-05-01", "2027-05-31", 12)),
+        ("120 nights", (None, None, 120)),  # the trip refuses it
+        ("a hotel under 6000 a night", (None, None, None)),
+        ("two weeks from 5 March", ("2027-03-05", "2027-03-05", 14)),
+        ("I may fly in January", ("2027-01-01", "2027-01-31", None)),
+        ("some time within 2 weeks", (None, None, None)),
+        ("in the next 10 days", (None, None, None)),
     ],
 )
 def test_the_days_of_a_trip(said, days):
