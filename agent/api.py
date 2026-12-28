@@ -31,6 +31,7 @@ from agent import accounts, ledger, sgd
 from agent.audit import clean as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.dates import india_today
+from agent.help import about_app
 from agent.llm import Gemma
 from agent.money import Currency
 from agent.script import QUESTIONS, Script, check_live
@@ -493,6 +494,13 @@ def create_app(
             state.trip, refused = understand(message, before, tools.travel.today(), state.asked)
             if state.plan and state.plan.price and asks_cheaper(message):
                 state.trip = cheaper(state.trip, state.plan.price, message)
+        # "What do you do with my data?" looks like a wish: with a "?" only the rest counts
+        rest = {"prefer": before.prefer} if message and "?" in message else {}
+        about = about_app(message, cfg.keep_days) if message else None
+        if about and state.trip.model_copy(update=rest) == before:
+            state.trip, state.asked = before, missing(before)
+            ask = f" {QUESTIONS[state.asked]}" if state.asked else ""
+            return {"type": "question", "field": state.asked, "text": about + ask}
         state.asked, tools.trip = None, state.trip
         tools.emit({"type": "trip", "trip": state.trip.model_dump(exclude_none=True)})
         if refused:  # a search for a part of the message can cost credits for the wrong trip

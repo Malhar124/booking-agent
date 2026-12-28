@@ -315,6 +315,8 @@ CHECKED = WISHES | {
 # What users say, and the word that an amenity has for it.
 AMENITY = {"gym": "fitness", "swim": "pool", "dog": "pet", "cat": "pet", "child": "kid"}
 AMENITY |= {"children": "kid", "families": "kid", "family": "kid", "wheelchair": "accessible"}
+# No amenity of a hotel proves these: "Luggage storage" is no bag on the flight.
+AMENITY |= dict.fromkeys("bag bags baggage luggage cab taxi insurance smoking non".split(), "(?!)")
 AMENITY |= {"wifi": "wi-?fi", "beachside": "beach", "beachfront": "beach", "seaside": "beach"}
 
 

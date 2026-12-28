@@ -86,6 +86,8 @@ NAMES = {
     "VGA": "Vijayawada",
     "VNS": "Varanasi, Banaras, Benares, Kashi",
     "VTZ": "Visakhapatnam, Vizag",
+    "GAY": "Gaya",
+    "PGH": "Pantnagar",
     # Short and old names elsewhere
     "BJS": "Beijing, Peking",
     "DPS": "Denpasar (Bali), Denpasar, Bali",
@@ -114,6 +116,44 @@ KNOWN = {
     for code, names in NAMES.items()
     for name in names.split(", ")
 }
+# Places that people name, with no airport of their own for most flights: where the flight goes. The
+# plan says it. Most are the nearest city of the table (GeoNames, 2026-12-28).
+TOWNS = {
+    "BDQ": "Kevadia",
+    "BHO": "Pachmarhi",
+    "BOM": "Alibaug, Alibag, Matheran",
+    "CCJ": "Wayanad",
+    "CCU": "Digha",
+    "CJB": "Ooty",
+    "CNN": "Coorg, Kodagu, Madikeri",
+    "COK": "Munnar, Alleppey, Alappuzha, Kumarakom, Thekkady",
+    "DED": "Rishikesh, Haridwar, Mussoorie, Lansdowne",
+    "DEL": "Mathura, Vrindavan",
+    "DHM": "McLeod Ganj, Dalhousie",
+    "GAY": "Bodh Gaya, Bodhgaya",
+    "GOI": "Gokarna, Malvan",
+    "HBX": "Hampi, Hospet",
+    "IDR": "Ujjain",
+    "IXB": "Darjeeling, Gangtok, Kalimpong, Pelling",
+    "IXC": "Kasauli",
+    "IXE": "Udupi, Chikmagalur, Chikkamagaluru",
+    "IXM": "Kodaikanal, Rameswaram, Rameshwaram",
+    "JAI": "Pushkar, Ajmer, Ranthambore, Sawai Madhopur",
+    "JGA": "Dwarka",
+    "KUU": "Manali, Kasol",
+    "MAA": "Mahabalipuram",
+    "PGH": "Nainital, Jim Corbett, Ramnagar, Almora, Mukteshwar",
+    "PNQ": "Lonavala, Khandala, Mahabaleshwar, Panchgani, Lavasa",
+    "SXR": "Gulmarg, Pahalgam, Sonamarg, Sonmarg",
+    "TRV": "Kovalam, Varkala, Kanyakumari",
+    "UDR": "Mount Abu",
+}
+AIRPORT_OF = {
+    plain(town): KNOWN[plain(NAMES[code].split(", ")[0])]
+    for code, towns in TOWNS.items()
+    for town in towns.split(", ")
+}
+KNOWN |= AIRPORT_OF
 
 
 def known_city(said: str) -> tuple[str, str] | None:
@@ -144,6 +184,32 @@ def said_cities(message: str) -> dict[str, str]:
         if len(said) == 1:
             found[slot] = next(iter(said))
     return found
+
+
+# A city that is no end of the trip: "I live in Pune", "instead of Goa"
+ASIDE = (
+    r"\b(?:live|living|based|am|are|i'm|we're|instead of|rather than|than|like)"
+    rf"(?: in| at| near)? {CITY}"
+)
+VIA = rf"\b(?:via|through|(?:layovers?|stops?|stopovers?|change) (?:in|at)) {CITY}"
+
+
+def ways_through(message: str) -> list[str]:
+    """ "via Mumbai", in the words of the user. No source says where a flight stops."""
+    out = []
+    for m in re.finditer(VIA, message, re.IGNORECASE):
+        no = re.search(
+            r"(?:\b(?:no|not|avoid|without)|n't)\b[^.,;!?]*$", message[: m.start()], re.I
+        )
+        out.append(f"not {m[0]}" if no else m[0])
+    return out
+
+
+def left_out(message: str, *ends: str) -> list[str]:
+    """The cities of a message that are not one of `ends`: by their airport, so Panjim is Goa."""
+    codes = {known[0] for end in ends if (known := known_city(end))}
+    text = re.sub(f"{ASIDE}|{VIA}", " ", message, flags=re.IGNORECASE)
+    return [c for c in cities_in(text) if KNOWN[plain(c)][0] not in codes]
 
 
 def legs(message: str) -> list[tuple[str, str]]:

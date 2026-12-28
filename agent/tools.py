@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any, TypeVar
 
 from agent import india
+from agent.cities import AIRPORT_OF, plain
 from agent.solver import solve
 from agent.travel import (
     AVIASALES,
@@ -421,8 +422,8 @@ class Tools:
         for plan in (got.best, *got.others):
             plan.limits = sorted(self.limits)
             self.name_sources(plan)
-            if part := plan.flight or plan.hotel:
-                plan.tips = self._tips(part.day)
+            part = plan.flight or plan.hotel
+            plan.tips = self._airports() + (self._tips(part.day) if part else [])
         got.best.others, got.best.trades, got.best.ways = got.others, got.trades, got.ways
         return got.best
 
@@ -433,6 +434,17 @@ class Tools:
         plan.checked = [name for name, answered in self.sources.items() if answered]
         silent = [name for name, answered in self.sources.items() if not answered]
         plan.unchecked = [*silent, *sites, "the MakeMyTrip site"]
+
+    def _airports(self) -> list[str]:
+        """Where the flight goes for a town with no airport."""
+        ends = [str(f.value) for f in (self.trip.origin, self.trip.destination) if f]
+        if not self.trip.wants_flight:
+            return []
+        return [
+            f"The flight for {end} goes to {AIRPORT_OF[plain(end)][1]}."
+            for end in ends
+            if plain(end) in AIRPORT_OF
+        ]
 
     def _tips(self, day: str) -> list[str]:
         """What a traveller in India wants to know about the days, and that code can prove."""

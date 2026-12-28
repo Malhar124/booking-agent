@@ -19,7 +19,7 @@ MONTHS["sept"] = 9
 WEEKDAYS = [d.lower() for d in calendar.day_name]
 HOURS = "one two three four five six seven eight nine ten eleven twelve".split()
 COUNTS = HOURS
-UNIT = r"\s+(?:nights?|days?|rooms?|people|persons?|adults?|passengers?|tickets?)$"
+UNIT = r"\s+(?:nights?|days?|din|raat(?:en)?|rooms?|people|persons?|adults?|passengers?|tickets?)$"
 # ASCII letters only: with re.I, "i" also matches the Turkish "\u0130", which MONTHS does not have
 MONTH = rf"(?a:{'|'.join(sorted(MONTHS, key=len, reverse=True))})"
 DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
@@ -151,8 +151,10 @@ IN_MONTH = re.compile(
 SOON = rf"\b(?:day after tomorrow|tomorrow|today|tonight|(?:this )?(?:{'|'.join(WEEKDAYS)}))\b"
 SOME = rf"(\d{{1,3}}|an?|{'|'.join(COUNTS)})"
 # "a week", but not "a night": that is a price for each night. "In the next 2 weeks" is no stay.
+# "din" and "raat" are Hindi for day and night.
 NIGHTS = re.compile(
-    rf"(?<!next )(?<!within )\b(?:(?!an? ){SOME}[- ](?:nights?|days?)|{SOME} weeks?)\b"
+    rf"(?<!next )(?<!within )\b(?:(?!an? ){SOME}[- ](?:nights?|days?|din|raat(?:en)?)"
+    rf"|{SOME} weeks?)\b"
 )
 FROM_NOW = re.compile(
     rf"\b(?:in|after) {SOME} (day|week)s?\b|\b{SOME} (day|week)s? from (?:now|today)\b"
@@ -160,7 +162,7 @@ FROM_NOW = re.compile(
 # "return after 4 days" is about the end of the trip; "a return trip in 4 days" is not
 GOES_BACK = r"\b(?:return(?! (?:trip|tickets?|flights?|journey)\b)|back\b|come home\b)"
 # "21st january 2 nights" has one day, not two
-COUNTED = "nights?|days?|stars?|pax|people|persons?|adults?|of us"
+COUNTED = "nights?|days?|din|raat(?:en)?|stars?|pax|people|persons?|adults?|log|of us"
 NO_DAY = rf"\b(?:\d{{1,2}}|{'|'.join(COUNTS)})[- ]?(?:{COUNTED})\b"
 A_CHOICE = r"\b(?:between|any ?time|sometime|any day|flexible)\b"
 

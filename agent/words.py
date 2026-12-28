@@ -315,6 +315,18 @@ WISH_SAID = re.compile(
     r"|(?:beach|pool|spa|gym)(?= (?:hotels?|resorts?|stay)\b))",
     re.I,
 )
+# BookingDesk also takes a thing with no "with" before it ("I need parking", "no smoking rooms").
+# The other agent does not: there, "does it have parking?" is a question about a result.
+THING = (
+    r"(?:an? )?(?:free |private |swimming |infinity |rooftop |heated |airport )?(?:pool|gym|spa"
+    r"|breakfast|parking|balcony|sauna|jacuzzi|bath ?tub|kitchen(?:ette)?|elevator|room service"
+    r"|cancellation|(?:sea|ocean|mountain|lake|river|valley)[- ](?:view|facing)|cab|taxi|transfer"
+    r"|pick-?up|shuttle|rental car|car rental|travel insurance|(?:\d+ ?kg )?(?:check(?:ed|-in) )?"
+    r"(?:bags?|baggage|luggage)|(?:window|aisle) seats?|extra bed)"
+    r"|air[- ]condition(?:ing|er|ed)|(?:non-?)?(?:smoking|refundable)"
+    r"|(?:away|far) from(?: [^\s,.;!?]+){1,4}"
+)
+WISH_TOO = re.compile(rf"{WISH_SAID.pattern}|(?<![\w-])(?:{THING})(?![\w-])", re.I)
 
 
 # "I do not want a noisy hotel that is near the highway": what can stand between the "not" and the
@@ -334,11 +346,11 @@ UNWANTED = re.compile(
 )
 
 
-def _said(clause: str) -> Iterator[tuple[str, str]]:
+def _said(clause: str, wishes: re.Pattern[str] = WISH_SAID) -> Iterator[tuple[str, str]]:
     """Each wish of a clause, and how to keep it: "not near the highway" when the user does not want
     it."""
     end, unwanted = 0, False
-    for m in WISH_SAID.finditer(clause):
+    for m in wishes.finditer(clause):
         also = unwanted and re.fullmatch(rf" n?or{_BETWEEN} ", _lower(clause[end : m.start()]))
         unwanted = bool(also or UNWANTED.search(_lower(clause[: m.start()])))
         end = m.end()
@@ -346,7 +358,9 @@ def _said(clause: str) -> Iterator[tuple[str, str]]:
         unwanted = unwanted or m[0].lower().startswith("not ")
 
 
-def _wishes(names: set[str], values: Json, message: str) -> list[str]:
+def _wishes(
+    names: set[str], values: Json, message: str, wishes: re.Pattern[str] = WISH_SAID
+) -> list[str]:
     """The wishes of a message that none of `values` holds, in the user's words. `names`: the
     fields of this topic, which take their own words ("wifi")."""
     held = " ".join(map(str, values.values())).lower()
@@ -355,7 +369,7 @@ def _wishes(names: set[str], values: Json, message: str) -> list[str]:
         kept
         for clause in re.split(CLAUSES, message)
         if not re.search(NO_NEED, _lower(clause))
-        for wish, kept in _said(clause)
+        for wish, kept in _said(clause, wishes)
         if any(
             not re.search(rf"\b{w}\b", held) and not re.match(fields, w) for w in wish_words(wish)
         )
@@ -364,7 +378,8 @@ def _wishes(names: set[str], values: Json, message: str) -> list[str]:
 
 def free_wishes(message: str) -> list[str]:
     """The wishes about a flight or a hotel that only the words of the user hold."""
-    return _wishes({"star_rating", "has_wifi", "number_stops", "max_price"}, {}, message)
+    names = {"star_rating", "has_wifi", "number_stops", "max_price"}
+    return _wishes(names, {}, message, WISH_TOO)
 
 
 KIND_OF_FOOD = r"(?<!\bfast)(?<!\bsoul)(?<!\bstreet) (?:food|cuisine|restaurants?|places?)$"

@@ -249,6 +249,7 @@ def clean(trip: Trip, plan: Plan, offers: list[Offer], asked: Offer | None = Non
         def tips(text: str, known: Known = known, p: Plan = p) -> Iterator[Known]:
             # shortcut: a tip names no year, so the same holiday of another year also proves it:
             # compare the year when there is a second file of holidays.
+            yield known
             yield from (known.holiday(d) for d, name in india.HOLIDAYS.items() if name in text)
             if part := p.flight or p.hotel:
                 yield known.train(part.day)

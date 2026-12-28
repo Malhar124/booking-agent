@@ -152,13 +152,69 @@ def test_an_unknown_city_is_named_in_the_question(client):
     asked = run(client, "Mumbai to Dubai on January 14th")
     assert asked[-1]["field"] == "destination"
     assert asked[-1]["text"].startswith("I do not know a city with the name Dubai.")
-    again = run(client, "Coorg", asked[0]["trip_id"])
-    assert again[-1]["text"].startswith("I do not know a city with the name Coorg.")
+    again = run(client, "Ziro", asked[0]["trip_id"])
+    assert again[-1]["text"].startswith("I do not know a city with the name Ziro.")
+
+
+def test_a_train_costs_no_credits(client):
+    asked = run(client, "Train from Delhi to Jaipur on January 20th")
+    assert asked[-1]["text"].startswith("I plan flights and hotels, and no trains or buses.")
+    assert (asked[-1]["type"], client.world.credits) == ("question", 0)
+
+
+def test_a_town_with_no_airport_says_where_the_flight_goes(client):
+    plan = run(client, "Mumbai to Hampi on January 14th")[-1]["plan"]
+    assert "The flight for Hampi goes to Hubli." in plan["tips"]
+    assert not any("The flight for" in t for t in run(client, FLIGHT)[-1]["plan"]["tips"])
+
+
+@pytest.mark.parametrize(
+    ("said", "answer"),
+    [
+        ("Can I talk to a person?", "no support team"),
+        ("customer care number", "no support team"),
+        ("Cancel my booking", "takes no bookings"),
+        ("What is your refund policy?", "takes no bookings"),
+        ("where is my ticket", "takes no bookings"),
+        ("How does this work?", "Say where, when and your limits"),
+        ("help", "Say where, when and your limits"),
+        ("hello", "Say where, when and your limits"),
+        ("What do you do with my data?", "30 days"),
+        ("thanks", "You are welcome."),
+    ],
+)
+def test_a_question_about_the_app_has_an_answer(client, said, answer):
+    first = run(client, said)[-1]
+    assert (first["type"], first["field"]) == ("question", "destination")
+    assert answer in first["text"] and first["text"].endswith("Which city do you want to go to?")
+    # the same while a question waits, and after a plan: the trip stays, and nothing is searched
+    waits = run(client, "Delhi to Goa")[0]["trip_id"]
+    asked = run(client, said, waits)[-1]
+    assert answer in asked["text"] and asked["field"] == "date"
+    assert run(client, "January 14th", waits)[-1]["type"] == "plan"
+    paid = client.world.credits
+    after = run(client, said, waits)[-1]
+    assert (after["field"], client.world.credits) == (None, paid) and answer in after["text"]
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Cancel the hotel",
+        "help me find a flight from Delhi to Goa on January 14th",
+        "Hi, Delhi to Goa on January 14th",
+        "a refundable flight from Delhi to Goa on January 14th",
+        "thanks, now a hotel near the beach for 2 nights",
+    ],
+)
+def test_a_trip_is_no_question_about_the_app(client, said):
+    tid = run(client, "Mumbai to Goa on January 14th for 2 nights, flight and hotel")[0]["trip_id"]
+    assert run(client, said, tid)[-1]["type"] == "plan"
 
 
 def test_a_message_with_nothing_new_searches_nothing(client):
     tid = run(client, FLIGHT)[0]["trip_id"]
-    events = run(client, "Thank you, that is nice", tid)
+    events = run(client, "Hmm, let me think about that", tid)
     assert [e["type"] for e in events] == ["trip", "question"]
     assert events[-1]["field"] is None
 

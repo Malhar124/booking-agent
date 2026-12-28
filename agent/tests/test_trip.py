@@ -477,11 +477,11 @@ def test_the_time_of_an_arrival_is_not_the_time_to_leave(said, must, prefer):
     ("said", "asked", "ends", "why"),
     [
         ("Mumbai to Dubai on 14 January", None, ("Mumbai", None), "the name Dubai"),
-        ("flights from Mumbai to coorg", None, ("Mumbai", None), "the name coorg"),
-        ("I want to go to Coorg", None, (None, None), "the name Coorg"),
-        ("A hotel in Coorg from 14 January", None, (None, None), "the name Coorg"),
+        ("flights from Mumbai to ziro", None, ("Mumbai", None), "the name ziro"),
+        ("I want to go to Ziro", None, (None, None), "the name Ziro"),
+        ("A hotel in Ziro from 14 January", None, (None, None), "the name Ziro"),
         ("Goa from Mysuruu", None, (None, "Goa"), "the name Mysuruu"),
-        ("Coorg", "destination", (None, None), "the name Coorg"),
+        ("Ziro", "destination", (None, None), "the name Ziro"),
         ("hmm I am not sure about that yet", "origin", (None, None), "a city in that answer"),
         ("Pune to Delhi to Goa", None, (None, None), "between two cities"),
         ("from Delhi to Goa and then to Mumbai", None, ("Delhi", None), "between two cities"),
@@ -564,3 +564,109 @@ def test_days_that_are_partly_possible_are_cut():
 def test_an_answer_that_is_not_understood_gets_an_example(said, asked, why):
     refused = understand(said, told("Delhi to Goa with a hotel"), TODAY, asked)[1]
     assert why in " ".join(refused) and bool(why) == bool(refused)
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        ("Delhi to Goa then Mumbai then back to Delhi, 5 nights in January", "between two cities"),
+        ("Delhi to Goa and Jaipur in January", "between two cities"),
+        # the same city by another name, and a city that is no part of the way
+        ("Delhi to Goa, a hotel in Panjim", ""),
+        ("Delhi to Goa in January, I live in Pune", ""),
+        ("Delhi to Goa via Mumbai", ""),
+        ("Delhi to Goa with no layover in Mumbai", ""),
+    ],
+)
+def test_a_third_city_is_not_left_out_in_silence(said, why):
+    trip, refused = understand(said, Trip(), TODAY)
+    assert (trip.origin.value, trip.destination.value) == ("Delhi", "Goa")
+    assert why in " ".join(refused) and bool(why) == bool(refused)
+
+
+def test_another_city_in_a_later_message_is_not_left_out():
+    trip, refused = understand("and then 2 days in Mumbai", told("Delhi to Goa in January"), TODAY)
+    assert trip.destination.value == "Goa" and "between two cities" in refused[0]
+
+
+@pytest.mark.parametrize(
+    ("said", "wishes"),
+    [
+        ("I don't want a pool", ["not a pool"]),
+        ("hotel with a pool, gym and free breakfast", ["with a pool", "gym", "free breakfast"]),
+        ("I need parking", ["parking"]),
+        ("no smoking rooms", ["not smoking"]),
+        ("a non-smoking room", ["non-smoking"]),
+        ("a hotel away from the main road", ["away from the main road"]),
+        ("and a cab from the airport", ["a cab"]),
+        ("via Mumbai", ["via mumbai"]),
+        ("not via Mumbai", ["not via mumbai"]),
+        ("2 adults and an infant", ["the price for an infant"]),
+        ("2 people with a baby", ["the price for an infant"]),
+        ("a hotel with a baby cot", ["with a baby cot"]),
+        # nothing to keep
+        ("I don't need a pool", None),
+        ("carpool to the airport", None),
+    ],
+)
+def test_a_wish_that_no_source_checks_is_kept(said, wishes):
+    assert flat(told(f"Delhi to Goa in January, {said}")).get("prefer") == wishes
+
+
+def test_an_infant_has_no_seat():
+    assert told("Delhi to Goa, 2 adults and an infant").people.value == 2
+    assert told("Delhi to Goa, 2 adults and a toddler").people.value == 3
+
+
+@pytest.mark.parametrize(
+    ("said", "refused_", "flight"),
+    [
+        ("Train from Delhi to Jaipur on January 20th", True, False),
+        ("Delhi to Jaipur by bus on 20 January", True, False),
+        ("Delhi to Jaipur on 20 January, flight or train", False, True),
+        ("Delhi to Jaipur on 20 January, no train please", False, True),
+        ("Delhi to Jaipur on 20 January, hotel near the train station", False, True),
+        ("Delhi to Jaipur on 20 January, hotel near the railway station", False, True),
+    ],
+)
+def test_a_train_is_no_flight(said, refused_, flight):
+    trip, refused = understand(said, Trip(), TODAY)
+    assert ("no trains or buses" in " ".join(refused)) == refused_ == bool(refused)
+    assert bool(trip.flight) == flight
+    assert (trip.origin.value, trip.destination.value) == ("Delhi", "Jaipur")
+
+
+@pytest.mark.parametrize("said", ["दिल्ली से गोवा जनवरी में 3 रात", "ಗೋವಾಗೆ ಹೋಗಬೇಕು"])
+def test_a_message_in_another_script_gets_an_example(said):
+    trip, refused = understand(said, Trip(), TODAY)
+    assert trip == Trip() and "English letters" in refused[0]
+
+
+def test_hindi_words_in_english_letters():
+    trip = told("Delhi se Goa jana hai 3 din ke liye January mein, 2 log")
+    assert (trip.nights.value, trip.people.value) == (3, 2)
+    assert told("Goa mein 2 raat, hotel").nights.value == 2
+
+
+def test_no_place_is_said():
+    trip, refused = understand("Where should I go in January with 30000?", Trip(), TODAY)
+    assert "cannot suggest a place" in refused[0] and trip.destination is None
+    assert understand("Where can I go from Delhi to Goa?", Trip(), TODAY)[1] == []
+
+
+@pytest.mark.parametrize("town", ["Coorg", "Hampi", "Nainital", "Lonavala", "Munnar"])
+def test_a_town_with_no_airport_is_known(town):
+    trip, refused = understand(f"Delhi to {town} in January", Trip(), TODAY)
+    assert (trip.destination.value, refused) == (town, [])
+
+
+def test_two_places_with_one_airport_have_no_flight():
+    trip, refused = understand("Mumbai to Alibaug on 14 January, 2 nights", Trip(), TODAY)
+    assert refused == [
+        "Mumbai and Alibaug use the same airport, so there is no flight. "
+        "I can look for a hotel in Alibaug."
+    ]
+    assert (trip.origin, trip.flight, trip.hotel.value) == (None, None, True)
+    assert missing(trip) is None
+    with pytest.raises(Refused, match="use the same airport"):
+        change(told("Mumbai to Goa in January"), "destination", "Alibaug", TODAY)

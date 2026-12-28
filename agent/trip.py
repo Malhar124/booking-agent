@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from agent.cities import (
+    AIRPORT_OF,
     CITY,
     FROM_NEW,
     GO_TO_NEW,
@@ -22,9 +23,12 @@ from agent.cities import (
     cities_in,
     ends_in,
     known_city,
+    left_out,
     legs,
     new_name,
+    plain,
     said_cities,
+    ways_through,
 )
 from agent.dates import (
     COUNTS,
@@ -141,6 +145,12 @@ NO_DAY = "I could not read the day. Write it like 14 January."
 NO_NIGHTS = "I could not read the nights. Write them like 3 nights."
 NO_CITY_SAID = "I could not find a city in that answer. Give a city in India that has an airport."
 TWO_CITIES = "I plan one trip between two cities."
+NO_TRAINS = (
+    "I plan flights and hotels, and no trains or buses. IRCTC sells train tickets. "
+    "For a flight, write: a flight."
+)
+NO_PLACE = "I cannot suggest a place. Name a city, like Goa or Jaipur."
+NO_SCRIPT = "I read English letters only. Write it like: Delhi se Goa, 10 January, 3 din, 2 log."
 FOR_A_NIGHT = "Give the hotel price for one night."
 
 
@@ -150,9 +160,17 @@ def _unknown(city: str) -> str:
 
 
 _N = rf"(\d{{1,3}}|{'|'.join(COUNTS)})"
-KIDS = rf"(?:{_N}|an?) (?:(?:small|young|little) )?(?:child(?:ren)?|kids?)\b(?![- ]friendly)"
+KIDS = (
+    rf"(?:{_N}|an?) (?:(?:small|young|little) )?(?:child(?:ren)?|kids?|toddlers?)\b(?![- ]friendly)"
+)
+# An infant has no seat, and no source gives the price for one.
+INFANT = (
+    rf"(?:\b(?:with|and) )?\b(?:(?:an?|{_N}|our|my) )?(?:infants?|bab(?:y|ies)|newborns?)\b"
+    r"(?![- ](?:\w+ )?(?:cots?|cribs?|beds?|food|friendly))"
+)
+INFANT_WISH = "the price for an infant"
 PEOPLE = (
-    rf"\b{_N} (?:\w+ )?(?:people|persons?|(?P<adults>adults?)|passengers?|travell?ers?|pax)\b",
+    rf"\b{_N} (?:\w+ )?(?:people|persons?|(?P<adults>adults?)|passengers?|travell?ers?|pax|log)\b",
     rf"\b{_N} (?:tickets?|seats?|guests?)\b",
     rf"\b{_N} of us\b",
     rf"\b(?P<all>family|group) of {_N}\b",
@@ -164,6 +182,17 @@ ONE_MORE = "my (?:wife|husband|partner|friend)"
 TWO = rf"\b(?:(?:me|i)(?: and|,) {ONE_MORE}|{ONE_MORE}(?:,? (?:and )?{KIDS})?,? and (?:i|me))\b"
 HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|stay|rooms?)\b"
 FLIGHT = r"\b(?:fly|flights?|flying|one[- ]way)\b"
+TRAIN = (
+    r"\b(?:trains?|bus(?:es)?|railways?|vande bharat|rajdhani|shatabdi)\b"
+    r"(?! (?:stations?|stops?|stands?|terminals?|depots?|lines?|tracks?))"
+)
+NO_TRAIN = r"(?:\b(?:no|not|without|avoid|instead of|rather than|than)\b|n't)[^.,;!?]*$"
+WHERE_TO = (
+    r"\bwhere (?:should|can|could|shall|do|to)\b[^.?!]*\b(?:go|travel|visit)\b"
+    r"|\b(?:suggest|recommend)\b[^.?!]*\b(?:places?|destinations?|cit(?:y|ies)|trips?|somewhere)\b"
+    r"|\b(?:best|which|what) (?:places?|destinations?|cit(?:y|ies))\b"
+)
+OTHER_SCRIPT = r"[\u0370-\u1dff\u2e80-\ud7ff]"  # Greek to Khmer, and East Asia: no Latin letters
 
 
 def _not_wanted(noun: str) -> str:
@@ -335,6 +364,8 @@ def understand(
     """The trip after a message, and why it did not take a part of it: each value has the limits
     that it has on the page (`_valid`). `asked`: the field that the last question was about, so that
     "Delhi" or "3" is its answer."""
+    if re.search(OTHER_SCRIPT, message):  # the rules see none of these words
+        return trip, [NO_SCRIPT]
     before, trip = trip, trip.model_copy(deep=True)
     said, refused = message.lower().replace("\u2019", "'"), list[str]()
 
@@ -382,9 +413,18 @@ def understand(
         new = new_name(GO_TO_NEW, message)
         if new := new or (None if trip.destination else new_name(STAY_IN_NEW, message)):
             refused.append(_unknown(new[0]))
+        elif not trip.destination and match(WHERE_TO):
+            refused.append(NO_PLACE)
+    cities = [str(f.value) for f in (trip.origin, trip.destination) if f]
+    if not refused and (out := left_out(message, *cities)):
+        refused.append(f"{TWO_CITIES} I left out {' and '.join(dict.fromkeys(out))}.")
 
     # --- What
     hotel, flight = _wanted("hotel", said), _wanted("flight", said)
+    train = match(TRAIN) if not match(FLIGHT) else None
+    if train and not re.search(NO_TRAIN, said[: train.start()]):
+        refused.append(NO_TRAINS)
+        origin = None  # no flight for the city that it names
     if hotel and (m := match(HOTEL)):
         trip.hotel = fact(True, m[0])
     if flight or (flight is None and (origin or asked == "origin")):
@@ -396,6 +436,11 @@ def understand(
     if trip.wants_flight and not trip.origin and not refused:
         if new := new_name(FROM_NEW, message):
             refused.append(_unknown(new[0]))
+
+    if pair := _one_airport(trip):
+        refused.append(f"{pair} I can look for a hotel in {cities[-1]}.")
+        trip.origin = trip.flight = None
+        trip.hotel = trip.hotel or fact(True)
 
     # --- When, and for whom
     first, last, nights = trip_days(message, today)
@@ -475,7 +520,9 @@ def understand(
         trip.avoid["airlines"] = fact(", ".join(names))
     kept_now = split_wish(no.wish)
     trip.prefer = [f for f in trip.prefer if f.value in kept_now]
-    for wish in [*free_wishes(message), *open_times]:
+    rest, infants = re.subn(INFANT, " ", message, flags=re.I)
+    infant = [INFANT_WISH] if infants else []
+    for wish in [*free_wishes(rest), *open_times, *ways_through(said), *infant]:
         held = re.match("leav|depart", _bare(wish)) and _times(_bare(wish))[0]  # a limit has it
         if not held and wish.lower() not in [str(f.value).lower() for f in trip.prefer]:
             now = _bare(wish)  # "not near the beach" takes the place of "near the beach"
@@ -496,6 +543,17 @@ def understand(
 
 def _bare(wish: str) -> str:
     return wish.lower().removeprefix("not ")
+
+
+def _one_airport(trip: Trip) -> str | None:
+    """Why there is no flight between two places that use one airport: Mumbai and Alibaug."""
+    if not (trip.wants_flight and trip.origin and trip.destination):
+        return None
+    ends = [str(trip.origin.value), str(trip.destination.value)]
+    codes = {(known_city(end) or (end,))[0] for end in ends}
+    if ends[0] == ends[1] or len(codes) > 1:
+        return None
+    return f"{ends[0]} and {ends[1]} use the same airport, so there is no flight."
 
 
 def _for_all(trip: Trip) -> None:
@@ -525,7 +583,7 @@ def _valid(name: str, value: object, today: date) -> Value:
     if name in ("origin", "destination"):
         if not (city := known_city(str(value))):
             raise Refused(_unknown(str(value)))
-        return city[1]
+        return str(value).strip() if plain(str(value)) in AIRPORT_OF else city[1]
     if name in ("date_from", "date_to"):
         return _day(value, today)
     if name in NUMBERS:
@@ -598,6 +656,8 @@ def change(
         _for_all(trip)
         if trip.origin and trip.destination and trip.origin.value == trip.destination.value:
             raise Refused("The trip starts and ends in the same city.")
+        if pair := _one_airport(trip):
+            raise Refused(pair)
         if name == "date_from" and trip.date_from:
             one_day = not last or (first and first.value == last.value)
             if one_day or (last and str(last.value) < str(trip.date_from.value)):
