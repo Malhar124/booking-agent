@@ -9,7 +9,6 @@ const HEALTH = {
   status: "ok",
   flights: "travelpayouts",
   hotels: "link",
-  currency: "INR",
   model: "ok",
   planner: "script",
 };
@@ -82,13 +81,19 @@ const sse = (...events: { type: string }[]) => new Response(events.map(block).jo
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
 const refuse = (status: number, code: string, message: string) => json({ detail: { code, message } }, status);
 
-/** Answers /healthz itself; every other call takes the next answer. */
+let kept: unknown[] = []; // the trips that the agent has from before
+const ITSELF: Record<string, () => Response> = {
+  "/healthz": () => json(HEALTH),
+  "/v1/agent/trips": () => json({ trips: kept }),
+};
+
+/** Answers the calls in ITSELF; every other call takes the next answer. */
 function stubFetch(...answers: (Response | Promise<Response>)[]) {
-  const fetch = vi.fn((url: string) => Promise.resolve(url === "/healthz" ? json(HEALTH) : answers.shift()!));
+  const fetch = vi.fn((url: string) => Promise.resolve(ITSELF[url]?.() ?? answers.shift()!));
   vi.stubGlobal("fetch", fetch);
   return () =>
     (fetch.mock.calls as unknown as [string, RequestInit | undefined][])
-      .filter(([url]) => url !== "/healthz")
+      .filter(([url]) => !(url in ITSELF))
       .map(([url, init]) => [init?.method ?? "GET", url, init?.body ? JSON.parse(String(init.body)) : undefined]);
 }
 
@@ -100,6 +105,7 @@ async function say(text: string) {
 afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
+  kept = [];
 });
 
 describe("Desk", () => {
@@ -363,6 +369,34 @@ describe("Desk", () => {
     render(<App />);
     expect(await screen.findByText("₹25,010")).toBeVisible();
     expect(screen.getByText("Delhi to Goa", { selector: "p" })).toBeVisible();
+  });
+
+  it("opens a trip of before, also in a new tab", async () => {
+    kept = [{ trip_id: TID, trip: TRIP, updated: "2026-12-26" }];
+    const runs = [{ run_id: 7, input: "Delhi to Goa", events: [begin(), done()] }];
+    const calls = stubFetch(json({ trip_id: TID, trip: TRIP, busy: false, runs }));
+    render(<App />);
+    const list = await screen.findByRole("list", { name: "Your trips" });
+    expect(screen.queryByText(/Logged in as/)).toBeNull();
+    await userEvent.click(within(list).getByRole("button", { name: /Delhi to Goa/ }));
+    expect(await screen.findByText("₹25,010")).toBeVisible();
+    expect(calls()).toEqual([["GET", `/v1/agent/trips/${TID}`, undefined]]);
+    expect(sessionStorage.getItem("bookingdesk-trip")).toBe(TID);
+  });
+
+  it("shows no list when there is no trip of before", async () => {
+    stubFetch();
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Where to?" })).toBeVisible();
+    expect(screen.queryByText("Your trips")).toBeNull();
+  });
+
+  it("tells a user what to do when there is no connection", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("no network")));
+    render(<App />);
+    expect(await screen.findByText(/Check your connection/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent("make dev");
+    expect(screen.queryByText(/did not load/)).toBeNull(); // one message is enough
   });
 
   it("follows a search that goes on after a reload, and Stop still ends it", async () => {

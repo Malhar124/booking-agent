@@ -12,7 +12,7 @@ export interface Example {
 }
 
 export const SOON = sayDate(isoDay(30)); // far enough to plan, and near enough for the recent prices
-export const OFFLINE = "The agent is not reachable. Start it with make dev.";
+export const OFFLINE = "BookingDesk does not answer. Check your connection, or try again in a minute.";
 const FLIGHTS = { travelpayouts: "recent prices", hasdata: "live prices", link: "a search on Aviasales" };
 
 /** undefined: asking. null: no answer. It asks again until the agent can work. */

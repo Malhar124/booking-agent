@@ -8,7 +8,7 @@ import { useHealth } from "./Start";
 const App = () => <Classic health={useHealth()} />;
 
 const SID = "a".repeat(32);
-const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link", currency: "INR", model: "ok" };
+const HEALTH = { status: "ok", writer: "rules", flights: "link", hotels: "link", model: "ok" };
 const EMPTY: AgentState = {
   domain: null,
   intents: {},
@@ -384,7 +384,7 @@ describe("App", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(loading()).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(screen.getByText(/The agent is not reachable/)).toBeInTheDocument();
+    expect(screen.getByText(/BookingDesk does not answer/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(loading()).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Live prices" })).toBeInTheDocument();

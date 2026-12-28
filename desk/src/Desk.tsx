@@ -10,7 +10,7 @@ import {
   agentApi,
   streamRun,
 } from "./api";
-import { Account } from "./Account";
+import { Account, Trips } from "./Account";
 import { Part } from "./PlanView";
 import { Plans } from "./Plans";
 import type { Ask } from "./Sources";
@@ -295,10 +295,10 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                 onPreview={setPreview}
                 onSay={(x) => say(x.text)}
               >
+                {health && <Trips onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)} />}
                 {account && (
                   <Account
                     email={account.email}
-                    onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)}
                     onOut={() => {
                       keep(null); // the next user of this computer does not get it
                       account.onOut();

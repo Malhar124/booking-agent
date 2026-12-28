@@ -48,7 +48,6 @@ export interface Health {
   writer: "gemma" | "rules"; // who answers when there is no search or booking step
   flights: "travelpayouts" | "hasdata" | "link";
   hotels: "hasdata" | "link";
-  currency: "INR" | "USD"; // of every price and limit
   model: "ok" | "down"; // whether the local model can answer now
   login?: "off" | "email"; // whether each user has an account
   planner?: "script" | "classic"; // which page: a whole trip, or one search at a time
