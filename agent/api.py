@@ -237,6 +237,7 @@ def create_app(
             spend=spend,
             currency=cfg.currency,
             region=cfg.region,
+            monthly=cfg.hasdata_monthly_credits,
         )
         app.state.spend = spend
         app.state.agent = None  # the script needs no model, no SchemaGate and no SGD data

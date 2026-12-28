@@ -31,8 +31,13 @@ and starts a new trip.
 - **The server of ADR-015:** keeps the classic agent. It needs a computer that is always on.
 
 ## Consequences
-- The count of paid credits starts at 0 in each new instance. `HASDATA_DAILY_CREDITS` and
-  `HASDATA_MONTHLY_CREDITS` are then no firm limit; the limit of the HasData account is.
+- Our own count of paid credits starts at 0 in each new instance, so `HASDATA_DAILY_CREDITS` and
+  `USER_DAILY_CREDITS` are no firm limits there.
+- `HASDATA_MONTHLY_CREDITS` holds (changed 2026-12-28): before each paid search the agent asks HasData
+  how many credits the key has used. This call takes no credits and about 1 s. The month is that of the
+  HasData account, and all uses of the key count. With no answer there is no paid search. Searches at
+  the same moment can pass the limit by one search each.
+- A run ends after 100 s with the plan that it has (`RUN_S`), before Vercel ends the function at 120 s.
 - Two requests can reach two instances. Then a trip is not found, or Stop has no effect.
 - Vercel has Python 3.12 and later, the repository uses 3.11. The package is checked on 3.13.
 - The classic agent does not work there (`PLANNER=classic` needs the model).

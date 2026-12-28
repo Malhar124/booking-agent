@@ -164,7 +164,10 @@ services (train split).
   checked by hand. Hotel and flight search were tested with real keys.
 - **Paid searches:** the same hotel or Google Flights search is paid once in 30 minutes, so a price
   can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day or
-  `HASDATA_MONTHLY_CREDITS` (500) in a month, a search gives a link only.
+  `HASDATA_MONTHLY_CREDITS` (500) in a month, a search gives a link only. HasData itself gives the count
+  of the month, for all uses of the key; when it does not answer, there is no paid search.
+- **Long searches:** after 100 s a search ends with the plan that it has. A search goes on when its page
+  is closed, and the page shows it again after a reload.
 - **Hotel prices in India** are before taxes and fees: Google gives no other price there. The page says
   so, also in the result of a limit for one night. The total and the budget have the GST that code adds
   (5% up to ₹7,500 a night, 18% above). It is an estimate (ADR-019).
@@ -198,8 +201,8 @@ services (train split).
 - **No login:** by default, each program accepts requests from this computer only. Do not put one on a network
   without a login in front of it. [deploy/README.md](deploy/README.md) has the steps for Vercel, in
   use since 2026-12-17, and for a server of your own, not yet used.
-- **On Vercel:** there is no lasting disk. A trip and the count of paid credits are lost when the
-  function stops (ADR-018).
+- **On Vercel:** there is no lasting disk. A trip and the count of the day are lost when the function
+  stops; the monthly limit holds (ADR-018).
 - **Saved conversations:** `data/agent.db` keeps each conversation for `KEEP_DAYS` (30) days after its
   last message. The Delete key on the page deletes it at once.
 

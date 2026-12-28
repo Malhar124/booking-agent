@@ -63,6 +63,8 @@ LIVE = ("SearchHotel", "SearchOnewayFlight", "SearchRoundtripFlights")
 # Slots a live search needs that SGD does not require: HasData needs both dates of a stay.
 NEEDS = {"SearchHotel": ["check_in_date", "number_of_days"]}
 CREDITS = {HOTELS: 10, GOOGLE_FLIGHTS: 15}  # what HasData takes for a search
+# https://docs.hasdata.com/credits-and-concurrency (a call takes no credits: checked 2026-12-28)
+USAGE = "https://api.hasdata.com/user/me/usage"
 NO_FLIGHT = "found no flight"
 HASDATA_ERRORS = {  # https://docs.hasdata.com/api-codes
     401: "refused the key",
@@ -74,6 +76,17 @@ WHICH_CITY = {
     "origin_city": "Which city do you leave from?",
     "destination_city": "Which city do you fly to?",
 }
+
+
+class Credits(BaseModel):
+    """Of the HasData account, in its present month. All servers with the key share them."""
+
+    total: int = Field(alias="totalCredits")
+    available: int = Field(alias="availableCredits")
+
+
+class Usage(BaseModel):
+    data: Credits
 
 
 class Offer(BaseModel):
@@ -417,7 +430,9 @@ class Travel:
         spend: Callable[[int], Awaitable[bool]] = no_limit,  # False: no credits left
         currency: Currency = "USD",
         region: str = "us",  # the country whose prices the sources show
+        monthly: int | None = None,  # the most credits of the key in a month, for all its users
     ) -> None:
+        self.monthly = monthly
         self.currency, self.region = currency, region
         self.token, self.key, self.transport = travelpayouts_token, hasdata_key, transport
         self.today, self.timeout_s, self.clock, self.spend = today, timeout_s, clock, spend
@@ -875,16 +890,25 @@ class Travel:
     async def _pay(self, search: str, url: str, params: dict[str, str]) -> Answer:
         why = "did not answer"
         try:
-            # Counted before the call, also if it fails: a late answer can cost credits too.
-            if not await self.spend(CREDITS[url]):
-                why = "has no searches left for today or this month"
-                log.warning("paid_search_refused", url=url)
-                return {}, why
-            log.info("paid_search", url=url)
+            key = {"x-api-key": self.key}
             async with httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http:
-                r = await http.get(url, params=params, headers={"x-api-key": self.key})
-            if r.status_code in HASDATA_ERRORS:
-                why = HASDATA_ERRORS[r.status_code]
+                fits = True
+                if self.monthly is not None:  # no answer here: not known to fit, so do not pay
+                    # shortcut: searches at the same moment can pass the limit by one search each,
+                    # a count in a shared database ends that
+                    r = await http.get(USAGE, headers=key, timeout=10)
+                    why = HASDATA_ERRORS.get(r.status_code, why)
+                    r.raise_for_status()
+                    credits = Usage.model_validate(r.json()).data
+                    fits = credits.total - credits.available + CREDITS[url] <= self.monthly
+                # Counted before the call, also if it fails: a late answer can cost credits too.
+                if not fits or not await self.spend(CREDITS[url]):
+                    why = "has no searches left for today or this month"
+                    log.warning("paid_search_refused", url=url)
+                    return {}, why
+                log.info("paid_search", url=url)
+                r = await http.get(url, params=params, headers=key)
+            why = HASDATA_ERRORS.get(r.status_code, why)
             r.raise_for_status()
             body = r.json()
             meta = body.get("requestMetadata") if isinstance(body, dict) else {"status": "no body"}

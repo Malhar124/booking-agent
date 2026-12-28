@@ -259,10 +259,16 @@ async def test_a_message_that_waits_while_its_session_is_deleted_gives_an_error(
             assert (await http.get(f"/v1/agent/sessions/{sid}")).status_code == 404
 
 
-def hotel_app(tmp_path, calls, **settings):
-    """An app with a HasData key; `calls` gets every request to HasData."""
+def hotel_app(tmp_path, calls, account=None, **settings):
+    """An app with a HasData key; `calls` gets every paid request to HasData. `account`: the
+    credits of the key, which all servers share."""
+    account = account or {"totalCredits": 1000, "availableCredits": 1000}
 
     def hasdata(request):
+        if request.url.path == "/user/me/usage":
+            assert request.headers["x-api-key"] == "k"
+            return httpx.Response(200, json={"status": "ok", "data": account})
+        account["availableCredits"] -= 10
         calls.append(request.url.params["q"])
         return httpx.Response(200, json={"properties": [{"name": "Bahia", "type": "hotel"}]})
 
@@ -317,7 +323,8 @@ def test_a_trip_and_the_credits_use_the_day_in_india(tmp_path, monkeypatch):
 
 def test_paid_searches_have_a_monthly_limit(tmp_path):
     calls: list[str] = []
-    client, ask = hotel_app(tmp_path, calls, hasdata_monthly_credits=20)
+    account = {"totalCredits": 1000, "availableCredits": 1000}
+    client, ask = hotel_app(tmp_path, calls, account, hasdata_monthly_credits=20)
     with client:
         assert "Bahia" in ask("Boston") and "Bahia" in ask("Chicago")
         with sqlite3.connect(tmp_path / "agent.db") as db:
@@ -325,8 +332,50 @@ def test_paid_searches_have_a_monthly_limit(tmp_path):
         assert "no searches left for today or this month" in ask("Denver")
         with sqlite3.connect(tmp_path / "agent.db") as db:
             db.execute("UPDATE used SET day = '2026-01-01' WHERE n > 0")  # a month goes by
+        account["availableCredits"] = 1000
         assert "Bahia" in ask("Denver")
     assert calls == ["Boston", "Chicago", "Denver"]
+
+
+def test_the_monthly_limit_holds_for_servers_that_share_no_database(tmp_path):
+    """Each instance on Vercel begins with an empty database. HasData counts for all of them."""
+    calls: list[str] = []
+    account = {"totalCredits": 1000, "availableCredits": 1000}
+    for n, city in enumerate(("Boston", "Chicago", "Denver")):
+        (tmp_path / str(n)).mkdir()
+        client, ask = hotel_app(tmp_path / str(n), calls, account, hasdata_monthly_credits=20)
+        with client:
+            said = ask(city)
+            assert ("no searches left for today or this month" in said) == (city == "Denver")
+    assert calls == ["Boston", "Chicago"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        (httpx.Response(500), "did not answer"),
+        (httpx.Response(200, text="<html>"), "did not answer"),
+        (httpx.Response(200, json={"status": "ok", "data": {}}), "did not answer"),
+        (httpx.Response(200, json=[]), "did not answer"),
+        (httpx.Response(401), "refused the key"),
+    ],
+)
+def test_a_paid_search_waits_until_its_cost_is_known_to_fit(tmp_path, answer, why):
+    paid: list[str] = []
+
+    def hasdata(request):
+        if request.url.path == "/user/me/usage":
+            return answer
+        paid.append(request.url.path)
+        return httpx.Response(200, json={"properties": []})
+
+    client, _ = hotel_app(tmp_path, [])
+    with client:
+        client.app.state.travel.transport = httpx.MockTransport(hasdata)
+        assert why in chat(client, "Boston March 10th 3 nights")[-1]["text"]
+        with sqlite3.connect(tmp_path / "agent.db") as db:
+            assert db.execute("SELECT sum(n) FROM used").fetchone()[0] in (None, 0)
+    assert paid == []
 
 
 def test_requests_for_unknown_sessions_leave_no_lock_in_memory(client):
