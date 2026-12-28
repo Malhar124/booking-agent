@@ -417,7 +417,7 @@ order would remove the property-order issue above.
 | Command | What it does |
 |---|---|
 | `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
-| `make e2e` | Playwright: outage, local answer, then a cache hit. Needs ports 8000 to 8002 and 5173 free. |
+| `make e2e` | Playwright. SchemaGate: outage, local answer, then a cache hit. BookingDesk: a sentence gives a plan, on recorded prices. Needs ports 8000 to 8002, 5173 and 5175 free. |
 | `make lint` | ruff, mypy (strict) on `gateway` and `agent`, tsc and prettier for both apps |
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |

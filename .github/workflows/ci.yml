@@ -66,9 +66,9 @@ jobs:
       - run: pnpm --dir desk install --frozen-lockfile
       - run: deploy/vercel/build.sh
       - run: |
-          uv export --locked --quiet --only-group dev --no-hashes -o dev.txt
+          uv export --locked --quiet --no-emit-project --no-hashes -o locked.txt
           uv venv --python 3.13 .venv313
-          uv pip install --python .venv313 -r deploy/vercel/out/requirements.txt -c dev.txt pytest pytest-asyncio hypothesis
+          uv pip install --python .venv313 -r deploy/vercel/out/requirements.txt -c locked.txt pytest pytest-asyncio hypothesis uvicorn
       - run: ../../../.venv313/bin/python -c "import app"
         working-directory: deploy/vercel/out
       - run: .venv313/bin/python -m pytest -q agent/tests bench/goals
@@ -76,7 +76,8 @@ jobs:
       - run: pnpm --dir desk e2e
         env:
           PYTHON: .venv313/bin/python
-  # Known faults in the dependencies. It can fail with no change here: a new one was published.
+  # Known faults in what the apps use at run time, not in the tools for tests and benchmarks. It can
+  # fail with no change here, when a new one is published.
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -88,6 +89,6 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: desk/package.json
-      - run: uv export --locked --quiet --all-groups --no-emit-project --no-hashes -o locked.txt
+      - run: uv export --locked --quiet --no-dev --no-emit-project --no-hashes -o locked.txt
       - run: uvx pip-audit@2.10.1 --no-deps --disable-pip -r locked.txt
       - run: pnpm --dir desk audit
