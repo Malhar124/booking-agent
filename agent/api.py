@@ -45,6 +45,7 @@ log = structlog.get_logger()
 payer: ContextVar[str] = ContextVar("payer", default="")  # whose run pays for a search
 SESSION_ID = r"^[0-9a-f]{32}$"
 MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns keeps every turn
+RUN_S = 100  # a run gives the plan that it has before the host ends it (vercel.json: 120 s)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, state TEXT NOT NULL, updated TEXT NOT NULL
@@ -175,6 +176,7 @@ class TripState(BaseModel):
 class TripView(TripState):
     trip_id: str
     runs: list[dict[str, Any]] = Field(default_factory=list)  # run_id, input, events
+    busy: bool = False  # the last run still works: ask again for its next events
 
 
 @dataclass
@@ -182,6 +184,11 @@ class Running:
     user: str
     trip_id: str
     stop: asyncio.Event = field(default_factory=asyncio.Event)
+    late: bool = False  # the time ended it, not the user
+
+    def end_late(self) -> None:
+        self.late = not self.stop.is_set()
+        self.stop.set()
 
 
 class SelectRequest(BaseModel):
@@ -217,6 +224,7 @@ def create_app(
     # holds or waits for is deleted by itself.
     locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
     running: dict[int, Running] = {}  # the ID of a run -> its Stop
+    at_work: set[asyncio.Task[None]] = set()  # the loop itself keeps no reference to a task
     writing = asyncio.Lock()
 
     @asynccontextmanager
@@ -255,6 +263,13 @@ def create_app(
             async with transaction():
                 await forget_old()
             yield
+            for run in running.values():  # each one saves the plan that it has
+                run.stop.set()
+            if at_work:
+                _, slow = await asyncio.wait(at_work, timeout=5)
+                for task in slow:
+                    task.cancel()
+                await asyncio.gather(*slow, return_exceptions=True)
 
     app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan)
     install(app, cfg.allowed_hosts)
@@ -534,72 +549,92 @@ def create_app(
         stop_runs(tid, user)  # a new message replaces the run that is busy
 
         said = f"/{req.about}" if req.about else ""  # the page has the words for it
+        run = Running(user, tid)
+        out: asyncio.Queue[tuple[str, Event] | None] = asyncio.Queue()  # what the page gets
+
+        async def carry_out() -> None:
+            """The run, one at a time for each trip."""
+            timer = asyncio.get_running_loop().call_later(RUN_S, run.end_late)
+            try:
+                async with turns_of(tid):
+                    await events_of_run()
+            except Exception:
+                log.exception("run_failed", trip_id=tid)
+                error = {"code": "agent_error", "message": "The agent failed on this message."}
+                out.put_nowait(("error", error))
+            finally:
+                timer.cancel()
+
+        async def events_of_run() -> None:
+            state = await get_trip(tid, user)
+            if state is None and req.trip_id:  # deleted while this message waited
+                out.put_nowait(("error", NO_SESSION))
+                return
+            state = state or TripState()
+            async with transaction() as db:
+                await keep(db, tid, user, state)
+                row = await db.execute(
+                    "INSERT INTO turns (session_id, ts, kind, input, events) "
+                    "VALUES (?, ?, 'run', ?, '[]')",
+                    (tid, datetime.now(UTC).isoformat(), req.message or said),
+                )
+                run_id = int(row.lastrowid or 0)
+                await forget_old()
+            running[run_id] = run
+            queue: asyncio.Queue[Event | None] = asyncio.Queue()
+            tools = Tools(app.state.travel, state.trip, queue.put_nowait, run.stop)
+            began, events = time.perf_counter(), list[Event]()
+            written: dict[str, Offer] = {}  # the offers whose facts are in the ledger
+            todo = ask_about(state, req, tools) if req.about else work(state, req.message, tools)
+            payer.set(user)  # the task gets a copy, and so does each paid search
+            task = asyncio.create_task(todo)
+            task.add_done_callback(lambda _: queue.put_nowait(None))
+            try:
+                while True:
+                    if (e := await queue.get()) is None:
+                        e = task.result()  # or its error
+                    if e["type"] == "trip":
+                        e |= {"trip_id": tid, "run_id": run_id}
+                    if e["type"] == "plan":
+                        e |= {"late": run.late}
+                    if e.get("done", True):  # each step is saved before the page gets it
+                        events.append(e)
+                        new = {i: o for i, o in tools.offers.items() if written.get(i) is not o}
+                        facts = [(tid, run_id, *f) for f in ledger.facts_of(new)]
+                        written |= new
+                        async with transaction() as db:
+                            await keep(db, tid, user, state)
+                            await db.executemany(ledger.INSERT, facts)
+                            await db.execute(
+                                "UPDATE turns SET events = ? WHERE id = ?",
+                                (json.dumps(events, ensure_ascii=False), run_id),
+                            )
+                    out.put_nowait((e["type"], e))
+                    if e["type"] in ("question", "plan"):
+                        break
+            finally:
+                task.cancel()
+                del running[run_id]
+            log.info(
+                "run",
+                trip_id=tid,
+                ms=round((time.perf_counter() - began) * 1000),
+                steps=tools.steps,
+                credits=RUN_CREDITS - tools.left,
+                stopped=run.stop.is_set(),
+                late=run.late,
+                outcome=events[-1]["type"],
+            )
+
+        # A task of its own: a page that is closed or loaded again does not end it. The page then
+        # reads the saved events (GET /v1/agent/trips/{tid}).
+        at_work.add(task := asyncio.create_task(carry_out()))
+        task.add_done_callback(at_work.discard)
+        task.add_done_callback(lambda _: out.put_nowait(None))
 
         async def stream() -> AsyncIterator[dict[str, str]]:
-            async with turns_of(tid):
-                state = await get_trip(tid, user)
-                if state is None and req.trip_id:  # deleted while this message waited
-                    yield {"event": "error", "data": json.dumps(NO_SESSION)}
-                    return
-                state = state or TripState()
-                async with transaction() as db:
-                    await keep(db, tid, user, state)
-                    row = await db.execute(
-                        "INSERT INTO turns (session_id, ts, kind, input, events) "
-                        "VALUES (?, ?, 'run', ?, '[]')",
-                        (tid, datetime.now(UTC).isoformat(), req.message or said),
-                    )
-                    run_id = int(row.lastrowid or 0)
-                    await forget_old()
-                run = running[run_id] = Running(user, tid)
-                queue: asyncio.Queue[Event | None] = asyncio.Queue()
-                tools = Tools(app.state.travel, state.trip, queue.put_nowait, run.stop)
-                began, events = time.perf_counter(), list[Event]()
-                written: dict[str, Offer] = {}  # the offers whose facts are in the ledger
-                todo = (
-                    ask_about(state, req, tools) if req.about else work(state, req.message, tools)
-                )
-                payer.set(user)  # the task gets a copy, and so does each paid search
-                task = asyncio.create_task(todo)
-                task.add_done_callback(lambda _: queue.put_nowait(None))
-                try:
-                    while True:
-                        if (e := await queue.get()) is None:
-                            e = task.result()  # or its error
-                        if e["type"] == "trip":
-                            e |= {"trip_id": tid, "run_id": run_id}
-                        if e.get("done", True):  # each step is saved before the page gets it
-                            events.append(e)
-                            new = {i: o for i, o in tools.offers.items() if written.get(i) is not o}
-                            facts = [(tid, run_id, *f) for f in ledger.facts_of(new)]
-                            written |= new
-                            async with transaction() as db:
-                                await keep(db, tid, user, state)
-                                await db.executemany(ledger.INSERT, facts)
-                                await db.execute(
-                                    "UPDATE turns SET events = ? WHERE id = ?",
-                                    (json.dumps(events, ensure_ascii=False), run_id),
-                                )
-                        yield {"event": e["type"], "data": json.dumps(e, ensure_ascii=False)}
-                        if e["type"] in ("question", "plan"):
-                            break
-                except Exception:
-                    log.exception("run_failed", trip_id=tid)
-                    error = {"code": "agent_error", "message": "The agent failed on this message."}
-                    yield {"event": "error", "data": json.dumps(error)}
-                    return
-                finally:
-                    task.cancel()  # also when the page is closed
-                    del running[run_id]
-                log.info(
-                    "run",
-                    trip_id=tid,
-                    ms=round((time.perf_counter() - began) * 1000),
-                    steps=tools.steps,
-                    credits=RUN_CREDITS - tools.left,
-                    stopped=run.stop.is_set(),
-                    outcome=events[-1]["type"],
-                )
+            while e := await out.get():
+                yield {"event": e[0], "data": json.dumps(e[1], ensure_ascii=False)}
 
         return SSEResponse(stream())
 
@@ -628,6 +663,8 @@ def create_app(
 
     @app.get("/v1/agent/trips/{tid}", response_model=TripView)
     async def trip(tid: SessionId, user: str = Depends(user_of)) -> TripView:
+        # Asked before the events are read: a run that ends now is busy, and never without its end.
+        busy = any((r.trip_id, r.user) == (tid, user) for r in running.values())
         state = await need_trip(tid, user)
         query = "SELECT id, input, events FROM turns WHERE session_id = ? ORDER BY id"
         async with app.state.db.execute(query, (tid,)) as cur:
@@ -635,7 +672,7 @@ def create_app(
                 {"run_id": row[0], "input": row[1], "events": json.loads(row[2])}
                 async for row in cur
             ]
-        return TripView(trip_id=tid, runs=runs, **state.model_dump(exclude={"pool"}))
+        return TripView(trip_id=tid, runs=runs, busy=busy, **state.model_dump(exclude={"pool"}))
 
     @app.patch("/v1/agent/trips/{tid}", response_model=TripView)
     async def edit(tid: SessionId, req: FieldRequest, user: str = Depends(user_of)) -> TripView:

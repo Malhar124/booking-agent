@@ -12,7 +12,7 @@ import pytest
 import structlog
 from fastapi.testclient import TestClient
 
-from agent.api import AgentSettings, create_app
+from agent.api import RUN_S, AgentSettings, create_app
 from agent.tests.fixtures import TRAVEL_DATASET, FakeGate, FakeGemma
 from agent.travel import Travel
 from bench.goals.world import TODAY, World
@@ -271,6 +271,104 @@ def test_a_new_message_replaces_the_run_that_is_busy(tmp_path):
         work.join(5)
     assert first[-1]["stopped"] and not then[-1]["stopped"]
     assert then[-1]["plan"]["hotel"]["nights"] == then[-1]["plan"]["flight"]["nights"] == 4
+
+
+def open_page(app, message):
+    """A page that waits for its run, and the event that closes it."""
+    closed, asked = asyncio.Event(), False
+
+    async def receive():
+        nonlocal asked
+        if asked:
+            await closed.wait()
+            return {"type": "http.disconnect"}
+        asked = True
+        return {"type": "http.request", "body": json.dumps({"message": message}).encode()}
+
+    async def send(_):
+        pass
+
+    headers = [(b"host", b"localhost"), (b"content-type", b"application/json")]
+    scope = {"type": "http", "method": "POST", "path": "/v1/agent/runs", "headers": headers}
+    scope |= {"query_string": b"", "http_version": "1.1", "scheme": "http"}
+    return asyncio.create_task(app(scope, receive, send)), closed
+
+
+def waiting_hotels():
+    """Prices where the hotel search waits: it has begun (the first event), it may go on."""
+    world, begun, go = World(), asyncio.Event(), asyncio.Event()
+
+    async def answer(request):
+        if request.url.path.endswith("/google/hotels"):
+            begun.set()
+            await go.wait()
+        return world.answer(request)
+
+    return httpx.MockTransport(answer), begun, go
+
+
+async def test_a_run_goes_on_when_its_page_is_closed(tmp_path):
+    transport, begun, go = waiting_hotels()
+    app = desk(tmp_path, transport).app
+    web = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://localhost")
+    async with app.router.lifespan_context(app), web:
+        page, closed = open_page(app, FLIGHT + ", with a hotel")
+        await asyncio.wait_for(begun.wait(), 5)
+        closed.set()
+        await asyncio.wait_for(page, 5)
+        tid = (await web.get("/v1/agent/trips")).json()["trips"][0]["trip_id"]
+        view = (await web.get(f"/v1/agent/trips/{tid}")).json()
+        assert view["busy"] and view["plan"] is None
+        so_far = [e["type"] for e in view["runs"][0]["events"]]
+        assert "step" in so_far and "option" in so_far and "plan" not in so_far
+        go.set()
+        for _ in range(100):
+            view = (await web.get(f"/v1/agent/trips/{tid}")).json()
+            if not view["busy"]:
+                break
+            await asyncio.sleep(0.02)
+    end = view["runs"][0]["events"][-1]
+    assert (end["type"], end["stopped"]) == ("plan", False)
+    assert view["plan"]["hotel"] and view["plan"] == end["plan"]
+
+
+async def test_a_server_that_stops_saves_the_plan_so_far(tmp_path):
+    transport, begun, _ = waiting_hotels()
+    app = desk(tmp_path, transport).app
+    async with app.router.lifespan_context(app):
+        page, closed = open_page(app, FLIGHT + ", with a hotel")
+        await asyncio.wait_for(begun.wait(), 5)
+    closed.set()
+    await page
+    [(events,)] = rows(tmp_path, "SELECT events FROM turns")
+    assert json.loads(events)[-1]["type"] == "plan"
+
+
+def test_a_run_ends_before_the_host_ends_it(tmp_path, monkeypatch):
+    """The hotel source never answers. The page gets the flight, and the reason."""
+    monkeypatch.setattr("agent.api.RUN_S", 0.5)
+    with desk(tmp_path, waiting_hotels()[0]) as client:
+        end = run(client, FLIGHT + ", with a hotel")[-1]
+        assert (end["type"], end["stopped"], end["late"]) == ("plan", True, True)
+        assert end["plan"]["flight"] and end["plan"]["hotel"] is None
+        fast = run(client, FLIGHT)[-1]
+        assert (fast["stopped"], fast["late"]) == (False, False)
+
+
+def test_the_time_of_a_run_is_below_the_limit_of_the_host():
+    host = json.loads(Path("deploy/vercel/vercel.json").read_text())
+    limits = [f["maxDuration"] for f in host["functions"].values()]
+    assert RUN_S + 10 <= min(limits)
+
+
+def test_an_error_before_the_first_event_reaches_the_page(client, monkeypatch):
+    def broken(*_):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(client.app.state.db, "execute", broken)
+    with client.stream("POST", "/v1/agent/runs", json={"message": FLIGHT}) as r:
+        assert "event: error" in "".join(r.iter_text())
+    monkeypatch.undo()
 
 
 def rows(tmp_path, query="SELECT * FROM facts"):
