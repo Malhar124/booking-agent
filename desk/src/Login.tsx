@@ -2,10 +2,12 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, accountApi } from "./api";
 import { Links } from "./Info";
 import { OFFLINE } from "./Start";
+import google from "./google.png";
 import { WorldMap } from "./map/Map";
 import { Alert, FIELD, OUTLINE, Panel, SOLID } from "./ui";
 
-/** Google sends the browser back to "/", or to "/#login-failed" when nobody is logged in. */
+/** The logo is a file of Google, unchanged. By its rules it stands on white, also while the key is blue.
+ * Google sends the browser back to "/", or to "/#login-failed" when nobody is logged in. */
 function WithGoogle({ url }: { url: string }) {
   const [failed] = useState(() => location.hash === "#login-failed");
   useEffect(() => {
@@ -18,6 +20,7 @@ function WithGoogle({ url }: { url: string }) {
       </p>
       {failed && <Alert title="You are not logged in. Try again." />}
       <a href={url} className={`${SOLID} w-full`}>
+        <img src={google} alt="" width="20" height="20" className="box-content rounded-full bg-white p-line" />
         Continue with Google
       </a>
     </div>
@@ -26,12 +29,12 @@ function WithGoogle({ url }: { url: string }) {
 
 /** `token` is from a login link. A press uses it, so a program that only opens the link does not. */
 export function Login(props: {
-  google?: string;
+  googleUrl?: string;
   token: string | null;
   onIn: (email: string) => void;
   onOldLink: () => void;
 }) {
-  const { google, token, onIn, onOldLink } = props;
+  const { googleUrl, token, onIn, onOldLink } = props;
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
@@ -68,8 +71,8 @@ export function Login(props: {
       <Panel at={panel} tall={false}>
         <div className="space-y-apart">
           <h2 className="animate-wipe text-display font-bold tracking-tighter">Log in</h2>
-          {google ? (
-            <WithGoogle url={google} />
+          {googleUrl ? (
+            <WithGoogle url={googleUrl} />
           ) : token ? (
             <button
               type="button"

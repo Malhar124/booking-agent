@@ -1,8 +1,7 @@
 # ADR-027: Log in with Google
 
 ## Status
-Accepted by the owner on 2026-12-29. Built and tested with a stand-in for Google. Not on the public
-address yet: the owner must first make a client at Google (deploy/README.md).
+Accepted by the owner on 2026-12-29. The owner made the client at Google on the same day.
 
 ## Date
 2026-12-29
@@ -36,6 +35,13 @@ itself over HTTPS, and Google says that this is enough. A token from a browser w
 **The login begins at `PUBLIC_URL`.** Each deploy also has an address of its own on Vercel, and Google
 sends the browser to one address only.
 
+**The key has Google's logo in colour, the only colours next to our three tones.** Google's rules want it
+unchanged and on white ([Google](https://developers.google.com/identity/branding-guidelines)). So it keeps a
+white disc while a press makes the key blue. `desk/src/google.png` is the logo of
+[Google's own files](https://developers.google.com/static/identity/images/signin-assets.zip) ("Light"), 20 px
+at four times the size. It is a PNG, because the SVG has a part that is HTML, and not each browser draws that
+the same. The rest of the key is ours: Google recommends its own font and a thin grey line.
+
 **Only the chosen login is open.** With Google, the paths of the login link answer 404.
 
 ## Alternatives
@@ -46,9 +52,8 @@ sends the browser to one address only.
 - **A library (Authlib):** two requests need no library.
 
 ## Limits
-- **The key has no Google logo.** Google's rules for the button want the logo in colour, and Google checks
-  that when an app asks for verification. We need no verification for the address alone, but without it
-  Google shows our web address in place of the name BookingDesk.
+- Google shows our web address in place of the name BookingDesk until it verifies the app. For the email
+  address alone, the login works without that.
 - Anybody with a Google account can log in, when they can open the page. The Vercel login is still in front.
 - Trips from before the login have no owner. They do not show, and go after 30 days.
 - A log out ends the login here, and not at Google.

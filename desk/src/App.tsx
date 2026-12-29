@@ -50,7 +50,7 @@ export default function App() {
   if (token || !email) {
     return (
       <Login
-        google={health?.login_url}
+        googleUrl={health?.login_url}
         token={token}
         onOldLink={() => setToken(null)}
         onIn={(who) => {

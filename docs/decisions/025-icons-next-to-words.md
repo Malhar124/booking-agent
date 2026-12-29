@@ -29,7 +29,10 @@ An icon always stands next to its word, never alone. A screen reader hears the w
 The three details of the trip have their icon when they are known. While one is missing it has the hollow
 dot, as all other details, so "hollow" still means "missing" everywhere.
 
-All icons are in `ICONS` in `desk/src/ui.tsx`: 16 px, a line of 2 px, one tone. Small text is 14 px in a
+The one exception is the logo in "Continue with Google" (2026-12-29, [ADR-027](027-log-in-with-google.md)): it
+has the colours of Google, because Google allows no other.
+
+All other icons are in `ICONS` in `desk/src/ui.tsx`: 16 px, a line of 2 px, one tone. Small text is 14 px in a
 line of 20 px.
 
 ## Alternatives considered

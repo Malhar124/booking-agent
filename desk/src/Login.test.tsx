@@ -92,7 +92,9 @@ describe("login", () => {
     history.replaceState(null, "", "/#login-failed");
     agent({ "GET /healthz": google, "GET /v1/agent/me": OUT });
     const { unmount } = render(<App />);
-    expect(await screen.findByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", at);
+    const key = await screen.findByRole("link", { name: "Continue with Google" }); // no word for the logo
+    expect(key).toHaveAttribute("href", at);
+    expect(key.querySelector("img")).toHaveAttribute("src", expect.stringContaining("google"));
     expect(screen.queryByLabelText("Email")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("You are not logged in. Try again.");
     expect(location.hash).toBe("");
