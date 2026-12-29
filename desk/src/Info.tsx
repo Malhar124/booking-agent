@@ -52,7 +52,7 @@ export function PageTitle({ children }: { children: string }) {
   );
 }
 
-const DRAFT = "This is a draft for a prototype. No lawyer has read it.";
+const DRAFT = "This is a draft of 29 December 2026. No lawyer has read it.";
 
 function contact(health: Health | null | undefined): Section {
   const to = health?.contact;
@@ -95,7 +95,7 @@ const HELP: Section[] = [
 
 const FROM_GOOGLE: Section = [
   "What comes from Google",
-  "Google gives BookingDesk your email address and the number of your account. BookingDesk keeps the address, and a code that it makes from the number. It gets no name, no photo, and nothing from your mail or files.",
+  "Google gives BookingDesk your email address and the number of your account. BookingDesk keeps the address, and a code that it makes from the number. It uses them only to log you in and to keep your chats apart. It gets no name, no photo, and nothing from your mail or files.",
 ];
 
 const privacy = (health: Health | null | undefined): Section[] => {
@@ -108,10 +108,14 @@ const privacy = (health: Health | null | undefined): Section[] => {
       "What it keeps",
       `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. The next use of BookingDesk after that deletes them.${hosted ? "" : " A restart of the public server deletes them sooner."}`,
     ],
+    [
+      "Why it keeps it",
+      "To plan your trip, to show your chats again, to count the limits for each day, and to find faults. For nothing else.",
+    ],
     ...(google ? [FROM_GOOGLE] : []),
     [
       "How to delete it",
-      `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” removes your address and all your trips." : ""}`,
+      `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” takes back your agreement: it removes your address and all your trips." : ""}`,
     ],
     [
       "Who can see it",
@@ -133,13 +137,14 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "Who runs the server",
-      `On the public address, the server is from Vercel, in Mumbai.${hosted ? " The database with your trips is from Supabase, also in Mumbai." : ""}`,
+      `On the public address, the server is from Vercel, in Mumbai. Vercel sees your network address, as each web server does.${hosted ? " The database with your trips is from Supabase, also in Mumbai." : ""}`,
     ],
   ];
 };
 
 const TERMS: Section[] = [
   ["What it is", "BookingDesk is a free prototype that compares flights and hotels. It is not a travel agent."],
+  ["Who can use it", "You must be 18 or older."],
   [
     "Your booking",
     "BookingDesk takes no bookings and no payments. Your contract is with the site that sells the flight or the hotel, and the rules of that site apply.",

@@ -76,6 +76,7 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 [ADR-025](docs/decisions/025-icons-next-to-words.md) (icons and the small text),
 [ADR-026](docs/decisions/026-a-hosted-database.md) (the database of the public address),
 [ADR-027](docs/decisions/027-log-in-with-google.md) (accounts of a public address),
+[ADR-028](docs/decisions/028-open-only-the-main-address.md) (how other people get in),
 [ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
 [ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
 [ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip),

@@ -6,6 +6,8 @@ import google from "./google.png";
 import { WorldMap } from "./map/Map";
 import { Alert, FIELD, OUTLINE, Panel, SOLID } from "./ui";
 
+const AGREE = "When you log in, you agree to Privacy and Terms."; // above the key: a person reads it before the press
+
 /** The logo is a file of Google, unchanged. By its rules it stands on white, also while the key is blue.
  * Google sends the browser back to "/", or to "/#login-failed" when nobody is logged in. */
 function WithGoogle({ url }: { url: string }) {
@@ -15,9 +17,7 @@ function WithGoogle({ url }: { url: string }) {
   }, [failed]);
   return (
     <div className="space-y-part">
-      <p className="text-pretty">
-        Your trips stay with your Google account. BookingDesk gets your email address, and no name, photo or mail.
-      </p>
+      <p className="text-pretty">{`BookingDesk gets your email address, and no name, photo or mail. ${AGREE}`}</p>
       {failed && <Alert title="You are not logged in. Try again." />}
       <a href={url} className={`${SOLID} w-full`}>
         <img src={google} alt="" width="20" height="20" className="box-content rounded-full bg-white p-line" />
@@ -71,6 +71,9 @@ export function Login(props: {
       <Panel at={panel} tall={false}>
         <div className="space-y-apart">
           <h2 className="animate-wipe text-display font-bold tracking-tighter">Log in</h2>
+          <p className="text-pretty">
+            BookingDesk compares flights and hotels in India for your dates and your budget.
+          </p>
           {googleUrl ? (
             <WithGoogle url={googleUrl} />
           ) : token ? (
@@ -83,7 +86,7 @@ export function Login(props: {
             </button>
           ) : (
             <form onSubmit={send} noValidate className="space-y-part">
-              <p className="text-pretty">Your trips stay with your email address. There is no password.</p>
+              <p className="text-pretty">{`Your trips stay with your email address. There is no password. ${AGREE}`}</p>
               <div className="space-y-near">
                 <label htmlFor="email" className="block text-small font-semibold">
                   Email

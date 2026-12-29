@@ -76,7 +76,31 @@ all who can open the address see the same trips.
 When Google says `redirect_uri_mismatch`, the address in step 2 is different. A change there can need from
 5 minutes to a few hours. When the page says "You are not logged in", look for `google_refused` in the log.
 
-To go back: `vercel env rm LOGIN production`, and deploy.
+To go back: `vercel env rm LOGIN production`, and deploy. The app then has no login at all, so close the
+address first, when it is open to other people (next part).
+
+### Open it to other people
+
+Not done yet. The reasons are in [ADR-028](../docs/decisions/028-open-only-the-main-address.md).
+
+- [ ] 1. `/healthz` says `"login": "google"`, and `"contact"` has an address (`CONTACT_EMAIL`). Each visitor
+      sees that address.
+- [ ] 2. The pages Privacy and Terms are right. "Not decided yet" is gone from Terms.
+- [ ] 3. Open the main address only. **Never use `disable`**: it opens all old versions too. Those have no
+      login, most have the paid key, and two use the same database.
+
+      vercel project protection enable bookingdesk --vercel-authentication --deployment-type standard
+
+- [ ] 4. Check in a private window: the main address shows "Log in". The address of an old version
+      (`vercel ls bookingdesk`) must ask for the Vercel login.
+- [ ] 5. Read the log after the first hour, and `available` credits at HasData after the first day.
+
+To close it again, at once and with no deploy:
+
+      vercel project protection enable bookingdesk --vercel-authentication --deployment-type all
+
+While it is open, do not go back to a version from before 2026-12-29 (`443b846`): it has no login. Close the
+address first.
 
 ## A server of your own
 

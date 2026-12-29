@@ -45,6 +45,22 @@ afterEach(() => {
 });
 
 describe("login", () => {
+  it.each([
+    ["email", {}],
+    ["google", { login_url: "/v1/agent/login/google" }],
+  ])("says what BookingDesk is before it asks for an account (%s)", async (login, more) => {
+    agent({
+      "GET /healthz": () => json({ ...HEALTH, planner: "script", login, keep_days: 7, ...more }),
+      "GET /v1/agent/me": OUT,
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Log in" });
+    expect(screen.getByText(/^BookingDesk compares flights and hotels in India/)).toBeVisible();
+    const agree = screen.getByText(/When you log in, you agree to Privacy and Terms\.$/);
+    const key = screen.getByText(/^(Send me a link|Continue with Google)$/);
+    expect(agree.compareDocumentPosition(key)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); // read before the press
+  });
+
   it("sends a link, and says a refused address in words", async () => {
     let answer = refuse(422, "invalid_request", "pattern");
     const calls = agent({ "GET /v1/agent/me": OUT, "POST /v1/agent/login": () => answer });

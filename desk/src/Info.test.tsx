@@ -106,6 +106,23 @@ it("shows no pages with the agent of before: they describe the new one", async (
   expect(screen.queryByRole("navigation", { name: "About BookingDesk" })).toBeNull();
 });
 
+it("says why it keeps the data, what Google's part is for, and what a person can do", async () => {
+  agent({ login: "google", login_url: "/v1/agent/login/google", database: "postgres" });
+  history.replaceState(null, "", "/#privacy");
+  render(<App />);
+  expect(await screen.findByText(/^To plan your trip, to show your chats again/)).toBeVisible();
+  expect(screen.getByText(/uses them only to log you in and to keep your chats apart/)).toBeVisible();
+  expect(screen.getByText(/“Delete account” takes back your agreement/)).toBeVisible();
+  expect(screen.getByText(/Vercel sees your network address/)).toBeVisible();
+});
+
+it("says who can use it", async () => {
+  agent({ login: "google", login_url: "/v1/agent/login/google" });
+  history.replaceState(null, "", "/#terms");
+  render(<App />);
+  expect(await screen.findByText(/You must be 18 or older/)).toBeVisible();
+});
+
 it("marks the legal pages as a draft", async () => {
   agent({});
   history.replaceState(null, "", "/#terms");
