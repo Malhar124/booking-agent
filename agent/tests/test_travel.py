@@ -521,6 +521,17 @@ async def test_the_same_paid_search_at_the_same_time_is_paid_once():
     assert paid.calls == 1 and answers[0] and answers[0] == answers[1] == answers[2]
 
 
+async def test_a_look_at_the_shared_answers_does_not_let_the_same_search_pay_twice():
+    paid = PaidService()
+
+    async def recall(search, now):
+        await asyncio.sleep(0)  # the database takes some time, and has nothing
+
+    paid.travel.recall = recall
+    answers = await asyncio.gather(*[paid.search() for _ in range(3)])
+    assert paid.calls == 1 and answers[0] and answers[0] == answers[1] == answers[2]
+
+
 async def test_a_paid_search_goes_on_when_its_user_leaves():
     paid = PaidService()
     paid.open.clear()
@@ -814,6 +825,23 @@ async def test_another_try_pays_nothing_new_but_reads_the_answer_that_was_paid()
     seen.clear()
     found = await travel(seen, prices=NO_PRICES).search("SearchOnewayFlight", ONE_WAY, free=True)
     assert found.options == [] and asked(seen, "/google/flights") == []
+
+
+async def test_another_try_reads_the_answer_that_another_server_paid():
+    seen, shared = [], {}
+
+    async def recall(search, now):
+        return shared.get(search)
+
+    async def remember(search, body):
+        shared[search] = body
+
+    one, two = (travel(seen, token="", recall=recall, remember=remember) for _ in range(2))
+    paid = await one.search("SearchOnewayFlight", ONE_WAY)
+    calls = len(asked(seen, "/google/flights"))
+    free = await two.search("SearchOnewayFlight", ONE_WAY, free=True)
+    assert free.offers == paid.offers != [] and free.credits == 0  # also the time of the price
+    assert len(asked(seen, "/google/flights")) == calls
 
 
 async def test_a_service_that_failed_is_no_answer():

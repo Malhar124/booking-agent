@@ -106,7 +106,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
   return [
     [
       "What it keeps",
-      `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. The next use of BookingDesk after that deletes them.${hosted ? "" : " A restart of the public server deletes them sooner."}`,
+      `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. An answer of a paid price service stays for 30 minutes, for all users and with no name, so that the same search is not paid twice. The next use of BookingDesk after that time deletes them.${hosted ? "" : " A restart of the public server deletes them sooner."}`,
     ],
     [
       "Why it keeps it",

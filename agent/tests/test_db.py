@@ -3,7 +3,9 @@ and test_accounts run on both databases."""
 
 import asyncio
 import json
+import secrets
 import stat
+import time
 import traceback
 from pathlib import Path
 
@@ -11,6 +13,7 @@ import httpx
 import psycopg
 import pytest
 
+from agent import answers
 from agent.db import NUL, Postgres
 from agent.tests.conftest import SERVER
 from agent.tests.fixtures import rows
@@ -162,7 +165,7 @@ def test_another_login_reads_no_row_after_the_last_step_of_supabase_sql(tmp_path
         server.execute(f"GRANT USAGE ON SCHEMA {schema} TO stranger")
         server.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO stranger")
         server.execute("SET ROLE stranger")
-        for table in (*TABLES, "browsers", "links"):
+        for table in (*TABLES, "browsers", "links", "answers"):
             assert server.execute(f"SELECT * FROM {table}").fetchall() == [], table
         server.rollback()
         assert client.get(f"/v1/agent/trips/{tid}").json()["plan"]  # the owner still reads all
@@ -218,6 +221,20 @@ async def test_the_credits_of_a_month_have_a_limit_of_their_own(tmp_path):
     async with app.router.lifespan_context(app):
         assert [await app.state.spend(15) for _ in range(3)] == [True, True, False]
         assert await app.state.spend(10)  # a refused search counted nothing
+
+
+async def test_a_paid_search_with_a_long_token_is_kept_and_a_newer_answer_takes_its_place(tmp_path):
+    """An index of Postgres takes 2,704 bytes, and a token of Google can be longer."""
+    app = desk(tmp_path).app
+    search, now = f"flights?bookingtoken={secrets.token_hex(5000)}", time.time()
+    async with app.router.lifespan_context(app):
+        for price in (100, 200):
+            body = {"fetched_at": now, "name": "गोवा", "price": price}
+            async with app.state.db.transaction() as db:
+                await answers.save(db, search, body)
+        assert await answers.load(app.state.db, search, now) == body
+        assert await answers.load(app.state.db, search, now + 31 * 60) is None
+        assert await answers.load(app.state.db, search + "x", now) is None
 
 
 def test_a_server_on_the_internet_must_prove_its_name():

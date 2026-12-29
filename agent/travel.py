@@ -420,6 +420,14 @@ async def no_limit(credits: int) -> bool:
     return True
 
 
+async def no_answer(search: str, now: float) -> dict[str, Any] | None:
+    return None
+
+
+async def not_kept(search: str, body: dict[str, Any]) -> None:
+    pass
+
+
 class Travel:
     def __init__(
         self,
@@ -433,8 +441,11 @@ class Travel:
         currency: Currency = "USD",
         region: str = "us",  # the country whose prices the sources show
         monthly: int | None = None,  # the most credits of the key in a month, for all its users
+        # The paid answers that all servers share: read one that is still fresh, and add one.
+        recall: Callable[[str, float], Awaitable[dict[str, Any] | None]] = no_answer,
+        remember: Callable[[str, dict[str, Any]], Awaitable[None]] = not_kept,
     ) -> None:
-        self.monthly = monthly
+        self.monthly, self.recall, self.remember = monthly, recall, remember
         self.currency, self.region = currency, region
         self.token, self.key, self.transport = travelpayouts_token, hasdata_key, transport
         self.today, self.timeout_s, self.clock, self.spend = today, timeout_s, clock, spend
@@ -878,10 +889,15 @@ class Travel:
     async def _hasdata(self, url: str, params: dict[str, str], free: bool = False) -> Answer:
         """The answer, or {} and why there is none. A search costs credits. So an answer is used
         again for 30 minutes, the same search at the same time waits for the first one, and a
-        search goes on when its user leaves."""
+        search goes on when its user leaves.
+
+        shortcut: two servers that start the same search at the same time both pay. A row that
+        says "one is asking" ends that, when many people use the app."""
         search, now = f"{url}?{urlencode(sorted(params.items()))}".lower(), self.clock()
         self.paid = {k: v for k, v in self.paid.items() if now - v[0] < KEEP_S}
-        if search not in self.paid:
+        if search not in self.paid and (kept := await self.recall(search, now)):
+            return kept, ""
+        if search not in self.paid:  # look again: another user can have started it since then
             if free:
                 return {}, "was not asked again"
             if len(self.paid) >= KEPT:
@@ -923,7 +939,9 @@ class Travel:
         finally:
             if why:  # a failure is not kept: the next search tries again
                 self.paid.pop(search, None)
-        return body | {"fetched_at": self.clock()}, why
+        body |= {"fetched_at": self.clock()}
+        await self.remember(search, body)
+        return body, why
 
     async def _airports(self, http: httpx.AsyncClient, city: City) -> str:
         """The airports of a city, "JFK,EWR,LGA": Google Flights takes no city code ("NYC")."""

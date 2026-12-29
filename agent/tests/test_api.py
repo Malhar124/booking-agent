@@ -333,6 +333,46 @@ def test_paid_searches_have_a_daily_limit_that_a_restart_does_not_reset(tmp_path
     assert rows(tmp_path, "SELECT count(*) FROM used") == [(1,)]  # no old days
 
 
+def test_a_paid_answer_is_there_on_another_server_and_after_a_restart(tmp_path):
+    calls: list[str] = []
+    one, ask_one = hotel_app(tmp_path, calls)
+    two, ask_two = hotel_app(tmp_path, calls)
+    three, ask_three = hotel_app(tmp_path, calls)
+    with two:
+        with one:
+            assert "Bahia" in ask_one("Boston")
+        assert "Bahia" in ask_two("Boston") and calls == ["Boston"]
+        assert rows(tmp_path, "SELECT sum(n) FROM used") == [(10,)]
+        rows(tmp_path, "UPDATE answers SET expires = '2026-01-01T00:00:00+00:00'")
+        assert "Bahia" in ask_two("Boston") and calls == ["Boston"] * 2  # prices change
+    with three:
+        assert "Bahia" in ask_three("Boston") and calls == ["Boston"] * 2
+
+
+def test_an_old_paid_answer_is_deleted_at_the_start_and_at_the_next_message(tmp_path):
+    left, old = "SELECT count(*) FROM answers", "UPDATE answers SET expires = '2026-01-01'"
+    client, ask = hotel_app(tmp_path, [])
+    with client:
+        ask("Boston")
+        assert rows(tmp_path, left) == [(1,)]
+        rows(tmp_path, old)
+        ask("Chicago")
+        assert rows(tmp_path, left) == [(1,)]  # Chicago only
+        rows(tmp_path, old)
+    with hotel_app(tmp_path, [])[0]:
+        assert rows(tmp_path, left) == [(0,)]
+
+
+def test_a_paid_answer_that_cannot_be_saved_still_reaches_the_user(tmp_path):
+    calls: list[str] = []
+    client, ask = hotel_app(tmp_path, calls)
+    with client:
+        break_(tmp_path, "INSERT", "answers")
+        assert "Bahia" in ask("Boston") and "Bahia" in ask("Boston")
+        assert calls == ["Boston"]  # the memory of this server has it
+        assert rows(tmp_path, "SELECT count(*) FROM answers") == [(0,)]
+
+
 def test_a_trip_and_the_credits_use_the_day_in_india(tmp_path, monkeypatch):
     for module in ("api", "plan", "words"):  # each one asks the same clock
         monkeypatch.setattr(f"agent.{module}.india_today", lambda: date(2031, 5, 6))

@@ -5,7 +5,7 @@
 
 The address is DATABASE_URL, or the one in data/supabase.env. A copy has the messages of the users.
 So only you can read the file, git ignores it, and the next copy deletes those above 30 days. It
-has no logins: a login that ended does not come back.
+has no logins: a login that ended does not come back. It has no paid answers: they are old by then.
 
 shortcut: all of it is in memory. Use pg_dump above 100 MB."""
 

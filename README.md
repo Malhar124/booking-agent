@@ -169,8 +169,8 @@ services (train split).
   class. Airports are codes ("EWR"), and only those of the way out. No source filters on refundable
   fares. The search links and two Travelpayouts endpoints are not documented; ADR-005 lists what was
   checked by hand. Hotel and flight search were tested with real keys.
-- **Paid searches:** the same hotel or Google Flights search is paid once in 30 minutes, so a price
-  can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day or
+- **Paid searches:** the same hotel or Google Flights search is paid once in 30 minutes, also after a
+  restart ([ADR-031](docs/decisions/031-paid-answers-for-all-servers.md)), so a price can be 30 minutes old. After `HASDATA_DAILY_CREDITS` (100) in a day or
   `HASDATA_MONTHLY_CREDITS` (500) in a month, a search gives a link only. HasData itself gives the count
   of the month, for all uses of the key; when it does not answer, there is no paid search.
 - **Long searches:** after 100 s a search ends with the plan that it has. A search goes on when its page
@@ -206,7 +206,7 @@ services (train split).
 - **Speed:** a conversation of the bench took 8.6 s, about 4 s for each call of the local model. A
   message with no known topic word needs two calls. On a busy computer (load average 32) one answer
   took 40 s.
-- **One agent process:** session locks, the Stop key, paid answers and the Gemini limit live in memory,
+- **One agent process:** session locks, the Stop key and the Gemini limit live in memory,
   also with a hosted database.
 - **Accounts** are off. `LOGIN=google` gives each Google account its own trips and limits, also on a
   public address ([ADR-027](docs/decisions/027-log-in-with-google.md), steps in

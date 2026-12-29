@@ -72,7 +72,8 @@ smaller.
 
 ### Keep paid answers in the database
 - Pros: they stay after a restart.
-- Rejected: prices change, and a restart is rare.
+- Rejected: prices change, and a restart is rare. On Vercel it is not: built on 2026-12-29
+  ([ADR-031](031-paid-answers-for-all-servers.md)).
 
 ### One HTTP client for all calls of the agent
 - Rejected after a measurement: a new client costs 7.6 ms, less than 1% of a turn.
@@ -82,8 +83,7 @@ smaller.
 
 ## Consequences
 - The first semantic lookup after a start takes about 7 s, because the model loads then.
-- Session locks, paid answers and the Gemini limit live in memory. A second agent process needs a
-  shared store for all three.
+- Session locks and the Gemini limit live in memory. A second agent process needs a shared store for both.
 - With no `DATABASE_URL` ([ADR-026](026-a-hosted-database.md)), `data/agent.db` is in WAL mode, so `agent.db-wal` and `agent.db-shm` lie next to it. Copy the three
   files together, or stop the agent first.
 - No automatic test covers the MLX numbers, because CI has no Mac. Measure again after an update of

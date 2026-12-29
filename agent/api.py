@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
+import sqlite3
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -21,6 +22,7 @@ from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
 import httpx
+import psycopg
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
@@ -36,7 +38,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
-from agent import accounts, google, ledger, sgd
+from agent import accounts, answers, google, ledger, sgd
 from agent.audit import clean as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.dates import india_today
@@ -293,6 +295,8 @@ def create_app(
             currency=CURRENCY,
             region=cfg.region,
             monthly=cfg.hasdata_monthly_credits,
+            recall=recall,
+            remember=remember,
         )
         app.state.spend = spend
         app.state.agent = None  # the script needs no model, no SchemaGate and no SGD data
@@ -305,7 +309,7 @@ def create_app(
                 currency=CURRENCY,
                 topics=cfg.topics,
             )
-        schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA
+        schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA + answers.SCHEMA
         url = cfg.database_url.get_secret_value()
         async with open_database(url, cfg.agent_db_path, schema) as app.state.db:
             async with app.state.db.transaction() as db:
@@ -392,6 +396,7 @@ def create_app(
         oldest = datetime.now(UTC) - timedelta(days=cfg.keep_days)
         await forget(db, "updated < ?", oldest.isoformat())
         await accounts.forget_old(db)
+        await answers.forget_old(db)
 
     async def claim(n: int, *limits: tuple[str, int, int | None]) -> bool:
         """Count n uses today of each (what, the most a day, the most a month). False, and nothing
@@ -423,6 +428,17 @@ def create_app(
         if user := payer.get():
             limits.append((f"credits of {user}", cfg.user_daily_credits, None))
         return await claim(credits, *limits)
+
+    async def recall(search: str, now: float) -> dict[str, Any] | None:
+        return await answers.load(app.state.db, search, now)
+
+    async def remember(search: str, body: dict[str, Any]) -> None:
+        """It is paid: a fault of the database must not take it from the user who waits for it."""
+        try:
+            async with app.state.db.transaction() as db:
+                await answers.save(db, search, body)
+        except (sqlite3.Error, psycopg.Error) as e:
+            log.warning("answer_not_kept", error=type(e).__name__)
 
     async def count_message(who: str) -> None:
         most = cfg.user_daily_messages
