@@ -341,6 +341,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
               }
             }
             days={health?.keep_days}
+            open={tid.current}
             onOpen={reopen}
             onGone={(id) => id === tid.current && startOver()}
           />

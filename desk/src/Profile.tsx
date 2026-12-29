@@ -6,19 +6,21 @@ import { isoDay, sayDate } from "./Trip";
 import { days, title } from "./TripPanel";
 import { Alert, OUTLINE, ROW, TEXT_KEY } from "./ui";
 
-/** undefined: asking. null: no answer. */
-function useTrips() {
+/** undefined: asking. null: no answer. `open`: the chat on the page. A new one is asked for again:
+ *  the list can be faster than the agent, which saves the chat first. */
+function useTrips(open?: string | null) {
   const [found, setFound] = useState<{ trips: TripRow[]; more: boolean } | null>();
   useEffect(() => {
+    if (found && !open) return; // the chat was closed
     let here = true;
     accountApi
       .trips()
       .then((r) => here && setFound(r))
-      .catch(() => here && setFound(null));
+      .catch(() => here && setFound((old) => old ?? null));
     return () => {
       here = false;
     };
-  }, []);
+  }, [open]);
   return [found, setFound] as const;
 }
 
@@ -66,9 +68,15 @@ function dayOf(row: TripRow): string {
   return day === isoDay(0) ? "Today" : day === isoDay(-1) ? "Yesterday" : sayDate(day);
 }
 
-function History(props: { days?: number; onOpen: (id: string) => Promise<void>; onGone: (id: string) => void }) {
-  const { days: kept, onOpen, onGone } = props;
-  const [found, setFound] = useTrips();
+interface Chats {
+  days?: number;
+  open: string | null;
+  onOpen: (id: string) => Promise<void>;
+  onGone: (id: string) => void;
+}
+
+function History({ days: kept, open, onOpen, onGone }: Chats) {
+  const [found, setFound] = useTrips(open);
   const [error, setError] = useState("");
   const top = useRef<HTMLHeadingElement>(null);
 
@@ -187,12 +195,7 @@ function Account({ email, onOut }: { email: string; onOut: () => void }) {
   );
 }
 
-export function Profile(props: {
-  account?: { email: string; onOut: () => void };
-  days?: number;
-  onOpen: (id: string) => Promise<void>;
-  onGone: (id: string) => void;
-}) {
+export function Profile(props: Chats & { account?: { email: string; onOut: () => void } }) {
   const { account, ...history } = props;
   return (
     <div className="space-y-apart">

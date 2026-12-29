@@ -132,6 +132,26 @@ it("shows nothing of a search that still works in the chat of another trip", asy
   expect(screen.getByRole("button", { name: "New trip" })).toBeEnabled();
 });
 
+it("shows a new chat as soon as the agent has it, also when the list came first", async () => {
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  const events = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
+  let trips = [row(2, "Pune", noon(0))];
+  agent({
+    "POST /v1/agent/runs": () => new Response(events),
+    "GET /v1/agent/trips": () => json({ trips, more: false }),
+  });
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Message"), "Delhi to Goa{Enter}");
+  await profile();
+  expect(await screen.findByRole("button", { name: /^Pune to Goa/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Delhi to Goa/ })).toBeNull();
+  trips = [row(1, "Delhi", noon(0)), ...trips];
+  const saved = { type: "trip", trip: from("Delhi"), trip_id: id(1), run_id: 1 };
+  await act(async () => out.enqueue(new TextEncoder().encode(`event: trip\ndata: ${JSON.stringify(saved)}\n\n`)));
+  expect(await screen.findByRole("button", { name: /^Delhi to Goa/ })).toBeVisible();
+  await act(async () => out.close());
+});
+
 it("keeps the list and says so when a chat does not open or is not deleted", async () => {
   agent({ "GET /v1/agent/trips": () => json({ trips: [row(1, "Delhi", noon(0))], more: false }) });
   vi.spyOn(window, "confirm").mockReturnValue(true);
