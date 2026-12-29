@@ -238,7 +238,8 @@ export async function* streamRun(
 export interface TripRow {
   trip_id: string;
   trip: Trip;
-  updated: string;
+  updated: string; // ISO, UTC
+  said: string; // the message that began it
 }
 
 const post = (body?: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
@@ -250,7 +251,11 @@ export const accountApi = {
   useLink: (token: string) => request<{ email: string }>("/v1/agent/login/confirm", post({ token })),
   logOut: () => request<void>("/v1/agent/logout", post()),
   remove: () => request<void>("/v1/agent/me", { method: "DELETE" }),
-  trips: () => request<{ trips: TripRow[] }>("/v1/agent/trips"),
+  /** The newest first. `before`: the `updated` of the last row, for the next page. */
+  trips: (before?: string) =>
+    request<{ trips: TripRow[]; more: boolean }>(
+      `/v1/agent/trips${before ? `?before=${encodeURIComponent(before)}` : ""}`,
+    ),
 };
 
 export const agentApi = {

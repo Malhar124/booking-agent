@@ -46,7 +46,7 @@ export function Panel(props: {
     >
       <header className="flex shrink-0 items-center justify-between gap-part px-edge py-line">
         <h1 className="flex min-h-key items-center font-bold">BookingDesk</h1>
-        {keys && <div className="flex gap-part">{keys}</div>}
+        {keys && <div className="flex flex-wrap justify-end gap-x-part">{keys}</div>}
       </header>
       {top && <div className="shrink-0 px-edge pb-part">{top}</div>}
       <main className="flex min-h-0 grow flex-col">

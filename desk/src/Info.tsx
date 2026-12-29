@@ -6,10 +6,11 @@ import { WorldMap } from "./map/Map";
 import { LINK, Panel, TEXT_KEY } from "./ui";
 
 const TITLES = { help: "Help", privacy: "Privacy", terms: "Terms" };
-export type Page = keyof typeof TITLES;
+type Text = keyof typeof TITLES;
+export type Page = Text | "profile"; // Profile.tsx: it needs the agent
 type Section = [title: string, text: ReactNode];
 
-const read = () => (/^#(help|privacy|terms)$/.exec(location.hash)?.[1] as Page | undefined) ?? null;
+const read = () => (/^#(help|privacy|terms|profile)$/.exec(location.hash)?.[1] as Page | undefined) ?? null;
 
 /** The page in the address: "/#privacy". So the Back key of the browser works, and a link opens it. */
 export function usePage(): Page | null {
@@ -31,6 +32,23 @@ export function Links() {
         </a>
       ))}
     </nav>
+  );
+}
+
+/** The title of a page that has its own address. */
+export function PageTitle({ children }: { children: string }) {
+  const top = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    top.current?.focus(); // a screen reader starts at the new page
+    document.title = `${children}: BookingDesk`;
+    return () => {
+      document.title = "BookingDesk";
+    };
+  }, [children]);
+  return (
+    <h2 ref={top} tabIndex={-1} className="text-title font-bold tracking-tight outline-none">
+      {children}
+    </h2>
   );
 }
 
@@ -60,6 +78,7 @@ const HELP: Section[] = [
     "Say where, when and your limits, in your own words: “Delhi to Goa in January for 3 nights, 2 people, flight and hotel under ₹45,000”. BookingDesk compares the days and shows up to three plans.",
   ],
   ["Change a detail", "Press a detail under the name of the trip, such as Leaving or Budget. Or write a new message."],
+  ["Find a chat again", "Press “Profile”. It has all your chats, the newest first."],
   [
     "Book it",
     "Press “Open on” in the plan. You book and pay on the site that sells it. To change, cancel or refund a booking, go to that site.",
@@ -85,7 +104,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "How to delete it",
-      `“Delete” in a trip removes the trip at once.${accounts ? " “Delete account” removes your address and all your trips." : ""}`,
+      `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” removes your address and all your trips." : ""}`,
     ],
     [
       "Who can see it",
@@ -132,17 +151,8 @@ const TERMS: Section[] = [
 ];
 
 /** One page about the app. `health` can be missing: the page opens before the agent answers. */
-export function Info({ page, health }: { page: Page; health: Health | null | undefined }) {
+export function Info({ page, health }: { page: Text; health: Health | null | undefined }) {
   const panel = useRef<HTMLDivElement>(null);
-  const top = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    top.current?.focus(); // a screen reader starts at the new page
-    document.title = `${TITLES[page]}: BookingDesk`;
-    return () => {
-      document.title = "BookingDesk";
-    };
-  }, [page]);
-
   const text = page === "help" ? HELP : page === "privacy" ? privacy(health) : TERMS;
   return (
     <>
@@ -156,9 +166,7 @@ export function Info({ page, health }: { page: Page; health: Health | null | und
         }
       >
         <div className="space-y-apart">
-          <h2 ref={top} tabIndex={-1} className="text-title font-bold tracking-tight outline-none">
-            {TITLES[page]}
-          </h2>
+          <PageTitle>{TITLES[page]}</PageTitle>
           {page !== "help" && <p className="font-semibold">{DRAFT}</p>}
           {[...text, contact(health)].map(([title, words]) => (
             <section key={title}>

@@ -71,6 +71,7 @@ describe("login", () => {
     expect(location.hash).toBe("");
     expect(calls.map(([call]) => call)).not.toContain("POST /v1/agent/login/confirm");
     await userEvent.click(press);
+    await userEvent.click(await screen.findByRole("link", { name: "Profile" }));
     expect(await screen.findByText("Logged in as ann@example.com")).toBeVisible();
     expect(calls).toContainEqual(["POST /v1/agent/login/confirm", { token: KEY }]);
   });
@@ -94,12 +95,13 @@ describe("login", () => {
       "POST /v1/agent/logout": () => json(null, 204),
     });
     render(<App />);
-    expect(await screen.findByText("A trip stays for up to 7 days after its last message.")).toBeVisible();
     await userEvent.click(await screen.findByRole("button", { name: /^Delhi to Goa\s*January 14th/ }));
     expect(await screen.findByText("Delhi to Goa please")).toBeVisible();
     expect(sessionStorage.length).toBe(1);
     await userEvent.click(screen.getByRole("button", { name: "New trip" }));
     await screen.findByRole("list", { name: "Your trips" });
+    await userEvent.click(screen.getByRole("link", { name: "Profile" }));
+    expect(await screen.findByText("A chat stays for up to 7 days after its last message.")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(await screen.findByLabelText("Email")).toBeVisible();
     expect(sessionStorage.length).toBe(0);
@@ -113,6 +115,7 @@ describe("login", () => {
     });
     const sure = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<App />);
+    await userEvent.click(await screen.findByRole("link", { name: "Profile" }));
     const key = await screen.findByRole("button", { name: "Delete account" });
     await userEvent.click(key);
     expect(calls.map(([call]) => call)).not.toContain("DELETE /v1/agent/me");

@@ -10,9 +10,10 @@ import {
   agentApi,
   streamRun,
 } from "./api";
-import { Account, Trips } from "./Account";
+import { usePage } from "./Info";
 import { Part } from "./PlanView";
 import { Plans } from "./Plans";
+import { Profile, Trips } from "./Profile";
 import type { Ask } from "./Sources";
 import { type Example, MessageForm, OFFLINE, SOON, Start } from "./Start";
 import { QuickAnswers } from "./Trip";
@@ -111,6 +112,9 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
   const box = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const here = useRef(true); // false: this page is gone
+  // Grows when another chat takes the page. What still comes for the one before is then not shown.
+  const chat = useRef(0);
+  const profile = usePage() === "profile"; // over the chat: its search and its draft go on
 
   function keep(id: string | null) {
     tid.current = id;
@@ -124,8 +128,18 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
     setRuns(view.runs.map((r) => r.events.reduce(next, { said: titleOf(r.input), steps: [] })));
   }
 
+  /** The page is free for another chat. A search of this one goes on at the agent, which saves it. */
+  function leave() {
+    runId.current = null;
+    setBusy(false);
+    setError(null);
+    setPreview(null);
+    return ++chat.current;
+  }
+
   /** Shows a saved trip. While its run works, the page asks for the next steps. */
   async function open(view: TripView) {
+    const mine = leave();
     show(view);
     if (!view.busy) return;
     setBusy(true);
@@ -133,16 +147,25 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
       while (view.busy) {
         runId.current = view.runs.at(-1)?.run_id ?? null;
         await new Promise((done) => setTimeout(done, POLL_MS));
-        if (!here.current) return;
+        if (!here.current || chat.current !== mine) return;
         view = await agentApi.trip(view.trip_id);
+        if (chat.current !== mine) return;
         show(view);
       }
     } catch (e) {
-      failed(e);
+      if (chat.current === mine) failed(e);
     } finally {
-      runId.current = null;
-      setBusy(false);
+      if (chat.current === mine) {
+        runId.current = null;
+        setBusy(false);
+      }
     }
+  }
+
+  /** From the list of chats. The list stays until the chat is here. */
+  async function reopen(id: string) {
+    if (id !== tid.current) void open(await agentApi.trip(id));
+    if (location.hash) location.hash = "";
   }
 
   useEffect(() => {
@@ -159,18 +182,21 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
       here.current = false;
     };
   }, []);
-  // Each turn starts at the top of the conversation, so a long answer is read from its start.
+  // Each turn starts at the top of the conversation, so a long answer is read from its start. The same
+  // when the profile closes.
   useEffect(() => {
     turn.current?.scrollIntoView?.({ block: "start" }); // jsdom has none
-  }, [runs.length]);
+  }, [runs.length, profile]);
 
   /** null: search again for the trip as it is now. */
   async function search(message: string | null, question: { about?: Ask; plan?: number } = {}) {
     setRuns((all) => [...all, { said: question.about ? ASKS[question.about] : (message ?? AGAIN), steps: [] }]);
     setError(null);
     setBusy(true);
+    const mine = chat.current;
     try {
       for await (const e of streamRun(message, tid.current, question)) {
+        if (chat.current !== mine) continue;
         if (e.type === "trip") {
           keep(e.trip_id);
           runId.current = e.run_id;
@@ -178,12 +204,15 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
         } else setRuns((all) => [...all.slice(0, -1), next(all.at(-1)!, e)]);
       }
     } catch (e) {
+      if (chat.current !== mine) return;
       failed(e);
       if (message) setDraft((d) => d || message);
     } finally {
-      runId.current = null;
-      setBusy(false);
-      setPreview(null);
+      if (chat.current === mine) {
+        runId.current = null;
+        setBusy(false);
+        setPreview(null);
+      }
     }
   }
 
@@ -211,7 +240,12 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
 
   /** Save the fields of one editor, then search. A refused value stays in the editor with its reason. */
   async function save(changes: Change[]) {
-    for (const [field, value] of changes) setTrip((await agentApi.change(tid.current!, field, value)).trip);
+    const mine = chat.current;
+    for (const [field, value] of changes) {
+      const { trip } = await agentApi.change(tid.current!, field, value);
+      if (chat.current !== mine) return; // no paid search for a chat that is not on the page
+      setTrip(trip);
+    }
     void search(null);
   }
 
@@ -221,22 +255,23 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
   }
 
   function startOver() {
+    leave();
     keep(null);
     setTrip(null);
     setRuns([]);
-    setError(null);
     setDraft("");
   }
 
   async function remove() {
     if (!window.confirm("Delete this trip? You cannot get it back.")) return;
+    const mine = chat.current;
     setBusy(true);
     try {
       await agentApi.remove(tid.current!);
-      startOver();
+      if (chat.current === mine) startOver();
     } catch {
+      if (chat.current !== mine) return;
       setError("The trip was not deleted. Try again.");
-    } finally {
       setBusy(false);
     }
   }
@@ -262,41 +297,61 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
       />
       <Panel
         at={panel}
-        tall={started}
+        tall={started || profile}
         keys={
-          started && (
+          profile ? (
+            <a href="#" className={TEXT_KEY}>
+              Back
+            </a>
+          ) : (
             <>
-              {trip && tid.current && (
+              {started && trip && tid.current && (
                 <button type="button" className={TEXT_KEY} disabled={busy} onClick={() => void remove()}>
                   Delete
                 </button>
               )}
-              <button type="button" className={TEXT_KEY} disabled={busy} onClick={startOver}>
-                New trip
-              </button>
+              {started && (
+                <button type="button" className={TEXT_KEY} disabled={busy} onClick={startOver}>
+                  New trip
+                </button>
+              )}
+              <a href="#profile" className={TEXT_KEY}>
+                Profile
+              </a>
             </>
           )
         }
-        top={started && trip && <TripPanel trip={trip} onSave={save} />}
-        foot={<MessageForm box={box} draft={draft} solid={solid === "send"} onDraft={setDraft} onSubmit={send} />}
+        top={!profile && started && trip && <TripPanel trip={trip} onSave={save} />}
+        foot={
+          !profile && (
+            <MessageForm box={box} draft={draft} solid={solid === "send"} onDraft={setDraft} onSubmit={send} />
+          )
+        }
       >
-        {!started && (
-          <Start examples={EXAMPLES} health={health} intro={INTRO} onPreview={setPreview} onSay={(x) => say(x.text)}>
-            {health && (
-              <Trips days={health.keep_days} onOpen={(id) => void agentApi.trip(id).then(open).catch(failed)} />
-            )}
-            {account && (
-              <Account
-                email={account.email}
-                onOut={() => {
+        {profile && (
+          <Profile
+            account={
+              account && {
+                email: account.email,
+                onOut: () => {
                   keep(null); // the next user of this computer does not get it
+                  location.hash = "";
                   account.onOut();
-                }}
-              />
-            )}
+                },
+              }
+            }
+            days={health?.keep_days}
+            onOpen={reopen}
+            onGone={(id) => id === tid.current && startOver()}
+          />
+        )}
+        {!profile && !started && (
+          <Start examples={EXAMPLES} health={health} intro={INTRO} onPreview={setPreview} onSay={(x) => say(x.text)}>
+            {health && <Trips onOpen={(id) => void reopen(id).catch(failed)} />}
           </Start>
         )}
-        <ol className="space-y-part" aria-live="polite" aria-label="Conversation">
+        {/* Hidden and not gone: the plan that is open stays open. */}
+        <ol hidden={profile} className="space-y-part" aria-live="polite" aria-label="Conversation">
           {runs.map((r, i) => {
             const now = i === runs.length - 1;
             return (
@@ -371,7 +426,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
           })}
         </ol>
 
-        {error && (
+        {error && !profile && (
           <div className="not-first:mt-part">
             <Alert title="No answer">{error}</Alert>
           </div>

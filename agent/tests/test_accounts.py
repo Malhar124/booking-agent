@@ -131,8 +131,33 @@ def test_the_trips_of_an_account_are_there_on_another_browser(client):
     trips = client.get("/v1/agent/trips", headers=phone).json()["trips"]
     assert [t["trip_id"] for t in trips] == [second, first]
     assert trips[1]["trip"]["origin"]["value"] == "Delhi"
-    assert set(trips[0]) == {"trip_id", "trip", "updated"}  # no offers and no plan
-    assert client.get("/v1/agent/trips", headers=bob).json() == {"trips": []}
+    assert set(trips[0]) == {"trip_id", "trip", "updated", "said"}  # no offers and no plan
+    assert client.get("/v1/agent/trips", headers=bob).json() == {"trips": [], "more": False}
+
+
+def test_the_history_comes_in_pages_and_says_how_each_chat_began(client, monkeypatch):
+    monkeypatch.setattr("agent.api.PAGE", 2)
+    ann, bob = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+    said = [FLIGHT, "Mumbai to Goa on January 20th", "Pune to Delhi on January 21st"]
+    ids = [run(client, text, headers=ann)[0]["trip_id"] for text in said]
+    run(client, "Delhi to Goa on January 22nd", headers=bob)
+    run(client, "under 6,000 rupees", ids[0], headers=ann)  # the oldest chat is now the newest
+
+    def page(headers, **before):
+        r = client.get("/v1/agent/trips", params=before, headers=headers).json()
+        return [(t["trip_id"], t["said"]) for t in r["trips"]], r["more"], r["trips"][-1]["updated"]
+
+    first, more, last = page(ann)
+    assert first == [(ids[0], said[0]), (ids[2], said[2])] and more
+    second, more, _ = page(ann, before=last)
+    assert second == [(ids[1], said[1])] and not more
+
+
+@pytest.mark.parametrize("before", ["", "yesterday", "2027-01-01", "' OR 1=1 --"])
+def test_a_page_starts_only_at_a_time_of_the_list(client, before):
+    ann = log_in(client, "ann@example.com")
+    r = client.get("/v1/agent/trips", params={"before": before}, headers=ann)
+    assert r.status_code == 422
 
 
 def test_a_deleted_account_leaves_nothing_of_the_user(client, tmp_path):

@@ -216,7 +216,7 @@ services (train split).
   and the counts ([ADR-026](docs/decisions/026-a-hosted-database.md)). Without it, both are lost when the
   function stops; the monthly limit holds (ADR-018).
 - **Saved conversations:** the database keeps each conversation for `KEEP_DAYS` (30) days after its
-  last message. The Delete key on the page deletes it at once.
+  last message. "Profile" lists them all, and Delete removes one at once.
 
 ## SchemaGate, the gateway under BookingDesk
 

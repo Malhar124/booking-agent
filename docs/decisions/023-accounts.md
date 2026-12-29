@@ -47,5 +47,6 @@ login and no trip is also forgotten, after 30 days at most, at the next run.
 - With `LOGIN=off`, the limits of a user count for each network address. The table has a hash of the
   address, for one day. This computer has no limit.
 - Trips from before the login have no owner. They show again with `LOGIN=off`, and go after 30 days.
-- The page shows the last 20 trips.
+- "Profile" has the account and all chats, 20 at a time (added 2026-12-29). With `LOGIN=off` it says that
+  all who can open the page see the same chats.
 - A hash of an address can be guessed by who has the database and a list of addresses.

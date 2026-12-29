@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -46,6 +46,7 @@ log = structlog.get_logger()
 payer: ContextVar[str] = ContextVar("payer", default="")  # whose run pays for a search
 CURRENCY: Currency = "INR"  # of every price and limit: the reader and the plans know rupees only
 SESSION_ID = r"^[0-9a-f]{32}$"
+PAGE = 20  # trips in one answer of the history
 MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns keeps every turn
 RUN_S = 100  # a run gives the plan that it has before the host ends it (vercel.json: 120 s)
 SCHEMA = """
@@ -63,6 +64,7 @@ CREATE TABLE IF NOT EXISTS used (
 );
 """
 SessionId = Annotated[str, PathParam(pattern=SESSION_ID)]
+Updated = Annotated[str, Query(pattern=r"^\d{4}-\d\d-\d\dT[\d:.]{8,15}\+00:00$")]  # of a `TripRow`
 NOTHING_NEW = (
     "I found nothing new to search in that message. "
     "Change a detail of the trip, or give another wish."
@@ -146,10 +148,12 @@ class TripRow(BaseModel):
     trip_id: str
     trip: Trip
     updated: str
+    said: str  # the message that began it
 
 
 class TripList(BaseModel):
     trips: list[TripRow]
+    more: bool  # there are older ones: ask with `before`, the `updated` of the last row
 
 
 class RunRequest(BaseModel):
@@ -660,19 +664,22 @@ def create_app(
         run.stop.set()
 
     @app.get("/v1/agent/trips", response_model=TripList)
-    async def trips(user: str = Depends(user_of)) -> TripList:
-        """The trips of this user, the newest first. shortcut: the last 20, with no next page."""
+    async def trips(user: str = Depends(user_of), before: Updated | None = None) -> TripList:
+        """The trips of this user, the newest first, a page at a time."""
         db = app.state.db
         found = f"CAST(state AS {db.json}) ->> 'trip'"
         query = (
-            f"SELECT id, {found}, updated FROM sessions "
-            f'WHERE "user" = ? AND {found} IS NOT NULL ORDER BY updated DESC LIMIT 20'
+            f"SELECT id, {found}, updated, COALESCE((SELECT input FROM turns "
+            "WHERE session_id = sessions.id AND input <> '' ORDER BY id LIMIT 1), '') "
+            f'FROM sessions WHERE "user" = ? AND {found} IS NOT NULL AND updated < ? '
+            f"ORDER BY updated DESC LIMIT {PAGE + 1}"
         )
+        found_rows = await db.execute(query, (user, before or "9999"))
         rows = [
-            TripRow(trip_id=tid, trip=Trip.model_validate_json(trip), updated=updated)
-            for tid, trip, updated in await db.execute(query, (user,))
+            TripRow(trip_id=tid, trip=Trip.model_validate_json(trip), updated=updated, said=said)
+            for tid, trip, updated, said in found_rows[:PAGE]
         ]
-        return TripList(trips=rows)
+        return TripList(trips=rows, more=len(found_rows) > PAGE)
 
     @app.get("/v1/agent/trips/{tid}", response_model=TripView)
     async def trip(tid: SessionId, user: str = Depends(user_of)) -> TripView:
