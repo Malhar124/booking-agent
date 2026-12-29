@@ -75,6 +75,7 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 [ADR-024](docs/decisions/024-space-lines-and-presses.md) (space, lines and keys of the page),
 [ADR-025](docs/decisions/025-icons-next-to-words.md) (icons and the small text),
 [ADR-026](docs/decisions/026-a-hosted-database.md) (the database of the public address),
+[ADR-027](docs/decisions/027-log-in-with-google.md) (accounts of a public address),
 [ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
 [ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
 [ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip),
@@ -205,8 +206,10 @@ services (train split).
   took 40 s.
 - **One agent process:** session locks, the Stop key, paid answers and the Gemini limit live in memory,
   also with a hosted database.
-- **Accounts** are off. `LOGIN=email` gives each user a login link, their own trips and their own
-  limits. The link goes to the log of the agent, not to a mailbox, so it works on this computer only
+- **Accounts** are off. `LOGIN=google` gives each Google account its own trips and limits, also on a
+  public address ([ADR-027](docs/decisions/027-log-in-with-google.md), steps in
+  [deploy/README.md](deploy/README.md#log-in-with-google)). `LOGIN=email` does the same with a link that
+  goes to the log of the agent, so on this computer only
   ([ADR-023](docs/decisions/023-accounts.md)). With no login, the same limits (100 messages and 60 paid
   credits a day) count for each network address. This computer has no limit.
 - **No login:** by default, each program accepts requests from this computer only. Do not put one on a network
@@ -428,7 +431,7 @@ order would remove the property-order issue above.
 | Command | What it does |
 |---|---|
 | `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
-| `make e2e` | Playwright. SchemaGate: outage, local answer, then a cache hit. BookingDesk: a sentence gives a plan, on recorded prices. Needs ports 8000 to 8002, 5173 and 5175 free. |
+| `make e2e` | Playwright. SchemaGate: outage, local answer, then a cache hit. BookingDesk: a sentence gives a plan, on recorded prices, and each Google account has its own trips. Needs ports 8000 to 8002, 5173, 5175 and 5176 free. |
 | `make lint` | ruff, mypy (strict) on `gateway` and `agent`, tsc and prettier for both apps |
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |

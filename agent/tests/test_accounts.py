@@ -20,7 +20,8 @@ from bench.goals.world import World
 
 LINK = re.compile(r"http://localhost:5174/#login=([\w-]{43})$")
 FROM = "x-forwarded-for"  # the header with the network address, as on Vercel
-OPEN = {"/v1/agent/login", "/v1/agent/login/confirm", "/healthz"}
+BY_GOOGLE = {"/v1/agent/login/google", "/v1/agent/login/google/done"}
+OPEN = {"/v1/agent/login", "/v1/agent/login/confirm", "/healthz"} | BY_GOOGLE
 
 
 def public(tmp_path, **settings):

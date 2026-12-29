@@ -4,7 +4,7 @@ import { Desk } from "./Desk";
 import { Info, usePage } from "./Info";
 import { Login } from "./Login";
 import { useHealth } from "./Start";
-import { accountApi } from "./api";
+import { accountApi, hasAccounts } from "./api";
 
 /** The key in "/#login=...". It leaves the address bar at once, so it is not in the history. */
 function useLoginLink() {
@@ -28,7 +28,7 @@ export default function App() {
   const [token, setToken] = useLoginLink();
   const page = usePage();
   const [email, setEmail] = useState<string | null>(); // undefined: asking. null: logged out
-  const accounts = health?.login === "email";
+  const accounts = hasAccounts(health);
 
   useEffect(() => {
     if (!accounts) return;
@@ -50,6 +50,7 @@ export default function App() {
   if (token || !email) {
     return (
       <Login
+        google={health?.login_url}
         token={token}
         onOldLink={() => setToken(null)}
         onIn={(who) => {

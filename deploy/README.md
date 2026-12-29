@@ -52,6 +52,32 @@ after about 7 days with little use. "Resume project" in the dashboard brings all
 To go back to the time before the database: `vercel env rm DATABASE_URL production`, and deploy. The trips
 stay on Supabase.
 
+### Log in with Google
+
+Each Google account gets its own trips ([ADR-027](../docs/decisions/027-log-in-with-google.md)). Without it,
+all who can open the address see the same trips.
+
+1. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview), make a project, and
+   press "Get started". The audience is "External". Only the owner of the Google account can do this.
+2. Open "Clients", "Create client", type "Web application". Add these two "Authorized redirect URIs". Each
+   character counts:
+   - `https://<the address of the app>/v1/agent/login/google/done`
+   - `http://localhost:5174/v1/agent/login/google/done`, to try it on this computer
+
+   When Google asks for an authorized domain, add the address of the app, without `https://`.
+3. Google shows the secret only once. Download the JSON file and save it as `data/google-client.json`. Git
+   ignores that folder.
+4. Try it here first: put `LOGIN=google` and the two values in `.env`, and start BookingDesk.
+5. Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (`--sensitive`), `PUBLIC_URL` (`https://...`, the same
+   address as in step 2) and `LOGIN` (`google`) with `vercel env add <name> production`, and deploy. When
+   one is wrong, the app does not start, and its log says which one.
+6. `/healthz` must say `"login": "google"`.
+
+When Google says `redirect_uri_mismatch`, the address in step 2 is different. A change there can need from
+5 minutes to a few hours. When the page says "You are not logged in", look for `google_refused` in the log.
+
+To go back: `vercel env rm LOGIN production`, and deploy.
+
 ## A server of your own
 
 Status: prepared, not deployed. Nobody has run `deploy/Caddyfile` yet, so step 5 checks it first.

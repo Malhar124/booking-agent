@@ -1,13 +1,37 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, accountApi } from "./api";
 import { Links } from "./Info";
 import { OFFLINE } from "./Start";
 import { WorldMap } from "./map/Map";
 import { Alert, FIELD, OUTLINE, Panel, SOLID } from "./ui";
 
+/** Google sends the browser back to "/", or to "/#login-failed" when nobody is logged in. */
+function WithGoogle({ url }: { url: string }) {
+  const [failed] = useState(() => location.hash === "#login-failed");
+  useEffect(() => {
+    if (failed) history.replaceState(null, "", location.pathname); // a reload does not say it again
+  }, [failed]);
+  return (
+    <div className="space-y-part">
+      <p className="text-pretty">
+        Your trips stay with your Google account. BookingDesk gets your email address, and no name, photo or mail.
+      </p>
+      {failed && <Alert title="You are not logged in. Try again." />}
+      <a href={url} className={`${SOLID} w-full`}>
+        Continue with Google
+      </a>
+    </div>
+  );
+}
+
 /** `token` is from a login link. A press uses it, so a program that only opens the link does not. */
-export function Login(props: { token: string | null; onIn: (email: string) => void; onOldLink: () => void }) {
-  const { token, onIn, onOldLink } = props;
+export function Login(props: {
+  google?: string;
+  token: string | null;
+  onIn: (email: string) => void;
+  onOldLink: () => void;
+}) {
+  const { google, token, onIn, onOldLink } = props;
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
@@ -44,7 +68,9 @@ export function Login(props: { token: string | null; onIn: (email: string) => vo
       <Panel at={panel} tall={false}>
         <div className="space-y-apart">
           <h2 className="animate-wipe text-display font-bold tracking-tighter">Log in</h2>
-          {token ? (
+          {google ? (
+            <WithGoogle url={google} />
+          ) : token ? (
             <button
               type="button"
               className={`${SOLID} w-full`}

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -19,14 +20,16 @@ from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 from weakref import WeakValueDictionary
 
+import httpx
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
-from agent import accounts, ledger, sgd
+from agent import accounts, google, ledger, sgd
 from agent.audit import clean as audit
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
 from agent.dates import india_today
@@ -73,7 +76,8 @@ NO_SESSION = {"code": "session_not_found", "message": "no such session: start a 
 
 
 class AgentSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # An error at the start goes to the log, and the settings have keys in them.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     gemini_api_key: SecretStr = SecretStr("")
     travelpayouts_token: SecretStr = SecretStr("")  # recent flight prices, asked first
@@ -100,9 +104,12 @@ class AgentSettings(BaseSettings):
     # The header in which the host gives the network address of the visitor. Empty: the address of
     # the connection. Only a host that writes this header itself can be believed (Vercel does).
     address_header: str = ""
-    # "email": each user logs in with a link (agent/accounts.py). "off": see `user_header`.
-    login: Literal["off", "email"] = "off"
-    public_url: str = "http://localhost:5174"  # of the page: a login link opens it
+    # "google": each user logs in at Google (agent/google.py). "email": with a link, on this
+    # computer only (agent/accounts.py). "off": see `user_header`.
+    login: Literal["off", "email", "google"] = "off"
+    google_client_id: str = Field("", pattern=r"^$|^[\w-]+\.apps\.googleusercontent\.com$")
+    google_client_secret: SecretStr = SecretStr("")
+    public_url: str = "http://localhost:5174"  # of the page: a login ends there
     # For each user. With no login, for each network address, and with no limit on this computer.
     user_daily_messages: int = Field(100, ge=1)
     user_daily_credits: int = Field(60, ge=0)  # of `hasdata_daily_credits`
@@ -110,11 +117,19 @@ class AgentSettings(BaseSettings):
 
     @model_validator(mode="after")
     def login_can_work(self) -> Self:
-        if self.login == "email":
-            if urlsplit(self.public_url).hostname not in LOCAL_HOSTS:
-                raise ValueError("LOGIN=email writes the link to the log: PUBLIC_URL must be local")
-            if self.user_header or self.planner == "classic":
-                raise ValueError("LOGIN=email works with PLANNER=script and with no USER_HEADER")
+        if self.login == "off":
+            return self
+        if self.user_header or self.planner == "classic":
+            raise ValueError("LOGIN works with PLANNER=script and with no USER_HEADER")
+        url = urlsplit(self.public_url)
+        local = url.hostname in LOCAL_HOSTS
+        if self.login == "email" and not local:
+            raise ValueError("LOGIN=email writes the link to the log: PUBLIC_URL must be local")
+        if self.login == "google":
+            if not (self.google_client_id and self.google_client_secret.get_secret_value()):
+                raise ValueError("LOGIN=google needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET")
+            if url.scheme != "https" and not local:
+                raise ValueError("LOGIN=google needs a PUBLIC_URL with https")
         return self
 
 
@@ -229,8 +244,10 @@ def create_app(
     gate: JsonSource | None = None,
     llm: Writer | None = None,
     travel: Search | None = None,
+    google_http: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     cfg = settings or AgentSettings()
+    page = cfg.public_url.rstrip("/")
     # shortcut: in-process locks; fine for one process, else use the DB. A lock that nobody
     # holds or waits for is deleted by itself.
     locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
@@ -283,7 +300,7 @@ def create_app(
 
     async def user_of(request: Request) -> str:
         """Who sends this request. Nobody has a name when there is no login."""
-        if cfg.login == "email":
+        if cfg.login != "off":
             cookie = request.cookies.get(accounts.COOKIE, "")
             if user := await accounts.user_of(app.state.db, cookie):
                 return user
@@ -745,11 +762,23 @@ def create_app(
             await save(sid, user, state, "confirm", str(req.accept), events)
             return events
 
-    async def login_on() -> None:
-        if cfg.login == "off":
-            raise _error(404, "login_off", "this agent has no accounts")
+    def only(*logins: str) -> Any:
+        async def check() -> None:
+            if cfg.login not in logins:
+                raise _error(404, "login_off", "this agent has no such login")
 
-    @app.post("/v1/agent/login", status_code=204, dependencies=[Depends(login_on)])
+        return Depends(check)
+
+    def hide(response: Response, name: str, key: str, seconds: int, **more: Any) -> None:
+        """A cookie that no script can read."""
+        https = page.startswith("https:")
+        response.set_cookie(name, key, max_age=seconds, httponly=True, secure=https, **more)
+
+    def keep_login(response: Response, key: str) -> None:
+        days = accounts.LOGIN_DAYS * 24 * 3600
+        hide(response, accounts.COOKIE, key, days, samesite="strict")  # no other site can use it
+
+    @app.post("/v1/agent/login", status_code=204, dependencies=[only("email")])
     async def login(req: LoginRequest, request: Request) -> None:
         """Send a link to this address. The answer does not say if it has an account."""
         network = network_of(request)
@@ -763,9 +792,9 @@ def create_app(
         async with app.state.db.transaction() as db:
             await accounts.forget_old(db)
             key = await accounts.new_link(db, req.email)
-        accounts.send(cfg.public_url.rstrip("/"), key)
+        accounts.send(page, key)
 
-    @app.post("/v1/agent/login/confirm", response_model=Account, dependencies=[Depends(login_on)])
+    @app.post("/v1/agent/login/confirm", response_model=Account, dependencies=[only("email")])
     async def confirm_login(req: LinkRequest, response: Response) -> Account:
         """The link opens the page, and the page sends this when the user presses. So a program
         that opens each link of an email does not use it up."""
@@ -774,27 +803,57 @@ def create_app(
         if done is None:
             raise _error(401, "old_link", "This link is old or was used. Ask for a new one.")
         email, cookie = done
-        response.set_cookie(
-            accounts.COOKIE,
-            cookie,
-            max_age=accounts.LOGIN_DAYS * 24 * 3600,
-            httponly=True,  # no script can read it
-            samesite="strict",  # no other site can use it
-            secure=cfg.public_url.startswith("https:"),
-        )
+        keep_login(response, cookie)
         return Account(email=email)
 
-    @app.post("/v1/agent/logout", status_code=204, dependencies=[Depends(login_on)])
+    @app.get(google.PATH, status_code=303, dependencies=[only("google")])
+    async def to_google() -> RedirectResponse:
+        """The browser goes to Google, and keeps the state: only this browser can end the login."""
+        state = secrets.token_urlsafe(32)
+        url = google.address(cfg.google_client_id, page + google.DONE, state)
+        response = RedirectResponse(url, 303)
+        # "lax": the way back from Google is a link from another site, and must bring it.
+        hide(response, google.COOKIE, state, google.MINUTES * 60, samesite="lax", path=google.PATH)
+        return response
+
+    @app.get(google.DONE, status_code=303, dependencies=[only("google")])
+    async def from_google(request: Request, state: str = "", code: str = "") -> RedirectResponse:
+        """Google sends the browser here. It always ends on the page, logged in or not."""
+        key = ""
+        if code and google.same(request.cookies.get(google.COOKIE, ""), state):
+            key = await google_key(request, state, code)
+        response = RedirectResponse("/" if key else "/#login-failed", 303)
+        response.delete_cookie(google.COOKIE, path=google.PATH)
+        if key:
+            keep_login(response, key)
+        return response
+
+    async def google_key(request: Request, state: str, code: str) -> str:
+        """The key for the cookie of a new login. Empty: no login."""
+        network = network_of(request)
+        if network and not await claim(1, (f"logins from {network}", accounts.LOGINS_FROM, None)):
+            log.warning("too_many_logins")
+            return ""
+        client = (cfg.google_client_id, cfg.google_client_secret.get_secret_value())
+        who = await google.person(code, state, client, page + google.DONE, google_http)
+        if who is None:
+            return ""
+        async with app.state.db.transaction() as db:
+            await accounts.forget_old(db)
+            user = accounts.user_id(f"google:{who.sub}")
+            return await accounts.log_in(db, user, who.email.lower())
+
+    @app.post("/v1/agent/logout", status_code=204, dependencies=[only("email", "google")])
     async def logout(request: Request, response: Response, user: str = Depends(user_of)) -> None:
         async with app.state.db.transaction() as db:
             await accounts.log_out(db, request.cookies[accounts.COOKIE])
         response.delete_cookie(accounts.COOKIE)
 
-    @app.get("/v1/agent/me", response_model=Account, dependencies=[Depends(login_on)])
+    @app.get("/v1/agent/me", response_model=Account, dependencies=[only("email", "google")])
     async def me(user: str = Depends(user_of)) -> Account:
         return Account(email=await accounts.email_of(app.state.db, user))
 
-    @app.delete("/v1/agent/me", status_code=204, dependencies=[Depends(login_on)])
+    @app.delete("/v1/agent/me", status_code=204, dependencies=[only("email", "google")])
     async def delete_me(response: Response, user: str = Depends(user_of)) -> None:
         """The account and all its trips, or nothing. The counts of today stay, with no address."""
         async with app.state.db.transaction() as db:
@@ -817,6 +876,8 @@ def create_app(
             "hotels": hasdata,
             "planner": cfg.planner,
             "login": cfg.login,
+            # In full: the login must begin at the address where Google ends it.
+            "login_url": page + google.PATH if cfg.login == "google" else "",
             "database": app.state.db.name,
             "contact": cfg.contact_email,
             "keep_days": cfg.keep_days,

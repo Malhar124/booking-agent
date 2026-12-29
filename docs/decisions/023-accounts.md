@@ -1,7 +1,7 @@
 # ADR-023: Accounts with a login link
 
 ## Status
-Accepted for one computer. Not ready for a public address: see Limits.
+Accepted for one computer. A public address uses Google: [ADR-027](027-log-in-with-google.md).
 
 ## Date
 2026-12-26
@@ -36,7 +36,7 @@ login and no trip is also forgotten, after 30 days at most, at the next run.
 
 ## Alternatives
 - **A password:** it needs a reset by email too, and a leak hurts the user on other sites.
-- **Google login:** good later, but the owner must first make a Google Cloud client.
+- **Google login:** good later, but the owner must first make a Google Cloud client. Built on 2026-12-29.
 - **A login service (Clerk, Auth0):** the addresses go to one more company, and a test needs a network.
 
 ## Limits

@@ -86,6 +86,30 @@ describe("login", () => {
     expect(screen.getByLabelText("Email")).toBeVisible();
   });
 
+  it("sends the browser to Google, and says when that did not work", async () => {
+    const at = "https://desk.example.com/v1/agent/login/google";
+    const google = () => json({ ...HEALTH, planner: "script", login: "google", login_url: at });
+    history.replaceState(null, "", "/#login-failed");
+    agent({ "GET /healthz": google, "GET /v1/agent/me": OUT });
+    const { unmount } = render(<App />);
+    expect(await screen.findByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", at);
+    expect(screen.queryByLabelText("Email")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("You are not logged in. Try again.");
+    expect(location.hash).toBe("");
+    unmount();
+    render(<App />); // a reload does not say it again
+    await screen.findByRole("link", { name: "Continue with Google" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says in the privacy text what comes from Google", async () => {
+    history.replaceState(null, "", "/#privacy");
+    agent({ "GET /healthz": () => json({ ...HEALTH, planner: "script", login: "google" }), "GET /v1/agent/me": OUT });
+    render(<App />);
+    expect(await screen.findByText(/^Google gives BookingDesk your email address/)).toBeVisible();
+    expect(screen.getByText(/^Only you, when you are logged in/)).toBeVisible();
+  });
+
   it("opens a trip of the account, and a log out leaves no trip in this browser", async () => {
     agent({
       "GET /v1/agent/me": () => json(ANN),

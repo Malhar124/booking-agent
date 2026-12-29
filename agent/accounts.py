@@ -1,4 +1,5 @@
-"""Who the user is: an email address, proved with a link that works once.
+"""Who the user is: an email address, proved with a link that works once, or an account at Google
+(agent/google.py).
 
 A link and a cookie are long random keys. The database has only their hashes, so a copy of it logs
 nobody in. Each function runs in a transaction of agent/api.py.
@@ -21,6 +22,7 @@ LINK_MINUTES = 15
 LOGIN_DAYS = 30
 LINKS_A_DAY = 5  # to one email address, for each network address that asks
 LINKS_FROM = 20  # a day from one network address, to all email addresses
+LOGINS_FROM = 100  # with Google, the same: many phones can share one network address
 KEY = r"^[\w-]{43}$"  # secrets.token_urlsafe(32)
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 SCHEMA = """
@@ -38,9 +40,10 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def user_id(email: str) -> str:
-    """Always the same for one address: who deletes an account does not get new limits."""
-    return _hash(email)[:32]
+def user_id(who: str) -> str:
+    """Of an email address, or of "google:" and the number there. Always the same for one person:
+    who deletes an account does not get new limits."""
+    return _hash(who)[:32]
 
 
 def network_id(address: str) -> str:
@@ -80,12 +83,17 @@ async def use_link(db: Database, key: str) -> tuple[str, str] | None:
     rows = await db.execute(query, (_hash(key),))
     if not rows or rows[0][1] < _in():
         return None
-    email, cookie = str(rows[0][0]), secrets.token_urlsafe(32)
-    user = user_id(email)
-    await db.execute("INSERT INTO users VALUES (?, ?) ON CONFLICT DO NOTHING", (user, email))
-    expires = _in(days=LOGIN_DAYS)
+    email = str(rows[0][0])
+    return email, await log_in(db, user_id(email), email)
+
+
+async def log_in(db: Database, user: str, email: str) -> str:
+    """The key for the cookie of this browser. An address can change at Google: we keep the last."""
+    query = "INSERT INTO users VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET email = excluded.email"
+    await db.execute(query, (user, email))
+    cookie, expires = secrets.token_urlsafe(32), _in(days=LOGIN_DAYS)
     await db.execute("INSERT INTO browsers VALUES (?, ?, ?)", (_hash(cookie), user, expires))
-    return email, cookie
+    return cookie
 
 
 async def user_of(db: Database, cookie: str) -> str | None:

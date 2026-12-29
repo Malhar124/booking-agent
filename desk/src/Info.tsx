@@ -1,7 +1,7 @@
 // The pages about the app: help, privacy and terms. They are text, so they open without the agent.
 // Each sentence is checked against the code. Change the page when you change what the app keeps or sends.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Health } from "./api";
+import { type Health, hasAccounts } from "./api";
 import { WorldMap } from "./map/Map";
 import { LINK, Panel, TEXT_KEY } from "./ui";
 
@@ -93,8 +93,14 @@ const HELP: Section[] = [
   ],
 ];
 
+const FROM_GOOGLE: Section = [
+  "What comes from Google",
+  "Google gives BookingDesk your email address and the number of your account. BookingDesk keeps the address, and a code that it makes from the number. It gets no name, no photo, and nothing from your mail or files.",
+];
+
 const privacy = (health: Health | null | undefined): Section[] => {
-  const accounts = health?.login === "email";
+  const accounts = hasAccounts(health);
+  const google = health?.login === "google";
   const hosted = health?.database === "postgres";
   const days = health?.keep_days ? `up to ${health.keep_days} days` : "a limited number of days";
   return [
@@ -102,6 +108,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
       "What it keeps",
       `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. The next use of BookingDesk after that deletes them.${hosted ? "" : " A restart of the public server deletes them sooner."}`,
     ],
+    ...(google ? [FROM_GOOGLE] : []),
     [
       "How to delete it",
       `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” removes your address and all your trips." : ""}`,
@@ -122,7 +129,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "In your browser",
-      `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again.${accounts ? " One cookie keeps you logged in for 30 days." : ""} There are no ads and no trackers.`,
+      `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again.${accounts ? " One cookie keeps you logged in for 30 days." : ""}${google ? " Another one lives for 10 minutes while you log in." : ""} There are no ads and no trackers.`,
     ],
     [
       "Who runs the server",

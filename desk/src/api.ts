@@ -49,12 +49,16 @@ export interface Health {
   flights: "travelpayouts" | "hasdata" | "link";
   hotels: "hasdata" | "link";
   model: "ok" | "down"; // whether the local model can answer now
-  login?: "off" | "email"; // whether each user has an account
+  login?: "off" | "email" | "google"; // whether each user has an account, and how they log in
+  login_url?: string; // where the login with Google begins. "": no such login
   planner?: "script" | "classic"; // which page: a whole trip, or one search at a time
   contact?: string; // where a user can write to. "": nowhere
   keep_days?: number; // a trip is deleted this long after its last message
   database?: "sqlite" | "postgres"; // a file of this server, or a database that all servers share
 }
+
+/** Whether each user has an account. */
+export const hasAccounts = (health: Health | null | undefined) => (health?.login ?? "off") !== "off";
 
 export class ApiError extends Error {
   constructor(
@@ -244,7 +248,7 @@ export interface TripRow {
 
 const post = (body?: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
-/** With `login: "email"` in the health. The key of the browser is in a cookie that no script can read. */
+/** When `hasAccounts`. The links are for `login: "email"` only. The key of the browser is in a cookie that no script can read. */
 export const accountApi = {
   me: () => request<{ email: string }>("/v1/agent/me"),
   sendLink: (email: string) => request<void>("/v1/agent/login", post({ email })),

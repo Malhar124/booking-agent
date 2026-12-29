@@ -100,6 +100,7 @@ def test_choosing_an_option_that_was_not_shown_is_a_conflict(client):
 def test_healthz_names_the_planner_and_the_travel_searches(client):
     health = {"status": "ok", "writer": "rules", "flights": "link", "hotels": "link"}
     health |= {"model": "ok", "planner": "classic", "login": "off", "contact": "", "keep_days": 30}
+    health["login_url"] = ""
     health["database"] = "postgres" if os.environ["DATABASE_URL"] else "sqlite"
     assert client.get("/healthz").json() == health
 

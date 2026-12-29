@@ -19,12 +19,12 @@ from bench.goals.world import TODAY, World
 FLIGHT = "A flight from Delhi to Goa on January 18th, back after 3 nights"
 
 
-def desk(tmp_path, transport=None, **settings):
+def desk(tmp_path, transport=None, google=None, **settings):
     world = World()
     travel = Travel("token", "key", transport or world.transport, lambda: TODAY)
     travel.currency, travel.region = "INR", "in"
     cfg = AgentSettings(_env_file=None, agent_db_path=tmp_path / "agent.db", **settings)
-    app = create_app(cfg, TRAVEL_DATASET, FakeGate({}), FakeGemma(), travel)
+    app = create_app(cfg, TRAVEL_DATASET, FakeGate({}), FakeGemma(), travel, google)
     client = TestClient(app, base_url="http://localhost")
     client.world = world
     return client
