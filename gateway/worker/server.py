@@ -146,9 +146,10 @@ def create_app(backend: Backend | None = None) -> FastAPI:
                         }
                     )
                 put({"event": "done", "output": data.decode(), "tokens": n})
-            except Exception as e:  # report it: the stream must never hang
+            except Exception:  # report it: the stream must never hang
                 log.exception("generation_failed")
-                put({"event": "error", "code": "generation_failed", "message": str(e)})
+                failed = "The model failed. The log of the worker has the reason."
+                put({"event": "error", "code": "generation_failed", "message": failed})
             finally:
                 put(None)
 

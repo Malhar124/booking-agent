@@ -284,7 +284,8 @@ def test_only_the_cloud_timeout_setting_limits_a_cloud_call(tmp_path):
     ],
 )
 def test_a_provider_answer_without_text_is_a_502(answer):
-    settings = Settings(_env_file=None, cloud_mode="real", cloud_api_base="https://llm.test/v1")
+    real = {"cloud_mode": "real", "cloud_api_base": "https://llm.test/v1", "cloud_model": "m"}
+    settings = Settings(_env_file=None, **real)
     provider = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
     cloud = create_cloud(settings, http=httpx.AsyncClient(transport=provider))
     with TestClient(cloud, base_url="http://localhost") as c:

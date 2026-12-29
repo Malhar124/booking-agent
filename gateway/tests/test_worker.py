@@ -78,3 +78,13 @@ def test_warm_up_runs_one_generation(monkeypatch):
     )
     server.warm_up(backend)
     assert len(calls) == 1
+
+
+def test_an_error_in_the_model_stays_in_the_log():
+    class Broken(FakeBackend):
+        def logits_fn(self, messages):
+            raise RuntimeError("/Users/ann/models/hush.safetensors is broken")
+
+    with TestClient(create_app(Broken()), base_url="http://localhost") as c:
+        (event,) = stream(c, prompt="p", schema={"type": "null"})
+    assert event["code"] == "generation_failed" and "hush" not in str(event)

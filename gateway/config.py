@@ -1,16 +1,18 @@
 """Settings from the environment and .env (spec section 13.6)."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from gateway.middleware import LOCAL_HOSTS
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # An error at the start goes to the log, and the settings have a key in them.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     gateway_port: int = 8000
     mock_cloud_port: int = 8001
@@ -42,3 +44,13 @@ class Settings(BaseSettings):
     db_path: Path = Path("data/schemagate.db")
     index_dir: Path = Path("data/index")
     bench_dir: Path = Path("bench/results")
+
+    @model_validator(mode="after")
+    def cloud_can_work(self) -> Self:
+        if self.cloud_mode == "real":
+            url = urlsplit(self.cloud_api_base)
+            if url.scheme != "https" and url.hostname not in LOCAL_HOSTS:
+                raise ValueError("CLOUD_MODE=real needs a CLOUD_API_BASE with https")
+            if not self.cloud_model:
+                raise ValueError("CLOUD_MODE=real needs a CLOUD_MODEL")
+        return self
