@@ -45,12 +45,30 @@ The trips are in a Postgres on Supabase, free plan, Mumbai
    `postgresql://bookingdesk.<project>:<password>@<pooler>:6543/postgres`
 4. `vercel env add DATABASE_URL production --sensitive`, paste the address, and deploy.
 5. `/healthz` must say `"database": "postgres"`.
+6. Run the last block of `deploy/supabase.sql` (`do $$ ... end $$;`) in the SQL editor. It turns on row level
+   security for each table that the app made. Do it again after a version that adds a table.
 
 When the page says that BookingDesk does not work, look at the project first: Supabase pauses a free one
 after about 7 days with little use. "Resume project" in the dashboard brings all trips back.
 
 To go back to the time before the database: `vercel env rm DATABASE_URL production`, and deploy. The trips
 stay on Supabase.
+
+#### Backup
+
+The free plan of Supabase keeps no backups. Make one before each deploy, and once a week:
+
+```bash
+uv run python -m deploy.backup                                  # data/backups/bookingdesk-<time>.json
+uv run python -m deploy.backup restore data/backups/<file>      # only into an empty database
+```
+
+The file has the messages of the users. Do not send it to anybody and do not put it in a cloud folder. The
+next backup deletes the ones above 30 days, and the page Privacy says so. After a restore each user must log
+in again, and trips that were deleted since the backup are there again: delete them once more.
+
+To move to a new project: do steps 1 to 3 of [Supabase](#supabase), put the new address in
+`data/supabase.env`, run `restore`, and then do steps 4 to 6.
 
 ### Log in with Google
 
@@ -76,8 +94,7 @@ all who can open the address see the same trips.
 When Google says `redirect_uri_mismatch`, the address in step 2 is different. A change there can need from
 5 minutes to a few hours. When the page says "You are not logged in", look for `google_refused` in the log.
 
-To go back: `vercel env rm LOGIN production`, and deploy. The app then has no login at all, so close the
-address first, when it is open to other people (next part).
+Without `LOGIN` the app does not start on a public address: each visitor would read the trips of all.
 
 ### Open it to other people
 

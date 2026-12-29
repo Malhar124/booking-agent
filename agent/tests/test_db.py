@@ -3,7 +3,9 @@ and test_accounts run on both databases."""
 
 import asyncio
 import json
+import stat
 import traceback
+from pathlib import Path
 
 import httpx
 import psycopg
@@ -15,6 +17,7 @@ from agent.tests.fixtures import rows
 from agent.tests.test_accounts import log_in
 from agent.tests.test_trips import FLIGHT, desk, run
 from bench.goals.world import World
+from deploy import backup
 
 shared = pytest.mark.skipif(not SERVER, reason="needs a Postgres in TEST_DATABASE_URL")
 
@@ -75,6 +78,94 @@ async def test_a_search_on_another_server_brings_no_deleted_account_back(tmp_pat
             assert "session_not_found" in (await search).text
     for table in ("users", "browsers", "sessions", "turns", "facts"):
         assert rows(tmp_path, f"SELECT * FROM {table}") == [], table
+
+
+@shared
+async def test_a_search_on_another_server_does_not_overwrite_a_newer_change(tmp_path):
+    """Each server has locks of its own: only the database knows of the other one."""
+    world, asked, go = World(), asyncio.Event(), asyncio.Event()
+
+    async def slow(request):
+        if request.url.path.endswith("/google/hotels"):
+            asked.set()
+            await go.wait()
+        return world.answer(request)
+
+    one, two = desk(tmp_path, httpx.MockTransport(slow)).app, desk(tmp_path)
+    with two:
+        tid = run(two, FLIGHT)[0]["trip_id"]
+        transport = httpx.ASGITransport(app=one)
+        async with (
+            one.router.lifespan_context(one),
+            httpx.AsyncClient(transport=transport, base_url="http://localhost") as client,
+        ):
+            body = {"message": "Now the hotel", "trip_id": tid}
+            search = asyncio.create_task(client.post("/v1/agent/runs", json=body))
+            await asyncio.wait_for(asked.wait(), 5)
+            edit = {"json": {"field": "people", "value": 4}}
+            newer = await asyncio.to_thread(two.patch, f"/v1/agent/trips/{tid}", **edit)
+            assert newer.status_code == 200
+            go.set()
+            assert "trip_changed" in (await search).text
+        assert two.get(f"/v1/agent/trips/{tid}").json()["trip"] == newer.json()["trip"]
+
+
+TABLES = ("users", "sessions", "turns", "facts", "used")
+
+
+@shared
+async def test_a_backup_brings_all_trips_back_and_no_login(tmp_path, database_url):
+    folder = tmp_path / "backups"
+    with desk(tmp_path, login="email", user_daily_messages=5) as client:
+        ann = log_in(client, "ann@example.com")
+        tid = run(client, FLIGHT, headers=ann)[0]["trip_id"]
+        run(client, r"near a \\ or \\u0000 or 'गोवा'?", tid, headers=ann)
+        before = {t: rows(tmp_path, f"SELECT * FROM {t} ORDER BY 1, 2") for t in TABLES}
+        assert all(before.values())
+        file = await backup.save(database_url, folder)
+        with pytest.raises(SystemExit, match="not empty"):  # never over trips that are there
+            await backup.restore(database_url, file)
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    assert ann["Cookie"].split("=")[1] not in file.read_text()
+    for table in (*TABLES, "browsers", "links"):
+        rows(tmp_path, f"DROP TABLE {table}")
+
+    await backup.restore(database_url, file)
+    assert {t: rows(tmp_path, f"SELECT * FROM {t} ORDER BY 1, 2") for t in TABLES} == before
+    with desk(tmp_path, login="email") as client:
+        assert client.get("/v1/agent/me", headers=ann).status_code == 401
+        ann = log_in(client, "ann@example.com")
+        assert client.get(f"/v1/agent/trips/{tid}", headers=ann).json()["plan"]
+        assert run(client, "Now the hotel", tid, headers=ann)[-1]["plan"]["hotel"]  # new numbers
+
+
+@shared
+async def test_an_old_backup_goes_and_other_files_stay(tmp_path, database_url):
+    with desk(tmp_path):
+        old, other = tmp_path / "bookingdesk-2020-01-01T000000.json", tmp_path / "notes.json"
+        for file in (old, other):
+            file.write_text("{}")
+        new = await backup.save(database_url, tmp_path)
+    assert new.exists() and other.exists() and not old.exists()
+
+
+@shared
+def test_another_login_reads_no_row_after_the_last_step_of_supabase_sql(tmp_path, database_url):
+    """Row level security: a second lock, for the day on which somebody gives too many rights."""
+    sql = Path("deploy/supabase.sql").read_text()
+    step = sql[sql.index("do $$") : sql.index("end $$;") + len("end $$;")]
+    with desk(tmp_path) as client, psycopg.connect(database_url) as server:
+        schema = server.execute("SELECT current_schema()").fetchone()[0]
+        tid = run(client, FLIGHT)[0]["trip_id"]
+        server.execute(step.replace("'desk'", f"'{schema}'").replace("desk.%I", f"{schema}.%I"))
+        server.execute("CREATE ROLE stranger")
+        server.execute(f"GRANT USAGE ON SCHEMA {schema} TO stranger")
+        server.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO stranger")
+        server.execute("SET ROLE stranger")
+        for table in (*TABLES, "browsers", "links"):
+            assert server.execute(f"SELECT * FROM {table}").fetchall() == [], table
+        server.rollback()
+        assert client.get(f"/v1/agent/trips/{tid}").json()["plan"]  # the owner still reads all
 
 
 @shared

@@ -1,5 +1,6 @@
 """BookingDesk with the built page and recorded prices, for the browser test (desk/e2e). It uses no
 network and no key, and has a new database for each run: python -m bench.goals.serve <port> [google]
+Its answers have the headers of the public address: the browser refuses here what it refuses there.
 
 With "google" each user logs in, and a stand-in for Google answers. The code that the test sends is
 the ID token's content: {"nonce", "sub", "email"}."""
@@ -15,13 +16,16 @@ from urllib.parse import parse_qs
 
 import httpx
 import uvicorn
+from fastapi import Request, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
 from agent.api import AgentSettings, create_app
 from agent.travel import Travel
 from bench.goals.world import TODAY, World
 
-PAGE = Path(__file__).parents[2] / "desk" / "dist"
+ROOT = Path(__file__).parents[2]
+PAGE = ROOT / "desk" / "dist"
 CLIENT = "test.apps.googleusercontent.com"
 
 
@@ -43,5 +47,13 @@ if __name__ == "__main__":
         login["google_client_secret"] = "test"
     settings = AgentSettings(_env_file=None, agent_db_path=file, database_url="", **login)
     app = create_app(settings, travel=travel, google_http=httpx.MockTransport(google))
+    (rule,) = json.loads((ROOT / "deploy/vercel/vercel.json").read_text())["headers"]
+
+    @app.middleware("http")
+    async def as_on_vercel(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        response.headers.update({h["key"]: h["value"] for h in rule["headers"]})
+        return response
+
     app.mount("/", StaticFiles(directory=PAGE, html=True))
     uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
