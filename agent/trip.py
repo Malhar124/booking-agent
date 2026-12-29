@@ -7,6 +7,7 @@ India only. Upgrade: `update_trip`, which the planner calls with the words of th
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, timedelta
 from typing import Literal
@@ -18,6 +19,7 @@ from agent.cities import (
     CITY,
     FROM_NEW,
     GO_TO_NEW,
+    SPELLED,
     STAY_IN_NEW,
     TO_NEW,
     cities_in,
@@ -99,6 +101,18 @@ class Trip(BaseModel):
     def cost(self, name: str) -> int:
         """What a lack is worth to the user, in rupees."""
         return int(self.costs[name].value) if name in self.costs else COSTS[name]
+
+    def same_as(self, other: Trip) -> bool:
+        """Whether both want the same. The words of the user can differ: "5th Jan", "5 january"."""
+
+        def wants(trip: Trip) -> object:
+            words = ("quote", "source")
+            return trip.children, json.loads(
+                trip.model_dump_json(),
+                object_hook=lambda d: {k: v for k, v in d.items() if k not in words},
+            )
+
+        return wants(self) == wants(other)
 
     @property
     def avoided(self) -> tuple[str, ...]:
@@ -372,6 +386,9 @@ def understand(
     def fact(value: str | int | float | bool, quote: str = message) -> Fact:
         return Fact(value=value, source="user", quote=quote if quote in message else message)
 
+    def place(city: str) -> Fact:
+        return fact(SPELLED.get(plain(city), city), city)
+
     def match(pattern: str) -> re.Match[str] | None:
         return re.search(pattern, said)
 
@@ -402,13 +419,13 @@ def understand(
         refused.append(_unknown(new[0]))
         origin, trip.destination, others = origin or new[1], None, []
     if origin:
-        trip.origin = fact(origin, origin)
+        trip.origin = place(origin)
     if dest:
-        trip.destination = fact(dest, dest)
+        trip.destination = place(dest)
     if asked == "origin" and others and not origin:
-        trip.origin = fact(others[0], others[0])
+        trip.origin = place(others[0])
     elif others and not dest and (trip.destination is None or asked == "destination"):
-        trip.destination = fact(others[0], others[0])
+        trip.destination = place(others[0])
     elif not dest and not refused:
         new = new_name(GO_TO_NEW, message)
         if new := new or (None if trip.destination else new_name(STAY_IN_NEW, message)):
@@ -583,7 +600,8 @@ def _valid(name: str, value: object, today: date) -> Value:
     if name in ("origin", "destination"):
         if not (city := known_city(str(value))):
             raise Refused(_unknown(str(value)))
-        return str(value).strip() if plain(str(value)) in AIRPORT_OF else city[1]
+        town = plain(str(value))
+        return SPELLED[town] if town in AIRPORT_OF else city[1]
     if name in ("date_from", "date_to"):
         return _day(value, today)
     if name in NUMBERS:

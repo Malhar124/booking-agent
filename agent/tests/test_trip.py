@@ -65,10 +65,10 @@ def test_one_sentence_gives_the_whole_trip():
         ),
         ("2 adults and 1 child from Delhi to Goa", {"people": 3}),
         ("me and my wife, Delhi to Goa", {"people": 2}),
-        ("delhi se goa, 4 pax", {"origin": "delhi", "destination": "goa", "people": 4}),
-        ("delhi-goa return trip", {"origin": "delhi", "destination": "goa", "nights": 0}),
+        ("delhi se goa, 4 pax", {"origin": "Delhi", "destination": "Goa", "people": 4}),
+        ("delhi-goa return trip", {"origin": "Delhi", "destination": "Goa", "nights": 0}),
         ("jaipur stay with swimming pool", {"hotel": True, "prefer": ["with swimming pool"]}),
-        ("goa me room chahiye", {"hotel": True, "destination": "goa", "flight": None}),
+        ("goa me room chahiye", {"hotel": True, "destination": "Goa", "flight": None}),
         ("goa beachside hotel", {"prefer": ["beachside"]}),
         ("pool hotel in goa", {"prefer": ["pool"]}),
         ("delhi to goa with hotel total under 25000", {"budget_inr": 25000, "prefer": None}),
@@ -489,7 +489,7 @@ def test_the_time_of_an_arrival_is_not_the_time_to_leave(said, must, prefer):
         ("Delhi to Goa on 10 January and Goa to Delhi on 14 January", None, ("Delhi", "Goa"), ""),
         ("Delhi-Goa-Delhi", None, ("Delhi", "Goa"), ""),
         ("a hotel in Goa to relax", None, (None, "Goa"), ""),
-        ("mumbai se chahiye", None, ("mumbai", None), ""),  # Hindi: "I want it from Mumbai"
+        ("mumbai se chahiye", None, ("Mumbai", None), ""),  # Hindi: "I want it from Mumbai"
         ("I want to go to the beach from Delhi", None, ("Delhi", None), ""),
         ("from Delhi to somewhere warm", None, ("Delhi", None), ""),
         ("from Monday, Delhi to Goa", None, ("Delhi", "Goa"), ""),
@@ -652,6 +652,31 @@ def test_no_place_is_said():
     trip, refused = understand("Where should I go in January with 30000?", Trip(), TODAY)
     assert "cannot suggest a place" in refused[0] and trip.destination is None
     assert understand("Where can I go from Delhi to Goa?", Trip(), TODAY)[1] == []
+
+
+@pytest.mark.parametrize(
+    ("said", "ends"),
+    [
+        ("pune to delhi", ("Pune", "Delhi")),
+        ("PUNE TO MCLEOD  GANJ", ("Pune", "McLeod Ganj")),
+        ("from bombay to goa", ("Bombay", "Goa")),  # the name that the user chose stays
+    ],
+)
+def test_a_city_has_its_capitals_however_it_is_typed(said, ends):
+    trip = told(f"{said} flight 5th jan")
+    assert (trip.origin.value, trip.destination.value) == ends
+    assert trip.origin.quote in said
+
+
+def test_the_same_trip_in_other_words_is_the_same():
+    trip = told("Pune to Delhi flight 5th Jan for 2 people")
+    for again in (
+        "pune to delhi flight 5th jan for 2 people",
+        "2 people, Pune to Delhi, 5 January",
+    ):
+        assert read(again, trip, TODAY).same_as(trip), again
+    for other in ("Pune to Delhi flight 6th Jan", "2 people, one is a child", "nonstop only"):
+        assert not read(other, trip, TODAY).same_as(trip), other
 
 
 @pytest.mark.parametrize("town", ["Coorg", "Hampi", "Nainital", "Lonavala", "Munnar"])

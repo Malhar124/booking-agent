@@ -493,6 +493,17 @@ def test_the_page_says_that_a_child_has_the_price_of_an_adult(client, people, to
     assert not any("child" in t for t in run(client, trip_id=tid)[-1]["plan"]["tips"])
 
 
+def test_the_same_request_in_small_letters_is_not_searched_again(client):
+    first = run(client, "Pune to Delhi flight 5th Jan")
+    paid = client.world.credits
+    again = run(client, "pune to delhi flight 5th jan", first[0]["trip_id"])
+    assert [e["type"] for e in again] == ["trip", "question"]  # a search is a "step"
+    assert "nothing new" in again[-1]["text"]
+    new_trip = run(client, "pune to delhi flight 5th jan")
+    assert new_trip[-1]["plan"]["flight"] == first[-1]["plan"]["flight"]
+    assert client.world.credits == paid  # the kept answer
+
+
 def test_a_wrong_sentence_does_not_reach_the_page(client, monkeypatch):
     lie = "Leave on Friday January 22nd and save ₹9,999."
     monkeypatch.setattr("agent.solver._trades", lambda *_: [lie])

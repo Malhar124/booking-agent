@@ -154,6 +154,10 @@ AIRPORT_OF = {
     for town in towns.split(", ")
 }
 KNOWN |= AIRPORT_OF
+# How the tables write each name of KNOWN: "pune" is Pune
+SPELLED = {
+    plain(name): name for names in [*NAMES.values(), *TOWNS.values()] for name in names.split(", ")
+}
 
 
 def known_city(said: str) -> tuple[str, str] | None:

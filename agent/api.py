@@ -539,7 +539,7 @@ def create_app(
             state.asked = missing(state.trip)
             text = [*refused, QUESTIONS[state.asked]] if state.asked else refused
             return {"type": "question", "field": state.asked, "text": " ".join(text)}
-        if message and state.plan and state.trip == before:
+        if message and state.plan and state.trip.same_as(before):
             return {"type": "question", "field": None, "text": NOTHING_NEW}
         script = Script(tools)
         plan = await script.run()
