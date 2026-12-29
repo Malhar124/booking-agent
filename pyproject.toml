@@ -31,7 +31,20 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "S"] # S: security, the rules of Bandit
+ignore = ["S101"] # assert: only for the type checker, never a check of input
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S"] # false keys and attacks on purpose
+"bench/**" = ["S105", "S311"] # a false key, and chance with a fixed seed
+"gateway/mock_cloud/server.py" = ["S311"] # chance decides which false answer fails
+"deploy/vercel/app.py" = ["S108"] # /tmp is the only folder there that a function can write to
+# SQL made of parts. Read on 2026-12-29: each part is a constant, and each value goes in as "?".
+# A new file with such SQL fails here: read it before you add it.
+"agent/api.py" = ["S608"]
+"agent/ledger.py" = ["S608"]
+"deploy/backup.py" = ["S608"]
+"gateway/db/queries.py" = ["S608"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -1,5 +1,8 @@
 name: ci
 on: [push, pull_request]
+# The jobs run code of others: packages and actions. An action has the commit, because a tag can move.
+permissions:
+  contents: read
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -13,27 +16,27 @@ jobs:
         ports: ["127.0.0.1:5432:5432"]
         options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2 # no short tags since v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # mlx, mlx-lm and sentence-transformers have a macOS-only marker, so uv skips them on Linux.
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy gateway agent --exclude tests
+      - run: uv run mypy gateway agent deploy/backup.py --exclude tests
       - run: uv run pytest -q
       # The same tests of the API again, on the database of the public address (ADR-026).
-      - run: uv run pytest -q agent/tests/test_api.py agent/tests/test_trips.py agent/tests/test_accounts.py agent/tests/test_db.py
+      - run: uv run pytest -q agent/tests/test_api.py agent/tests/test_trips.py agent/tests/test_accounts.py agent/tests/test_db.py agent/tests/test_abuse.py agent/tests/test_google.py
         env:
           TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       # No version input: the action reads packageManager from web/package.json.
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
           cache: true
@@ -45,11 +48,11 @@ jobs:
   desk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: desk/package.json
           cache: true
@@ -64,12 +67,12 @@ jobs:
     env:
       INFERENCE_BACKEND: fake
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: desk/package.json
           cache: true
@@ -82,25 +85,48 @@ jobs:
           uv pip install --python .venv313 -r deploy/vercel/out/requirements.txt -c locked.txt pytest pytest-asyncio hypothesis uvicorn
       - run: ../../../.venv313/bin/python -c "import app"
         working-directory: deploy/vercel/out
+        env: # it does not start without a login
+          LOGIN: google
+          GOOGLE_CLIENT_ID: ci.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET: ci
+          PUBLIC_URL: https://ci.vercel.app
       - run: .venv313/bin/python -m pytest -q agent/tests bench/goals
       - run: pnpm --dir desk exec playwright install --with-deps chromium
       - run: pnpm --dir desk e2e
         env:
           PYTHON: .venv313/bin/python
+  # Keys and passwords in all commits. The same program looks at each commit on the computer of the
+  # developer (.pre-commit-config.yaml).
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --no-banner .
   # Known faults in what the apps use at run time, not in the tools for tests and benchmarks. It can
   # fail with no change here, when a new one is published.
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: desk/package.json
       - run: uv export --locked --quiet --no-dev --no-emit-project --no-hashes -o locked.txt
       - run: uvx pip-audit@2.10.1 --no-deps --disable-pip -r locked.txt
+      # The tools for tests and benchmarks. Two faults have no fix yet (seen on 2026-12-29), and no
+      # program of ours gives these packages a file of a stranger:
+      # diskcache (only through outlines, for one benchmark), pillow (only draws our own charts).
+      - run: uv export --locked --quiet --all-groups --no-emit-project --no-hashes -o all.txt
+      - run: uvx pip-audit@2.10.1 --no-deps --disable-pip -r all.txt --ignore-vuln PYSEC-2026-2447 --ignore-vuln CVE-2026-137940
       - run: pnpm --dir desk audit
       - run: pnpm --dir web audit # two exceptions, with the reason, in web/pnpm-workspace.yaml

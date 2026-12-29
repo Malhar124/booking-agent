@@ -5,6 +5,7 @@ setup:
 	pnpm --dir web install
 	pnpm --dir desk install
 	cp -n .env.example .env || true
+	chmod 600 .env # it gets keys
 	uv run pre-commit install
 
 # SGD (CC BY-SA 4.0) stays out of git: fetched once from the pinned commit.
@@ -29,7 +30,7 @@ e2e:
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
-	uv run mypy gateway agent --exclude tests
+	uv run mypy gateway agent deploy/backup.py --exclude tests
 	pnpm --dir web exec tsc --noEmit
 	pnpm --dir web format:check
 	pnpm --dir desk exec tsc --noEmit
