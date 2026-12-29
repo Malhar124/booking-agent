@@ -85,7 +85,7 @@ Not done yet. The reasons are in [ADR-028](../docs/decisions/028-open-only-the-m
 
 - [ ] 1. `/healthz` says `"login": "google"`, and `"contact"` has an address (`CONTACT_EMAIL`). Each visitor
       sees that address.
-- [ ] 2. The pages Privacy and Terms are right. "Not decided yet" is gone from Terms.
+- [ ] 2. The pages Privacy and Terms are right. A person who knows the law read them.
 - [ ] 3. Open the main address only. **Never use `disable`**: it opens all old versions too. Those have no
       login, most have the paid key, and two use the same database.
 

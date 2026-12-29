@@ -123,6 +123,17 @@ it("says who can use it", async () => {
   expect(await screen.findByText(/You must be 18 or older/)).toBeVisible();
 });
 
+it("says who runs it, what it does not pay for, and which law applies", async () => {
+  agent({});
+  history.replaceState(null, "", "/#terms");
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Who runs it" })).toBeVisible();
+  expect(screen.getByText(/One person in India runs BookingDesk, for free\./)).toHaveTextContent(
+    /does not pay for a loss that comes from it\. The law of India applies\.$/,
+  );
+  expect(screen.queryByText("Not decided yet")).toBeNull();
+});
+
 it("marks the legal pages as a draft", async () => {
   agent({});
   history.replaceState(null, "", "/#terms");

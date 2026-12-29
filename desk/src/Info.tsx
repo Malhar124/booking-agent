@@ -159,7 +159,10 @@ const TERMS: Section[] = [
   ],
   ["The order of the plans", "BookingDesk earns no commission. No seller can change the order."],
   ["The service", "There are limits for each day. The service can stop, and a saved trip can be lost."],
-  ["Not decided yet", "Who runs BookingDesk, what it is liable for, and which law applies."],
+  [
+    "Who runs it",
+    "One person in India runs BookingDesk, for free. A plan can be wrong. As far as the law allows, BookingDesk does not pay for a loss that comes from it. The law of India applies.",
+  ],
 ];
 
 /** One page about the app. `health` can be missing: the page opens before the agent answers. */
