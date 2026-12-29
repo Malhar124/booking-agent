@@ -1,6 +1,6 @@
 // Draws the map on two canvases: the world, redrawn only while the view moves, and the trip on top.
 // Nothing runs between movements: the local model needs the GPU.
-import { type Box, type Place, SIZE, type View, fit, flight, shortWay, world } from "./geo";
+import { type Box, LOW, type Place, SIZE, type View, fit, flight, shortWay, world } from "./geo";
 
 type Layer = { path: Path2D; box: [number, number, number, number] }[];
 export interface Shapes {
@@ -275,7 +275,11 @@ export class Atlas {
     // Two dots close together, or one over the other: the name of the upper one goes above it.
     const [m, n] = spots;
     const upper = m && n && Math.abs(m.xy[0] - n.xy[0]) < 190 ? (m.xy[1] < n.xy[1] ? m : n) : null;
-    for (const s of spots) if (s.t > 0) this.name(s.p.name, s.xy, easeOut(s.t), s === upper);
+    const west = m && n && (m.xy[0] <= n.xy[0] ? m : n);
+    for (const s of spots) {
+      const side = box.h < LOW ? (s === west ? "left" : "right") : s === upper ? "above" : "below";
+      if (s.t > 0) this.name(s.p.name, s.xy, easeOut(s.t), side);
+    }
 
     if (this.lap) {
       const run = (now - this.lap) / LAP;
@@ -304,12 +308,13 @@ export class Atlas {
     }
   }
 
-  private name(text: string, [x, y]: Point, t: number, above: boolean) {
+  private name(text: string, [x, y]: Point, t: number, side: "above" | "below" | "left" | "right") {
     const { top: ctx, box, tone } = this;
     ctx.font = tone.font;
     const w = Math.min(ctx.measureText(text).width, box.w - 48) + 28;
-    const left = Math.max(box.x + 8, Math.min(x - w / 2, box.x + box.w - w - 8));
-    const top = above ? y - 60 : y + 22;
+    const from = side === "left" ? x - w - 22 : side === "right" ? x + 22 : x - w / 2;
+    const left = Math.max(box.x + 8, Math.min(from, box.x + box.w - w - 8));
+    const top = side === "above" ? y - 60 : side === "below" ? y + 22 : y - 19;
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(left + (w / 2) * (1 - t), top, w * t, 38, 19); // it opens from the middle

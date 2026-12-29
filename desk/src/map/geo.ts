@@ -113,6 +113,8 @@ export function shortWay(a: Place, b: Place): Place {
   return turns ? { ...b, x: b.x + turns * SIZE } : b;
 }
 
+/** Pixels: a strip of map that is lower has no room for a name over and under the dots. */
+export const LOW = 160;
 const NEAR = 1500; // units across the view of one city: about 900 km at the equator
 
 /** The view that shows all the places in the free part of the screen, with room for the line. */
@@ -120,12 +122,12 @@ export function fit(places: Place[], box: Box): View {
   const xs = places.map((p) => p.x);
   const ys = places.map((p) => p.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  // Room for the names: beside, above and below the dots.
-  const k = Math.min(
-    Math.max(box.w - 220, box.w * 0.55) / Math.max(x1 - x0, 1),
-    Math.max(box.h - 180, box.h * 0.2) / Math.max(y1 - y0, 1),
-    Math.max(box.w, box.h) / NEAR,
-  );
+  // Room for the names: beside, above and below the dots, or in a low strip only beside them.
+  const [w, h] =
+    box.h < LOW
+      ? [Math.max(box.w - 320, box.w * 0.15), box.h - 50]
+      : [Math.max(box.w - 220, box.w * 0.55), Math.max(box.h - 180, box.h * 0.2)];
+  const k = Math.min(w / Math.max(x1 - x0, 1), h / Math.max(y1 - y0, 1), Math.max(box.w, box.h) / NEAR);
   // The line bows up from the places: hold them a little under the middle, but keep 70 px under the
   // lower dot for its name.
   const room = Math.max(box.h / 2 - 70 - ((y1 - y0) * k) / 2, 0);
