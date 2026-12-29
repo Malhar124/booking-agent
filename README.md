@@ -77,6 +77,7 @@ The reasons for this design are in [ADR-003](docs/decisions/003-bookingdesk-agen
 [ADR-026](docs/decisions/026-a-hosted-database.md) (the database of the public address),
 [ADR-027](docs/decisions/027-log-in-with-google.md) (accounts of a public address),
 [ADR-028](docs/decisions/028-open-only-the-main-address.md) (how other people get in),
+[ADR-029](docs/decisions/029-security-audit.md) (the security audit and its accepted risks),
 [ADR-009](docs/decisions/009-a-backend-that-holds.md) (faults, memory and limits),
 [ADR-012](docs/decisions/012-say-what-was-not-checked.md) (honest results),
 [ADR-013](docs/decisions/013-a-loop-and-one-trip.md) (more than one search, one trip),
@@ -403,7 +404,7 @@ ends with valid output.
 - **Frontend:** `react-router` v8 (it replaces `react-router-dom`), TypeScript pinned to 5.9,
   light theme only. API types come from the app's OpenAPI schema, not a running server.
 - **pre-commit:** local hooks that run the project's own ruff, mypy and prettier, so the
-  versions match CI.
+  versions match CI, and gitleaks (`brew install gitleaks`), so no key goes into a commit.
 
 ### Known issues of the gateway
 
@@ -433,7 +434,7 @@ order would remove the property-order issue above.
 |---|---|
 | `make test` | pytest (unit, property-based, brute-force mask checks) and vitest for both apps |
 | `make e2e` | Playwright. SchemaGate: outage, local answer, then a cache hit. BookingDesk: a sentence gives a plan, on recorded prices, and each Google account has its own trips. Needs ports 8000 to 8002, 5173, 5175 and 5176 free. |
-| `make lint` | ruff, mypy (strict) on `gateway` and `agent`, tsc and prettier for both apps |
+| `make lint` | ruff with its security rules, mypy (strict) on `gateway`, `agent` and the backup, tsc and prettier for both apps |
 | `make types` | Writes `web/openapi.json` from the app and regenerates `web/src/api/schema.ts` |
 | `make bench` | All benchmarks, then `summary.json` and the plots. The grammar run takes about 1 hour. |
 | `make sgd` | Downloads the SGD booking dialogues into `data/sgd/` (once) |

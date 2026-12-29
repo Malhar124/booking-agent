@@ -2,6 +2,8 @@
 
 ## Status
 Accepted by the owner on 2026-12-29. The owner made the client at Google on the same day.
+Changed by [ADR-029](029-security-audit.md): the login uses PKCE, it ends after 7 days with no use, and the
+app does not start on a public address without `LOGIN`.
 
 ## Date
 2026-12-29
