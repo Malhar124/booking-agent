@@ -55,7 +55,7 @@ test("each Google account has its own trips", async ({ page, context }, { projec
   await page.getByRole("link", { name: "Profile" }).click();
   await expect(page.getByText(`Logged in as ${ann}`)).toBeVisible();
   await expect(page.getByRole("list", { name: "Today" }).getByRole("listitem")).toHaveCount(1);
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("button", { name: "Log out", exact: true }).click();
 
   await google.click();
   await page.getByRole("link", { name: bob }).click();

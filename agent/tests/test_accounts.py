@@ -5,7 +5,7 @@ import json
 import re
 import sqlite3
 import threading
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import psycopg
@@ -13,7 +13,7 @@ import pytest
 import structlog
 from pydantic import ValidationError
 
-from agent.api import AgentSettings
+from agent.api import AgentSettings, TripView
 from agent.tests.fixtures import break_, repair, rows
 from agent.tests.test_trips import FLIGHT, desk, run
 from bench.goals.world import World
@@ -76,10 +76,11 @@ def test_only_the_owner_can_read_change_or_delete_a_trip(client):
 def test_each_path_of_the_api_needs_a_login(client):
     """Also a path that somebody adds later."""
     seen = 0
-    for path, methods in client.app.openapi()["paths"].items():
+    for route in client.app.routes:  # also one that the description of the API does not show
+        path = route.path
         if path in OPEN:
             continue
-        for method in methods:
+        for method in route.methods:
             url = path.replace("{run_id}", "1").replace("{tid}", "0" * 32)
             url = url.replace("{sid}", "0" * 32)
             r = client.request(method, url, json={})
@@ -122,6 +123,40 @@ def test_log_out_ends_this_browser_only(client):
     assert client.post("/v1/agent/logout", headers=one).status_code == 204
     assert client.get("/v1/agent/me", headers=one).status_code == 401
     assert client.get("/v1/agent/me", headers=two).status_code == 200
+
+
+def test_log_out_everywhere_ends_each_browser_of_this_user_only(client):
+    one, two = log_in(client, "ann@example.com"), log_in(client, "ann@example.com")
+    bob = log_in(client, "bob@example.com")
+    out = client.post("/v1/agent/logout", params={"everywhere": True}, headers=one)
+    assert out.status_code == 204
+    assert [client.get("/v1/agent/me", headers=who).status_code for who in (one, two, bob)] == [
+        401,
+        401,
+        200,
+    ]
+
+
+def test_a_login_ends_after_7_days_with_no_use_and_always_after_30(client, tmp_path, monkeypatch):
+    now = [datetime.now(UTC)]
+
+    def later(**time):
+        return (now[0] + timedelta(**time)).isoformat()
+
+    monkeypatch.setattr("agent.accounts._in", later)
+    used, idle = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+
+    def after(days, who):
+        now[0] += timedelta(days=days)
+        return client.get("/v1/agent/me", headers=who).status_code
+
+    assert [after(6, used) for _ in range(4)] == [200] * 4  # day 24
+    assert after(0, idle) == 401
+    assert [after(5, used), after(2, used)] == [200, 401]  # day 29 and day 31
+    # A login from before this rule has one date only. It goes on, and gets the rule too.
+    old = log_in(client, "carl@example.com")
+    rows(tmp_path, "UPDATE browsers SET expires = ?", later(days=20))
+    assert [after(1, old), after(6, old), after(8, old)] == [200, 200, 401]
 
 
 def test_the_trips_of_an_account_are_there_on_another_browser(client):
@@ -173,6 +208,35 @@ def test_a_deleted_account_leaves_nothing_of_the_user(client, tmp_path):
     for table, column in (("sessions", "id"), ("turns", "session_id"), ("facts", "trip_id")):
         assert rows(tmp_path, f"SELECT DISTINCT {column} FROM {table}") == [(kept,)], table
     assert b"ann@example.com" not in b"".join(p.read_bytes() for p in tmp_path.iterdir())
+
+
+def test_a_user_can_take_all_of_their_data_away(client):
+    ann, bob = log_in(client, "ann@example.com"), log_in(client, "bob@example.com")
+    ids = [run(client, FLIGHT, headers=ann)[0]["trip_id"] for _ in range(2)]
+    run(client, "Mumbai to Goa on January 20th", headers=bob)
+    r = client.get("/v1/agent/me/data", headers=ann)
+    assert r.headers["content-disposition"] == 'attachment; filename="bookingdesk.json"'
+    data = r.json()
+    assert data["email"] == "ann@example.com" and [t["trip_id"] for t in data["trips"]] == ids
+    assert data["trips"][0] == client.get(f"/v1/agent/trips/{ids[0]}", headers=ann).json()
+    assert "Mumbai" not in r.text and "bob@" not in r.text
+    carl = client.get("/v1/agent/me/data", headers=log_in(client, "carl@example.com")).json()
+    assert carl == {"email": "carl@example.com", "trips": []}
+
+
+def test_a_trip_that_goes_while_the_file_is_written_does_not_break_it(client, tmp_path):
+    ann = log_in(client, "ann@example.com")
+    ids = [run(client, FLIGHT, headers=ann)[0]["trip_id"] for _ in range(3)]
+    dump = TripView.model_dump_json
+
+    def gone(view):
+        rows(tmp_path, "DELETE FROM sessions WHERE id = ?", ids[1])
+        return dump(view)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(TripView, "model_dump_json", gone)
+        data = client.get("/v1/agent/me/data", headers=ann).json()
+    assert [t["trip_id"] for t in data["trips"]] == [ids[0], ids[2]]
 
 
 def test_an_account_goes_with_all_its_trips_or_not_at_all(client, tmp_path):

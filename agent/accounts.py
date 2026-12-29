@@ -8,18 +8,20 @@ nobody in. Each function runs in a transaction of agent/api.py.
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address, ip_network
 
 import structlog
 
-from agent.db import Database
+from agent.db import Database, Postgres, Sqlite
 
 log = structlog.get_logger()
 COOKIE = "desk"
 LINK_MINUTES = 15
 LOGIN_DAYS = 30
+IDLE_DAYS = 7  # a login that nobody uses ends sooner
 LINKS_A_DAY = 5  # to one email address, for each network address that asks
 LINKS_FROM = 20  # a day from one network address, to all email addresses
 LOGINS_FROM = 100  # with Google, the same: many phones can share one network address
@@ -62,6 +64,13 @@ def _in(**time: int) -> str:
     return (datetime.now(UTC) + timedelta(**time)).isoformat()
 
 
+def _until(end: str) -> str:
+    """`browsers.expires`: the end when nobody uses the login from now on, and after a space its
+    last end. The first of the two decides in SQL. shortcut: two dates in one text, so the live
+    database needs no new column. Make it a column with the next change of the tables."""
+    return f"{min(_in(days=IDLE_DAYS), end)} {end}"
+
+
 async def new_link(db: Database, email: str) -> str:
     key = secrets.token_urlsafe(32)
     expires = _in(minutes=LINK_MINUTES)
@@ -91,15 +100,25 @@ async def log_in(db: Database, user: str, email: str) -> str:
     """The key for the cookie of this browser. An address can change at Google: we keep the last."""
     query = "INSERT INTO users VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET email = excluded.email"
     await db.execute(query, (user, email))
-    cookie, expires = secrets.token_urlsafe(32), _in(days=LOGIN_DAYS)
+    cookie, expires = secrets.token_urlsafe(32), _until(_in(days=LOGIN_DAYS))
     await db.execute("INSERT INTO browsers VALUES (?, ?, ?)", (_hash(cookie), user, expires))
     return cookie
 
 
-async def user_of(db: Database, cookie: str) -> str | None:
-    query = 'SELECT "user" FROM browsers WHERE key = ? AND expires > ?'
+async def user_of(db: Sqlite | Postgres, cookie: str) -> str | None:
+    if not re.match(KEY, cookie):  # anybody can send this: it costs no question to the database
+        return None
+    query = 'SELECT "user", expires FROM browsers WHERE key = ? AND expires > ?'
     rows = await db.execute(query, (_hash(cookie), _in()))
-    return str(rows[0][0]) if rows else None
+    if not rows:
+        return None
+    user, expires = map(str, rows[0])
+    until = _until(expires.split()[-1])
+    if until[:10] != expires[:10]:  # a use is saved once a day
+        async with db.transaction() as change:
+            query = "UPDATE browsers SET expires = ? WHERE key = ?"
+            await change.execute(query, (until, _hash(cookie)))
+    return user
 
 
 async def email_of(db: Database, user: str) -> str:
@@ -111,11 +130,15 @@ async def log_out(db: Database, cookie: str) -> None:
     await db.execute("DELETE FROM browsers WHERE key = ?", (_hash(cookie),))
 
 
+async def log_out_everywhere(db: Database, user: str) -> None:
+    await db.execute('DELETE FROM browsers WHERE "user" = ?', (user,))
+
+
 async def remove(db: Database, user: str) -> None:
     """The account. The caller deletes its trips in the same transaction."""
-    of_user = "(SELECT email FROM users WHERE id = ?)"
-    await db.execute(f"DELETE FROM links WHERE email = {of_user}", (user,))
-    await db.execute('DELETE FROM browsers WHERE "user" = ?', (user,))
+    query = "DELETE FROM links WHERE email = (SELECT email FROM users WHERE id = ?)"
+    await db.execute(query, (user,))
+    await log_out_everywhere(db, user)
     await db.execute("DELETE FROM users WHERE id = ?", (user,))
 
 

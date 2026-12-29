@@ -103,7 +103,7 @@ class Gemma:
         try:
             async with (
                 asyncio.timeout(self.timeout_s),
-                httpx.AsyncClient(transport=self.transport, timeout=None) as http,
+                httpx.AsyncClient(transport=self.transport, timeout=self.timeout_s) as http,
             ):
                 r = await http.post(url, json=body, headers={"x-goog-api-key": self.api_key})
         except (httpx.TransportError, TimeoutError) as e:

@@ -115,7 +115,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ...(google ? [FROM_GOOGLE] : []),
     [
       "How to delete it",
-      `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” takes back your agreement: it removes your address and all your trips." : ""}`,
+      `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” takes back your agreement: it removes your address and all your trips. “Download my data” gives you a file with all of it." : ""}${hosted ? " A safety copy can keep it for up to 30 days more. It is used only to repair a loss." : ""}`,
     ],
     [
       "Who can see it",
@@ -129,11 +129,11 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "What it counts",
-      "There is a limit of messages for each day. To count them, BookingDesk keeps a code that it makes from your account or your network address. It deletes the code when it counts on a later day. The log has times, trip numbers and costs, and no messages.",
+      "There is a limit of messages for each day. To count them, BookingDesk keeps a code that it makes from your account or your network address. It deletes the code when it counts on a later day. The log has times, trip numbers, costs and logins, and no names and no messages.",
     ],
     [
       "In your browser",
-      `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again.${accounts ? " One cookie keeps you logged in for 30 days." : ""}${google ? " Another one lives for 10 minutes while you log in." : ""} There are no ads and no trackers.`,
+      `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again.${accounts ? " One cookie keeps you logged in for up to 30 days, or until you do not use it for 7 days." : ""}${google ? " Another one lives for 10 minutes while you log in." : ""} There are no ads and no trackers.`,
     ],
     [
       "Who runs the server",

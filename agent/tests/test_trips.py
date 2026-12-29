@@ -440,7 +440,7 @@ def test_an_error_before_the_first_event_reaches_the_page(client, monkeypatch):
     def broken(*_):
         raise OSError("the disk is full")
 
-    monkeypatch.setattr(client.app.state.db, "execute", broken)
+    monkeypatch.setattr(client.app.state.db, "transaction", broken)
     with client.stream("POST", "/v1/agent/runs", json={"message": FLIGHT}) as r:
         assert "event: error" in "".join(r.iter_text())
     monkeypatch.undo()

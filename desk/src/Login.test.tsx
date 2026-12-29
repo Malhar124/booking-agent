@@ -149,6 +149,22 @@ describe("login", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it("logs out in all browsers, and has a file with all data", async () => {
+    const calls = agent({
+      "GET /v1/agent/me": () => json(ANN),
+      "GET /v1/agent/trips": () => json({ trips: [] }),
+      "POST /v1/agent/logout?everywhere=true": () => json(null, 204),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("link", { name: "Profile" }));
+    const file = await screen.findByRole("link", { name: "Download my data" });
+    expect(file).toHaveAttribute("href", "/v1/agent/me/data");
+    expect(file).toHaveAttribute("download");
+    await userEvent.click(screen.getByRole("button", { name: "Log out everywhere" }));
+    expect(await screen.findByLabelText("Email")).toBeVisible();
+    expect(calls.map(([call]) => call)).toContain("POST /v1/agent/logout?everywhere=true");
+  });
+
   it("deletes the account only after a yes", async () => {
     const calls = agent({
       "GET /v1/agent/me": () => json(ANN),

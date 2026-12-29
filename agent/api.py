@@ -24,8 +24,15 @@ import httpx
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
+from fastapi.responses import RedirectResponse, StreamingResponse
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StringConstraints,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
@@ -50,6 +57,8 @@ payer: ContextVar[str] = ContextVar("payer", default="")  # whose run pays for a
 CURRENCY: Currency = "INR"  # of every price and limit: the reader and the plans know rupees only
 SESSION_ID = r"^[0-9a-f]{32}$"
 PAGE = 20  # trips in one answer of the history
+MAX_BODY = 64_000  # bytes of one request: the page sends one message or one field
+MAX_LIST = 50  # values of one field
 MAX_HISTORY = 100  # messages kept per session (even: pairs stay whole); turns keeps every turn
 RUN_S = 100  # a run gives the plan that it has before the host ends it (vercel.json: 120 s)
 SCHEMA = """
@@ -73,6 +82,7 @@ NOTHING_NEW = (
     "Change a detail of the trip, or give another wish."
 )
 NO_SESSION = {"code": "session_not_found", "message": "no such session: start a new chat"}
+CHANGED = {"code": "trip_changed", "message": "This trip changed in another window."}
 
 
 class AgentSettings(BaseSettings):
@@ -118,6 +128,8 @@ class AgentSettings(BaseSettings):
     @model_validator(mode="after")
     def login_can_work(self) -> Self:
         if self.login == "off":
+            if not self.user_header and not set(self.allowed_hosts) <= set(LOCAL_HOSTS):
+                raise ValueError("ALLOWED_HOSTS has a public name: set LOGIN, or USER_HEADER")
             return self
         if self.user_header or self.planner == "classic":
             raise ValueError("LOGIN works with PLANNER=script and with no USER_HEADER")
@@ -137,12 +149,18 @@ Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 
 
-class ChatRequest(BaseModel):
+class Body(BaseModel):
+    """What the page sends: these fields, and no other."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ChatRequest(Body):
     session_id: str | None = Field(None, pattern=SESSION_ID)  # none: start a session
     message: Message
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(Body):
     email: Annotated[
         str,
         StringConstraints(
@@ -151,7 +169,7 @@ class LoginRequest(BaseModel):
     ]
 
 
-class LinkRequest(BaseModel):
+class LinkRequest(Body):
     token: str = Field(pattern=accounts.KEY)
 
 
@@ -171,7 +189,7 @@ class TripList(BaseModel):
     more: bool  # there are older ones: ask with `before`, the `updated` of the last row
 
 
-class RunRequest(BaseModel):
+class RunRequest(Body):
     trip_id: str | None = Field(None, pattern=SESSION_ID)  # none: a new trip
     message: Message | None = None  # none: search again for the trip as it is now
     # Ask one thing about a flight of the last answer, in place of a new search. It can cost
@@ -180,9 +198,17 @@ class RunRequest(BaseModel):
     plan: int = Field(0, ge=0, le=2)  # 0: the best plan. 1 and 2: `others`
 
 
-class FieldRequest(BaseModel):
+class FieldRequest(Body):
     field: str = Field(max_length=40)
-    value: ShortText | int | float | bool | list[ShortText] | None  # null removes it
+    # null removes it
+    value: (
+        ShortText
+        | int
+        | float
+        | bool
+        | Annotated[list[ShortText], Field(max_length=MAX_LIST)]
+        | None
+    )
 
 
 class TripState(BaseModel):
@@ -217,11 +243,11 @@ class Running:
         self.stop.set()
 
 
-class SelectRequest(BaseModel):
+class SelectRequest(Body):
     index: int = Field(ge=0, le=9)
 
 
-class ConfirmRequest(BaseModel):
+class ConfirmRequest(Body):
     accept: bool
 
 
@@ -235,6 +261,8 @@ class SSEResponse(EventSourceResponse):
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
+    if status in (401, 429):  # many of these are an attack. The line has no name and no address
+        log.warning("refused", code=code)
     return HTTPException(status, detail={"code": code, "message": message})
 
 
@@ -248,8 +276,8 @@ def create_app(
 ) -> FastAPI:
     cfg = settings or AgentSettings()
     page = cfg.public_url.rstrip("/")
-    # shortcut: in-process locks; fine for one process, else use the DB. A lock that nobody
-    # holds or waits for is deleted by itself.
+    # shortcut: in-process locks. Many servers: a run compares `updated` before each save, and ends
+    # when another server saved. A lock that nobody holds or waits for is deleted by itself.
     locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
     running: dict[int, Running] = {}  # the ID of a run -> its Stop
     at_work: set[asyncio.Task[None]] = set()  # the loop itself keeps no reference to a task
@@ -291,8 +319,9 @@ def create_app(
                     task.cancel()
                 await asyncio.gather(*slow, return_exceptions=True)
 
-    app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan)
-    install(app, cfg.allowed_hosts)
+    # No openapi_url: the list of all routes, and the pages that show it, are not for visitors.
+    app = FastAPI(title="BookingDesk", version="0.1.0", lifespan=lifespan, openapi_url=None)
+    install(app, cfg.allowed_hosts, MAX_BODY)
 
     def turns_of(sid: str) -> asyncio.Lock:
         """One turn at a time for each session."""
@@ -310,6 +339,9 @@ def create_app(
         if name := request.headers.get(cfg.user_header):
             return name
         raise _error(401, "no_login", "log in first")
+
+    async def has_account(db: Database, user: str) -> bool:
+        return cfg.login == "off" or bool(await accounts.email_of(db, user))
 
     def network_of(request: Request) -> str:
         """Where this request is from. Empty: from this computer."""
@@ -397,13 +429,15 @@ def create_app(
         if who and not await claim(1, (f"messages of {who}", most, None)):
             raise _error(429, "daily_limit", f"You sent {most} messages today. Come back tomorrow.")
 
-    async def keep(db: Database, sid: str, user: str, state: BaseModel) -> None:
-        """Save a session or a trip, in a transaction."""
+    async def keep(db: Database, sid: str, user: str, state: BaseModel) -> str:
+        """Save a session or a trip, in a transaction. Its new `updated`."""
+        now = datetime.now(UTC).isoformat()
         await db.execute(
             'INSERT INTO sessions (id, "user", state, updated) VALUES (?, ?, ?, ?) '
             "ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated = excluded.updated",
-            (sid, user, state.model_dump_json(), datetime.now(UTC).isoformat()),
+            (sid, user, state.model_dump_json(), now),
         )
+        return now
 
     async def save(
         sid: str, user: str, state: State, kind: str, given: str, events: list[Event]
@@ -598,13 +632,14 @@ def create_app(
                 timer.cancel()
 
         async def events_of_run() -> None:
-            state = await get_trip(tid, user)
-            if state is None and req.trip_id:  # deleted while this message waited
-                out.put_nowait(("error", NO_SESSION))
-                return
-            state = state or TripState()
             async with app.state.db.transaction() as db:
-                await keep(db, tid, user, state)
+                state = await get_trip(tid, user, db)
+                # The trip or its account was deleted while this message waited.
+                if state is None and (req.trip_id or not await has_account(db, user)):
+                    out.put_nowait(("error", NO_SESSION))
+                    return
+                state = state or TripState()
+                version = await keep(db, tid, user, state)
                 [(run_id,)] = await db.execute(
                     "INSERT INTO turns (session_id, ts, kind, input, events) "
                     "VALUES (?, ?, 'run', ?, '[]') RETURNING id",
@@ -634,10 +669,12 @@ def create_app(
                         facts = [(tid, run_id, *f) for f in ledger.facts_of(new)]
                         written |= new
                         async with app.state.db.transaction() as db:
-                            if await saved(tid, user, db) is None:  # its account was deleted
-                                out.put_nowait(("error", NO_SESSION))
+                            query = 'SELECT updated FROM sessions WHERE id = ? AND "user" = ?'
+                            there = await db.execute(query, (tid, user))
+                            if there != [(version,)]:  # deleted, or another server saved it
+                                out.put_nowait(("error", CHANGED if there else NO_SESSION))
                                 return
-                            await keep(db, tid, user, state)
+                            version = await keep(db, tid, user, state)
                             await ledger.save(db, facts)
                             await db.execute(
                                 "UPDATE turns SET events = ? WHERE id = ?",
@@ -804,38 +841,40 @@ def create_app(
             raise _error(401, "old_link", "This link is old or was used. Ask for a new one.")
         email, cookie = done
         keep_login(response, cookie)
+        log.info("login")
         return Account(email=email)
 
     @app.get(google.PATH, status_code=303, dependencies=[only("google")])
     async def to_google() -> RedirectResponse:
-        """The browser goes to Google, and keeps the state: only this browser can end the login."""
-        state = secrets.token_urlsafe(32)
-        url = google.address(cfg.google_client_id, page + google.DONE, state)
+        """The browser goes to Google, and keeps the proof: only this browser can end the login."""
+        proof = secrets.token_urlsafe(32)
+        url = google.address(cfg.google_client_id, page + google.DONE, google.state_of(proof))
         response = RedirectResponse(url, 303)
         # "lax": the way back from Google is a link from another site, and must bring it.
-        hide(response, google.COOKIE, state, google.MINUTES * 60, samesite="lax", path=google.PATH)
+        hide(response, google.COOKIE, proof, google.MINUTES * 60, samesite="lax", path=google.PATH)
         return response
 
     @app.get(google.DONE, status_code=303, dependencies=[only("google")])
     async def from_google(request: Request, state: str = "", code: str = "") -> RedirectResponse:
         """Google sends the browser here. It always ends on the page, logged in or not."""
-        key = ""
-        if code and google.same(request.cookies.get(google.COOKIE, ""), state):
-            key = await google_key(request, state, code)
+        key, proof = "", request.cookies.get(google.COOKIE, "")
+        if code and google.same(proof, state):
+            key = await google_key(request, proof, code)
         response = RedirectResponse("/" if key else "/#login-failed", 303)
         response.delete_cookie(google.COOKIE, path=google.PATH)
         if key:
             keep_login(response, key)
+            log.info("login")
         return response
 
-    async def google_key(request: Request, state: str, code: str) -> str:
+    async def google_key(request: Request, proof: str, code: str) -> str:
         """The key for the cookie of a new login. Empty: no login."""
         network = network_of(request)
         if network and not await claim(1, (f"logins from {network}", accounts.LOGINS_FROM, None)):
             log.warning("too_many_logins")
             return ""
         client = (cfg.google_client_id, cfg.google_client_secret.get_secret_value())
-        who = await google.person(code, state, client, page + google.DONE, google_http)
+        who = await google.person(code, proof, client, page + google.DONE, google_http)
         if who is None:
             return ""
         async with app.state.db.transaction() as db:
@@ -844,14 +883,45 @@ def create_app(
             return await accounts.log_in(db, user, who.email.lower())
 
     @app.post("/v1/agent/logout", status_code=204, dependencies=[only("email", "google")])
-    async def logout(request: Request, response: Response, user: str = Depends(user_of)) -> None:
+    async def logout(
+        request: Request,
+        response: Response,
+        user: str = Depends(user_of),
+        everywhere: bool = False,  # also in each other browser of this user
+    ) -> None:
         async with app.state.db.transaction() as db:
-            await accounts.log_out(db, request.cookies[accounts.COOKIE])
+            if everywhere:
+                await accounts.log_out_everywhere(db, user)
+            else:
+                await accounts.log_out(db, request.cookies[accounts.COOKIE])
         response.delete_cookie(accounts.COOKIE)
+        log.info("logout", everywhere=everywhere)
 
     @app.get("/v1/agent/me", response_model=Account, dependencies=[only("email", "google")])
     async def me(user: str = Depends(user_of)) -> Account:
         return Account(email=await accounts.email_of(app.state.db, user))
+
+    @app.get("/v1/agent/me/data", dependencies=[only("email", "google")])
+    async def my_data(user: str = Depends(user_of)) -> StreamingResponse:
+        """A file with all that is kept of this user. A trip at a time, so it can be long."""
+        email = await accounts.email_of(app.state.db, user)
+        query = 'SELECT id FROM sessions WHERE "user" = ? ORDER BY updated'
+        ids = [tid for (tid,) in await app.state.db.execute(query, (user,))]
+
+        async def file() -> AsyncIterator[str]:
+            yield f'{{"email": {json.dumps(email)}, "trips": ['
+            comma = ""
+            for tid in ids:
+                try:
+                    view = await trip(tid, user)
+                except HTTPException:  # deleted since the list was read
+                    continue
+                yield comma + view.model_dump_json()
+                comma = ","
+            yield "]}"
+
+        name = {"content-disposition": 'attachment; filename="bookingdesk.json"'}
+        return StreamingResponse(file(), media_type="application/json", headers=name)
 
     @app.delete("/v1/agent/me", status_code=204, dependencies=[only("email", "google")])
     async def delete_me(response: Response, user: str = Depends(user_of)) -> None:
@@ -864,6 +934,7 @@ def create_app(
                 run.stop.set()
         await app.state.db.wipe()
         response.delete_cookie(accounts.COOKIE)
+        log.info("account_deleted")
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str | int]:

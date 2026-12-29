@@ -160,7 +160,7 @@ function Account({ email, onOut }: { email: string; onOut: () => void }) {
   return (
     <section aria-label="Your account">
       <p className="break-words">Logged in as {email}</p>
-      <div className="flex gap-part">
+      <div className="flex flex-wrap gap-x-part">
         <button
           type="button"
           className={TEXT_KEY}
@@ -168,6 +168,16 @@ function Account({ email, onOut }: { email: string; onOut: () => void }) {
         >
           Log out
         </button>
+        <button
+          type="button"
+          className={TEXT_KEY}
+          onClick={() => leave(accountApi.logOutEverywhere, "You are not logged out. Try again.")}
+        >
+          Log out everywhere
+        </button>
+        <a href="/v1/agent/me/data" download className={TEXT_KEY}>
+          Download my data
+        </a>
         <button type="button" className={TEXT_KEY} onClick={remove}>
           Delete account
         </button>

@@ -254,6 +254,7 @@ export const accountApi = {
   sendLink: (email: string) => request<void>("/v1/agent/login", post({ email })),
   useLink: (token: string) => request<{ email: string }>("/v1/agent/login/confirm", post({ token })),
   logOut: () => request<void>("/v1/agent/logout", post()),
+  logOutEverywhere: () => request<void>("/v1/agent/logout?everywhere=true", post()),
   remove: () => request<void>("/v1/agent/me", { method: "DELETE" }),
   /** The newest first. `before`: the `updated` of the last row, for the next page. */
   trips: (before?: string) =>

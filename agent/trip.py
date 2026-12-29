@@ -634,7 +634,8 @@ def change(
         names = {a.lower(): a for a in AIRLINES}
         if unknown := [v for v in items if v.lower() not in names]:
             raise Refused(f"I do not know {unknown[0][:40]}. I know {', '.join(AIRLINES)}.")
-        trip.avoid = {"airlines": fact(", ".join(names[v.lower()] for v in items))} if items else {}
+        known = dict.fromkeys(names[v.lower()] for v in items)  # each name once
+        trip.avoid = {"airlines": fact(", ".join(known))} if known else {}
         return trip
     if (cost := name.removeprefix("cost_")) in COSTS and name != cost:
         if value is None:

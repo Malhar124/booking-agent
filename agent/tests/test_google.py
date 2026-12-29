@@ -1,6 +1,7 @@
 """Log in with Google. A small Google answers here: one code, and an ID token for one nonce."""
 
 import base64
+import hashlib
 import json
 import time
 from urllib.parse import parse_qs, parse_qsl, urlsplit
@@ -57,12 +58,17 @@ def client(tmp_path, google):
         yield c
 
 
+def challenge(verifier: str) -> str:
+    """RFC 7636, S256."""
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode()[:-1]
+
+
 def begin(client, google) -> str:
     """Press the key. The state that Google gives back."""
     r = client.get(START)
     assert r.status_code == 303
     asked = parse_qs(urlsplit(r.headers["location"]).query)
-    google.nonce = asked["nonce"][0]
+    google.nonce, google.challenge = asked["nonce"][0], asked["code_challenge"][0]
     return asked["state"][0]
 
 
@@ -87,18 +93,22 @@ def test_the_key_goes_to_google_and_asks_for_the_address_only(client):
         f"{url.scheme}://{url.netloc}{url.path}" == "https://accounts.google.com/o/oauth2/v2/auth"
     )
     asked = dict(parse_qsl(url.query))
-    state, nonce = asked.pop("state"), asked.pop("nonce")
+    state, nonce, wanted = asked.pop("state"), asked.pop("nonce"), asked.pop("code_challenge")
     assert asked == {
         "client_id": ID,
         "response_type": "code",
         "scope": "openid email",
         "redirect_uri": f"http://localhost:5174{DONE}",
         "prompt": "select_account",
+        "code_challenge_method": "S256",
     }
-    assert len(state) == 43 and nonce and nonce != state
+    assert len(wanted) == 43 and len(state) == 43 and nonce and nonce != state
     assert SECRET not in r.headers["location"]
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie and f"path={START}" in cookie
+    # Who sees the address of the login cannot use its code: the proof is only in the cookie
+    proof = r.cookies["desk-google"]
+    assert challenge(proof) == wanted and proof not in r.headers["location"]
     assert client.get("/healthz").json()["login_url"] == f"http://localhost:5174{START}"
 
 
@@ -108,6 +118,7 @@ def test_the_login_gives_an_account_and_a_hidden_cookie(client, google):
     desk_cookie, short = sorted(r.headers.get_list("set-cookie"), key=lambda c: "desk=" not in c)
     assert "HttpOnly" in desk_cookie and "samesite=strict" in desk_cookie.lower()
     assert "Max-Age=0" in short  # the state is used
+    assert challenge(google.asked[0].pop("code_verifier")) == google.challenge
     assert google.asked == [
         {
             "code": "4/one-code",

@@ -14,8 +14,10 @@ MARKS: dict[Currency | None, tuple[str, str]] = {
     "USD": (r"\$|\busd", r"\$|dollars?\b|usd\b|bucks\b"),
     None: (r"[€£]|\beur|\bgbp", r"[€£]|euros?\b|eur\b|pounds?\b|gbp\b"),
 }
+# Not in the middle of a number: with a try at each digit, 2,000 digits took seconds.
+DIGITS = r"(?<!\d)(?<!\d,)\d+(?:,\d+)*"
 AMOUNT = (
-    rf"(?P<before>{'|'.join(b for b, _ in MARKS.values())})?\s*(?P<n>\d+(?:,\d+)*)(?:\.\d+)?"
+    rf"(?P<before>{'|'.join(b for b, _ in MARKS.values())})?\s*(?P<n>{DIGITS})(?:\.\d+)?"
     rf"\s*(?P<after>{'|'.join(a for _, a in MARKS.values())})?"
 )
 UNITS = {"k": 1_000, "t": 1_000, "l": 100_000}
@@ -33,7 +35,7 @@ def digits(said: str) -> str:
     """Lower-case text with each amount in digits: "rs. 1.5 lakh" is "₹150000"."""
     said = re.sub(r"\brs\b\.?\s*(?=\d)", "₹", said)
     return re.sub(
-        r"(\d+(?:,\d+)*(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?)\b",
+        rf"({DIGITS}(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?)\b",
         lambda m: str(round(float(m[1].replace(",", "")) * UNITS[m[2][0]])),
         said,
     )
