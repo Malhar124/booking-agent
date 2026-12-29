@@ -60,7 +60,7 @@ export function Start(props: {
   examples: Example[];
   health: Health | null | undefined;
   intro?: string;
-  onPreview: (x: Example) => void;
+  onPreview: (x: Example | null) => void; // null: no example, so the whole map
   onSay: (x: Example) => void;
   children?: ReactNode;
 }) {
@@ -72,7 +72,13 @@ export function Start(props: {
       <p className="text-pretty">{intro}</p>
       <section className="space-y-near">
         <h3 className="font-semibold">Try one of these</h3>
-        <ul aria-label="Examples" className="space-y-near">
+        {/* On the list and not on each key: the map does not turn back between two of them. */}
+        <ul
+          aria-label="Examples"
+          className="space-y-near"
+          onPointerLeave={() => onPreview(null)}
+          onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onPreview(null)}
+        >
           {examples.map((x) => (
             <li key={x.text}>
               <button

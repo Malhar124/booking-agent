@@ -384,6 +384,36 @@ describe("Desk", () => {
     expect(sessionStorage.getItem("bookingdesk-trip")).toBe(TID);
   });
 
+  it("shows a prompt on the map only while the mouse or the keyboard is on it", async () => {
+    stubFetch();
+    render(<App />);
+    const [first, second] = within(await screen.findByRole("list", { name: "Examples" })).getAllByRole("button");
+    const map = () => screen.getByRole("img").getAttribute("aria-label");
+    expect(map()).toBe("Map of the world");
+    await userEvent.hover(first!);
+    expect(map()).toBe("Map: Delhi to Goa");
+    await userEvent.hover(second!);
+    expect(map()).toBe("Map: Mumbai to Goa");
+    await userEvent.unhover(second!);
+    expect(map()).toBe("Map of the world");
+    act(() => first!.focus());
+    expect(map()).toBe("Map: Delhi to Goa");
+    act(() => second!.focus());
+    expect(map()).toBe("Map: Mumbai to Goa");
+    act(() => second!.blur());
+    expect(map()).toBe("Map of the world");
+  });
+
+  it("keeps a pressed prompt on the map while the agent reads it", async () => {
+    const calls = stubFetch(new Promise<Response>(() => {}));
+    render(<App />);
+    const list = await screen.findByRole("list", { name: "Examples" });
+    await userEvent.click(within(list).getAllByRole("button")[0]!);
+    expect(await screen.findByText("Reading your message")).toBeVisible();
+    expect(calls()).toHaveLength(1);
+    expect(screen.getByRole("img")).toHaveAccessibleName("Map: Delhi to Goa");
+  });
+
   it("shows no list when there is no trip of before", async () => {
     stubFetch();
     render(<App />);
