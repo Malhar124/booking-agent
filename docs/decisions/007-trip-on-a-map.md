@@ -3,6 +3,7 @@
 ## Status
 Accepted. Replaces the layout and the colours of [ADR-006](006-two-tone-desk.md). Its rule of one
 solid key, the radio list and "no opacity" stay. Space, lines and corners: [ADR-024](024-space-lines-and-presses.md).
+The size of the panel: [ADR-030](030-the-user-sizes-the-panel.md).
 
 ## Date
 2026-12-16

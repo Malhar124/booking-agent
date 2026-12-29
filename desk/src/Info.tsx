@@ -133,7 +133,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "In your browser",
-      `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again.${accounts ? " One cookie keeps you logged in for up to 30 days, or until you do not use it for 7 days." : ""}${google ? " Another one lives for 10 minutes while you log in." : ""} There are no ads and no trackers.`,
+      `The browser keeps the number of your trip until you close the tab, so a reload shows the trip again. It also keeps the size that you give this window.${accounts ? " One cookie keeps you logged in for up to 30 days, or until you do not use it for 7 days." : ""}${google ? " Another one lives for 10 minutes while you log in." : ""} There are no ads and no trackers.`,
     ],
     [
       "Who runs the server",

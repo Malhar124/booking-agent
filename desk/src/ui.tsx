@@ -1,6 +1,7 @@
 // What several parts of the page share: the panel, all that you press, the white block, and slot names
 // in words. The rules are in ADR-024. Use these before you write a class for a key, a field or a row.
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { Grip, keptSize } from "./Grip";
 import type { Fields } from "./api";
 
 // What you can press has a line: a box around it, or a line under its words. Hover doubles the line, a
@@ -24,9 +25,11 @@ export const FIELD = "min-h-key rounded-key border-2 border-white bg-blue px-par
 export const BLOCK = "rounded-block bg-white text-blue";
 export const key = (solid: boolean) => (solid ? SOLID : OUTLINE);
 
-// The two heights of the panel on a phone: a first screen, and a page to read.
-const HALF = "h-[66dvh] [@media(max-height:30rem)]:max-lg:h-dvh";
-const TALL = "h-[75dvh] [@media(max-height:40rem)]:max-lg:h-dvh";
+// The size of the panel until the user changes it with the grip (ADR-030). On a phone a first screen
+// is lower than a page to read, which leaves the strip that the map needs.
+const HALF = "h-(--bookingdesk-height,75dvh) [@media(max-height:30rem)]:max-lg:h-(--bookingdesk-height,100dvh)";
+const TALL = "h-(--bookingdesk-height,88dvh) [@media(max-height:40rem)]:max-lg:h-(--bookingdesk-height,100dvh)";
+const LIMITS = "max-lg:max-h-dvh max-lg:min-h-[min(24rem,100dvh)] lg:max-w-[60vw] lg:min-w-96";
 
 /** The panel over the map: the name and the keys, then what stays in view, then what scrolls, then the
  *  message box. A line marks each edge where text goes out of view. */
@@ -39,23 +42,30 @@ export function Panel(props: {
   children: ReactNode;
 }) {
   const { at, tall = true, keys, top, foot, children } = props;
+  const own = useRef<HTMLDivElement>(null);
+  const panel = at ?? own;
+  const [size] = useState(keptSize); // then the grip changes the style itself
   return (
     <div
-      ref={at}
-      className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-panel border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-apart lg:right-auto lg:left-apart lg:h-auto lg:w-115 lg:rounded-panel lg:border-2 lg:pb-0 ${tall ? TALL : HALF}`}
+      ref={panel}
+      style={size}
+      className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-panel border-t-2 border-white bg-blue pb-[env(safe-area-inset-bottom)] lg:inset-y-apart lg:right-auto lg:left-apart lg:h-auto lg:w-(--bookingdesk-width,28.75rem) lg:rounded-panel lg:border-2 lg:pb-0 ${LIMITS} ${tall ? TALL : HALF}`}
     >
-      <header className="flex shrink-0 items-center justify-between gap-part px-edge py-line">
+      <header className="flex shrink-0 items-center justify-between gap-part px-edge pt-part pb-line lg:pt-line">
         <h1 className="flex min-h-key items-center font-bold">BookingDesk</h1>
-        {keys && <div className="flex flex-wrap justify-end gap-x-part">{keys}</div>}
+        {/* Over the grip, which has the rest of this line on a phone. */}
+        {keys && <div className="relative z-1 flex flex-wrap justify-end gap-x-part">{keys}</div>}
       </header>
-      {top && <div className="shrink-0 px-edge pb-part">{top}</div>}
-      <main className="flex min-h-0 grow flex-col">
-        <div className="min-h-0 grow overflow-y-auto overscroll-contain border-t-2 border-white px-edge">
+      {/* In a low panel this part scrolls, and the conversation and the message box stay. */}
+      {top && <div className="min-h-0 overflow-y-auto px-edge pb-part">{top}</div>}
+      <main className="flex min-h-fit shrink-0 grow basis-0 flex-col">
+        <div className="min-h-20 grow overflow-y-auto overscroll-contain border-t-2 border-white px-edge contain-size">
           {/* The space is inside: a sticky key then stands on the edge, with no row showing under it. */}
           <div className="pt-part pb-edge">{children}</div>
         </div>
         {foot}
       </main>
+      <Grip panel={panel} />
     </div>
   );
 }
