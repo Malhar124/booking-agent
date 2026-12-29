@@ -52,8 +52,9 @@ the same. The rest of the key is ours: Google recommends its own font and a thin
 - **A library (Authlib):** two requests need no library.
 
 ## Limits
-- Google shows our web address in place of the name BookingDesk until it verifies the app. For the email
-  address alone, the login works without that.
+- The client is in the status "Testing", and Google shows the name BookingDesk (seen on 2026-12-29). In the
+  status "In production" Google shows our web address until it verifies the app
+  ([Google](https://support.google.com/cloud/answer/15549049)).
 - Anybody with a Google account can log in, when they can open the page. The Vercel login is still in front.
 - Trips from before the login have no owner. They do not show, and go after 30 days.
 - A log out ends the login here, and not at Google.
