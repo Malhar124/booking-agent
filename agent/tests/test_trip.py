@@ -875,3 +875,28 @@ def test_two_places_with_one_airport_have_no_flight():
     assert missing(trip) is None
     with pytest.raises(Refused, match="use the same airport"):
         change(told("Mumbai to Goa in January"), "destination", "Alibaug", TODAY)
+
+
+@pytest.mark.parametrize(
+    ("said", "named"),
+    [
+        ("Delhi to Goa 18 jan, flight 6E 2134", ['"flight 6E 2134"']),
+        ("Delhi to Goa 18 jan, around 10k", ['"around 10k"']),
+        ("Delhi to Goa 18 jan under $100", ['"under $100"']),
+        (
+            "Goa hotel above ₹5000 per night, 18 jan 2 nights",
+            ['"hotel above ₹5000 per night"'],
+        ),
+        ("Goa hotel, minimum 5000 per night, 18 jan 2 nights", ['"minimum 5000 per night"']),
+        ("Goa hotel not above ₹5000 per night, 18 jan 2 nights", []),
+        ("Goa hotel, 5000 per night, 18 jan 2 nights", []),
+        ("Goa hotel 18 jan 2-3 nights", ['"2-3 nights"']),  # the plan takes one of them
+        ("Goa hotel 18 jan 2 nights 4 people 3 rooms", ['"3 rooms"']),
+        ("Goa hotel 18 jan 2 nights 4 people 2 rooms", []),  # the rooms of the plan
+        ("Goa hotel rated 4/5, 18 jan 2 nights", []),
+        ("Delhi to Goa January 14th, back in Delhi by the 17th", []),
+        ("Delhi to Goa 18 jan 50-50 split", ['"50-50 split"']),
+    ],
+)
+def test_a_number_that_no_rule_reads_is_named(said, named):
+    assert [f.value for f in understand(said, Trip(), TODAY)[0].prefer] == named

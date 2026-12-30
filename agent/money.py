@@ -41,6 +41,22 @@ def digits(said: str) -> str:
     )
 
 
+RUPEES = (  # each way to write an amount
+    rf"(?:(?:₹|\brs\b\.?|\binr\b)\s*)?{DIGITS}(?:\.\d+)?"
+    rf"(?:\s*(?:k|thousand|lakhs?|lacs?)\b)?(?:\s*(?:{MARKS['INR'][1]}))?"
+)
+
+
+def without(said: str, amounts: set[int]) -> str:
+    """A text without these amounts: 10000 is also "10k", "rs 10,000" and "0.1 lakh"."""
+
+    def left(m: re.Match[str]) -> str:
+        amount = re.search(AMOUNT, digits(m[0].lower()))
+        return ";" if amount and number(amount) in amounts else m[0]
+
+    return re.sub(RUPEES, left, said, flags=re.I)
+
+
 def number(m: re.Match[str]) -> int:
     """The number of an AMOUNT."""
     return int(m["n"].replace(",", ""))

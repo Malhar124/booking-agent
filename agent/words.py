@@ -317,6 +317,7 @@ SMALL_TALK = (
         "travelling trip trips try two under until up us use using vacation ve via visit "
         "visiting wait wanna want wanted wants way week weekend weeks well were what when where "
         "which while who whole why will wish within without won works year years yes yet you "
+        "below cap capped upto "
         "aap aur bas bataiye batana batao beech bhai bhi chahie chahiye chaiye chalega chalo "
         "chhod chor de dedo dekho dena dijiye dikha dikhao din do ek hai hain hata hatao ho "
         "hoga hona hum hume humein jaana jana jane jao ji ka kar karke karna karo kaun kaunse "
@@ -330,7 +331,9 @@ _JOINS = r"(?:an?|and|at|but|by|from|in|is|of|on|or|so|the|to|with)"
 
 def left_over(phrase: str) -> str:
     """The part of a phrase that says something, or nothing when it is only small talk."""
-    words_of = re.findall(r"(?<!\w)[^\W\d_]{2,}", re.sub(r"['\u2019]\w+", "", phrase.lower()))
+    words_of = re.findall(
+        r"(?<!\w)(?:[^\W\d_]{2,}|(?=[^\W\d_]*\d)\w+)", re.sub(r"['\u2019]\w+", "", phrase.lower())
+    )
     if set(words_of) <= SMALL_TALK:
         return ""
     return re.sub(rf"^(?:{_JOINS}\s+)+|(?:\s+{_JOINS})+$", "", phrase.strip(), flags=re.I)
@@ -476,9 +479,9 @@ def stops_said(message: str) -> str | None:
 
 
 LIMITS = (
-    r"(?P<cue>\b(?:under|below|less than|(?:not|no) more than|cheaper than|at most|up ?to|within"
-    r"|max(?:imum)?(?: of| is)?|budget(?: is| of)?|cap(?:ped)?(?: at| of)?)"
-    r"|<=?|(?:n't|\bnot|\bcannot)(?: \w+){1,2} (?:more than|over|above))"
+    r"(?P<cue>\b(?:under|below|less than|(?:not|no) (?:more than|above|over)|cheaper than"
+    r"|at most|up ?to|within|max(?:imum)?(?: of| is)?|budget(?: is| of)?|cap(?:ped)?(?: at| of)?)"
+    r"|<=?|(?:n't|\bnot|\bcannot)(?: \w+){1,3} (?:more than|over|above))"
     rf"(?: about| around)?\s*{AMOUNT}",
     rf"(?P<cue>){AMOUNT}\s*(?:(?:a|per) night\s*)?"
     r"(?:or less|or under|max(?:imum)?\b|at most|tops|is (?:the|my|our) (?:max|limit))",
@@ -534,6 +537,7 @@ FOR_HOTEL = r"\b(?:hotels?|resorts?|hostels?|accommodation|stay|rooms?)\b"
 
 
 A_NIGHT = r"\s*(?:a|per|each|/)\s*night\b"
+LOWEST = r"\b(?:above|over|more than|at least|min(?:imum)?(?: of)?) ?$"
 _ONE = r"(?:person|head|adult|travell?er|passenger|pax|guest|ticket|seat)\b"
 FOR_EACH = (
     rf"\s*(?:for )?(?:(?:per|an?|each|every|/)\s*{_ONE}|pp\b|each of us\b"
@@ -545,7 +549,8 @@ def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str, 
     """Each amount that the user names in this currency, its words, what it is for, and whether it
     is for each person. What it is for: "night", "flight", "hotel" or "hotel total". "": the whole
     trip, or the user does not say it.
-    A number with no mark counts only next to a word such as "under" or "total"."""
+    A number with no mark counts only next to a word such as "under", "total" or "per night". A
+    lowest price ("above ₹5000") is no limit that this app has."""
     sure = {number(m) for m in chain(_totals(message), _limits(message))}
     said, found = digits(_lower(message)), []
     for m in re.finditer(AMOUNT, said):
@@ -555,7 +560,9 @@ def price_limits(message: str, currency: Currency) -> list[tuple[int, str, str, 
         named = re.search(
             rf"\b(?:total|budget)(?: per {_ONE})?(?: (?:of|is))? ?$", said[: m.start()]
         )
-        named = named or re.match(FOR_EACH, said[m.end() :])
+        named = named or re.match(rf"{A_NIGHT}|{FOR_EACH}", said[m.end() :])
+        if number(m) not in sure and re.search(LOWEST, said[: m.start()]):
+            continue
         if marked or number(m) in sure or (named and number(m) >= 100):
             found.append(m)
     out, start = [], 0  # the words of an amount begin after the amount before it

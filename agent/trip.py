@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, timedelta
+from itertools import chain
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -35,18 +36,23 @@ from agent.cities import (
 from agent.dates import (
     A_DAY,
     BACK_ON,
+    COUNTED,
     COUNTS,
     DAYS_SAID,
     GOES_BACK,
     OF_DAY,
+    ONLY_NUMBER,
+    ORDINAL,
+    each_day,
     how_many,
     is_day,
     month_days,
+    starts_on,
     to_count,
     trip_days,
     with_month,
 )
-from agent.money import money
+from agent.money import money, without
 from agent.words import (
     CLAUSES,
     FOR_EACH,
@@ -61,7 +67,6 @@ from agent.words import (
     split_wish,
     stops_said,
 )
-from agent.words import LIMITS as LIMITS_SAID
 
 AIRLINES = ("IndiGo", "Air India Express", "Air India", "Akasa Air", "SpiceJet", "Star Air")
 CABINS = ("Economy", "Premium Economy", "Business", "First Class")
@@ -279,6 +284,7 @@ def _wanted(part: str, said: str) -> bool | None:
 ROUND = r"\b(?:round[- ]?trip|return|and back|come back)\b"
 STARS = r"\b([1-5])[- ]?stars?\b"
 RATING = r"\brat(?:ed|ing)(?: of| above| over| at least)* (\d(?:\.\d)?)\b"
+RATED = r"\brat(?:ed|ing)(?: of| above| over| at least)* \d(?:\.\d+)?(?: ?(?:/|out of|of) ?\d+)?"
 WIFI = r"\bwi-?fi\b|\binternet\b"
 # The names that words.denied knows for the limits that a user can take back.
 LIMITS = {
@@ -333,8 +339,8 @@ SLOTS = {
 READ = [
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
-        *(WISH_TOO.pattern, *PEOPLE, TWO, KIDS, INFANT, STARS, RATING, WIFI, CABIN, CHEAPEST),
-        *(CLOCK, PART, TRAIN, WHERE_TO, NONSTOP, ONE_STOP, *LIMITS_SAID, TOTAL),
+        *(WISH_TOO.pattern, *PEOPLE, TWO, KIDS, INFANT, STARS, RATED, WIFI, CABIN, CHEAPEST),
+        *(CLOCK, PART, TRAIN, WHERE_TO, NONSTOP, ONE_STOP, TOTAL),
         *(
             rf"\bgood {OF_DAY}\b",
             r"\bchange(?: \w+){0,2} to\b",
@@ -342,19 +348,32 @@ READ = [
             rf"(?<!\w){FOR_EACH}",
             "|".join(AIRLINES),
         ),
-        *(rf"(?<!\w){CITY}", BACK_ON.pattern, *DAYS_SAID),
+        *(*DAYS_SAID, BACK_ON.pattern, rf"(?<!\w){CITY}"),
     )
 ]
 
 
-def _unread(message: str, refused: list[str]) -> list[str]:
+# "2-3 nights", "4 or 5 people": the rules use one of the two numbers
+RANGE = re.compile(
+    rf"(?<![\w/.-])\d{{1,2}} ?(?:[-/\u2013]|or|to) ?\d{{1,2}} ?(?:{COUNTED}|stops?)\b", re.I
+)
+
+
+def _unread(message: str, refused: list[str], amounts: set[int], days: bool) -> list[str]:
     """The phrases that no rule reads, in quotes: a plan must say that it does not use them. A
-    refusal already names its own words."""
-    for pattern in READ:
+    refusal already names its own words. `amounts`, `days`: the prices that were read, and whether
+    a day was: "18-" of "18-21 jan" and "the 18th" say it."""
+    ranges = RANGE.findall(message)
+    message = without(each_day(RANGE.sub(";", message)), amounts)
+    for pattern in [*READ, ORDINAL] if days else READ:
         message = pattern.sub(";", message)
     named = set(re.findall(r"\w+", " ".join(refused).lower()))
-    phrases = (left_over(part) for part in re.split(r'[\n.,;:!?()"]+', message))
-    return [f'"{p[:98]}"' for p in phrases if p and not named & set(p.lower().split())]
+    phrases = (
+        left_over(part) for part in re.split(r'(?:[\n;!?()"]|(?<!\d)[.,:]|[.,:](?!\d))+', message)
+    )
+    return [
+        f'"{p[:98]}"' for p in chain(ranges, phrases) if p and not named & set(p.lower().split())
+    ]
 
 
 def _people(said: str) -> tuple[int, str] | None:
@@ -531,7 +550,8 @@ def understand(
         if len(said.split()) < 5 and not WHEN.search(said):
             when = f"back on {said}"  # "How many nights?" "Till the 21st"
     first, last, nights = trip_days(when, today, leave)
-    if asked == "date" and not first:
+    by_day = not first and (asked == "date" or (not trip.date_from and starts_on(when)))
+    if by_day:  # "the 18th"
         first, last, nights = trip_days(with_month(said, today), today)
     way_back = nights == 0
     nights = nights or count
@@ -624,7 +644,11 @@ def understand(
 
     same = trip.model_copy(update={"flight": before.flight}) == before
     if not same or (missing(trip) and not asked):  # no search for small talk about a plan
-        for words in _unread(message, refused):
+        amounts = {amount for amount, *_ in prices}
+        rest = re.sub(rf"\b{trip.rooms} rooms?\b", ";", message, flags=re.I)  # the plan has them
+        if count or (by_day and ONLY_NUMBER.fullmatch(said)):
+            rest = ""
+        for words in _unread(rest, refused, amounts, by_day):
             if len(trip.prefer) < 10 and words not in [f.value for f in trip.prefer]:
                 trip.prefer.append(fact(words, words.strip('"')))
     if asked and same and not refused:  # the answer says nothing that the rules know

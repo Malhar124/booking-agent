@@ -38,7 +38,9 @@ NO_YEAR = re.compile(
     re.I,
 )
 # A day with no month: "the 21st", or a number that is the whole answer
-ORDINAL = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:week|half|month))")
+ORDINAL = re.compile(
+    r"\b(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:week|half|month|floor|class|birthday|anniversary|time))"
+)
 ONLY_NUMBER = re.compile(r"(?:on )?(?:the )?(\d{1,2})\W*")
 # "7 pm", "19:30", "evening 4:45", "half past 11 in the morning"
 CLOCK = re.compile(
@@ -122,7 +124,7 @@ def month_days(said: str) -> dict[tuple[int, int], str]:
     return days | {(MONTHS[m[1].lower()], int(m[2])): m[0] for m in MONTH_FIRST.finditer(said)}
 
 
-def _each_day(said: str) -> str:
+def each_day(said: str) -> str:
     """ "14 to 17 January", "January 14 to 17" and "14 to 17/01" with the month at both days."""
     to = r"\s*(?:to|and|until|till|-|\u2013)\s*"
     ends = r"\d{1,2}(/\d{1,2}(?:/\d+)?|\.\d{1,2}\.\d+)\b"
@@ -130,7 +132,8 @@ def _each_day(said: str) -> str:
     dm = rf"{DAY}\s*-?\s*(?:of\s+)?({MONTH})\b"
     said = re.sub(rf"\b{DAY}(?={to}{dm})", r"\1 \3 ", said, flags=re.I)
     end = rf"({to}){DAY}\b(?!\s*(?:{MONTH})\b)"
-    return re.sub(rf"\b({MONTH})\s+{DAY}{end}", r"\1 \2\3\1 \4", said, flags=re.I)
+    alone = r"(?<!\d\s)(?<!(?:st|nd|rd|th)\s)"  # not "18 jan 6-9 pm"
+    return re.sub(rf"{alone}\b({MONTH})\s+{DAY}{end}", r"\1 \2\3\1 \4", said, flags=re.I)
 
 
 PARTS = {  # of a month: the first and the last day
@@ -199,6 +202,12 @@ def with_month(said: str, today: date) -> str:
     return said.replace(m[0], say_date(day).lower(), 1) if m and day else said
 
 
+def starts_on(said: str) -> bool:
+    """If a day with no month is the one to leave: "on the 14th and back on the 17th"."""
+    day, back = ORDINAL.search(said), BACK_ON.search(said)
+    return bool(day and not (back and back.start("day") == day.start()))
+
+
 def is_day(said: str, day: str, today: date) -> bool:
     """If words such as "monday" or "the 21st" are this day (YYYY-MM-DD)."""
     first = trip_days(said, today)[0]
@@ -241,7 +250,7 @@ def trip_days(said: str, today: date, leave: str = "") -> tuple[str | None, str 
         from_now, said = _from_now(said, today)
     m = NIGHTS.search(said)
     nights = (how_many(m[1]) if m[1] else 7 * how_many(m[2])) if m else None
-    said = _each_day(re.sub(NO_DAY, ";", said))
+    said = each_day(re.sub(NO_DAY, ";", said))
     named = month_days(said).values()
     days = sorted(d for day in named if (d := to_date(day, today)))
     if named and not days:  # "31 April" is not the whole month
