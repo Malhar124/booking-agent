@@ -85,7 +85,7 @@ const HELP: Section[] = [
   ],
   [
     "Save a booking",
-    "Press “Bookings” on the first page and paste the text of your ticket, from any site. Check each field. BookingDesk says until when you can cancel the flight for free, compares the price now with the price that you paid, and gives you a file for your calendar. It does not watch the price or the flight for you.",
+    "Press “Bookings” on the first page and choose the PDF of your ticket, from any site. With no PDF, paste the text of the email. Check each field. BookingDesk says until when you can cancel the flight for free, compares the price now with the price that you paid, and gives you a file for your calendar. It does not watch the price or the flight for you.",
   ],
   [
     "The free 48 hours",
@@ -118,7 +118,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "Your bookings",
-      `When you save a booking, BookingDesk keeps the cities, the days, the times, the airline, the flight number, the price and the number of travellers. It keeps no names and no booking code (PNR). Rules on the server read the text that you paste. The text is not kept, and no AI model gets it. A booking stays for ${days} after its last flight.`,
+      `When you save a booking, BookingDesk keeps the cities, the days, the times, the airline, the flight number, the price and the number of travellers. It keeps no names and no booking code (PNR). A PDF stays on your device: your browser sends only its text. Rules on the server read the text. It is not kept, and no AI model gets it. A booking stays for ${days} after its last flight.`,
     ],
     [
       "Why it keeps it",

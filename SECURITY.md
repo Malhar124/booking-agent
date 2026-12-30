@@ -23,7 +23,7 @@ the database, the secret of the Google login, and the keys for HasData, Travelpa
 | Border | What protects it |
 |---|---|
 | Browser to app (Vercel) | Each route needs a login, if it is not in the list below. Each query has the user in it. A request has a largest size, known fields only, and is refused when another website sends it (`gateway/middleware.py`). |
-| Pasted ticket to app | Largest size 20,000 characters, read by rules only (`agent/ticket.py`), never kept or logged. The app keeps no name and no PNR ([ADR-035](docs/decisions/035-help-after-the-booking.md)). |
+| Ticket to app | The browser opens a PDF, in a worker of its own with a time limit (`desk/src/pdf.ts`): the server gets only text, never a file. Largest size 20,000 characters, read by rules only (`agent/ticket.py`), never kept or logged. The app keeps no name and no PNR ([ADR-035](docs/decisions/035-help-after-the-booking.md)). |
 | Google to app | One-time code, proof in a cookie (PKCE), `state`, `nonce`, audience and age are checked (`agent/google.py`). |
 | Price services to app | Fixed addresses only, never one from a user. A link to a seller must have `https`. |
 | App to database | Own role with one schema, TLS with a checked certificate, values only as parameters, short time limits. |

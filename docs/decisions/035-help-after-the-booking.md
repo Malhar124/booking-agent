@@ -23,11 +23,15 @@ Paragraph 3 (d) says that the taxes and airport fees come back in each case, als
 refundable.
 
 ## Decision
-**The user saves a flight from any seller.** They paste the text of the ticket, rules read it
-(`agent/ticket.py`), and the user checks each field. No model gets the text.
+**The user saves a flight from any seller.** They choose the PDF of the ticket, or paste its text. Rules
+read the text (`agent/ticket.py`), and the user checks each field. No model gets it.
+
+**The browser opens the PDF** (`desk/src/pdf.ts`), with pdf.js of Mozilla. The file stays on the device, and the
+server never opens a file of a stranger. A worker reads it, with a limit of 20 seconds, 10 MB and 5 pages. The
+page loads pdf.js (about 1.7 MB before compression) only when the user chooses a file.
 
 **Little is kept:** the cities, days, times, airline, flight number, price and number of travellers. No name
-and no PNR: with both, a stranger can change the booking at the airline. The pasted text is not kept.
+and no PNR: with both, a stranger can change the booking at the airline. The text is not kept.
 
 **The app says if the 48 hours hold** (`agent/bookings.py`), and it is careful, because wrong advice costs money:
 
@@ -51,7 +55,10 @@ no email service, no key and no job on the server.
 - **Watch the price and send alerts:** needs a job each day, a service for email or WhatsApp, and paid searches
   that nobody asked for. Later, with a decision of the owner. The page says "I do not watch it for you".
 - **Read forwarded emails or a mailbox:** needs an address that receives mail, or access to all mail of a user.
-- **A PDF of the ticket:** needs a new package that opens files of strangers.
+- **Only a box to paste text:** the first version. The owner did not know what to paste.
+- **Open the PDF on the server:** pypdf has many more known faults, and a bad file would stop the server and not one
+  tab.
+- **Photos and screenshots:** need a reader for pictures (OCR), as a service or a large package.
 - **A model that reads the ticket:** the text has names, a PNR and often a phone number.
 - **Sell tickets first:** needs a contract with a supplier and a payment service.
 
@@ -60,7 +67,7 @@ no email service, no key and no job on the server.
   `deploy/supabase.sql` again. A booking goes `KEEP_DAYS` (30) days after its last flight. "Download my data",
   "Delete account" and the backup have it too.
 - When DGCA changes the rule, `FREE`, `FREE_DAYS` and the texts in `agent/bookings.py` change, and Help.
-- The ticket reader was tested with made-up texts only. The log line `ticket_read` names the fields that it could
+- The ticket reader was tested with made-up texts and PDF files only. The log line `ticket_read` names the fields that it could
   not find, with no value, so that we see which style of ticket is missing.
 - The price now is the lowest fare. The user must compare the class and the bags. Of a return ticket only the
   flight out is compared: no source gives the flight back that the user has.

@@ -2,7 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
-import type { Booking, BookingRow, Offer } from "./api";
+import { ApiError, type Booking, type BookingRow, type Offer } from "./api";
+import { pdfText } from "./pdf";
+
+vi.mock("./pdf", () => ({ pdfText: vi.fn() })); // the real one needs a browser: e2e/bookings.spec.ts
 
 const HEALTH = { status: "ok", flights: "link", hotels: "link", model: "ok", planner: "script", keep_days: 30 };
 const TICKET: Booking = {
@@ -70,7 +73,7 @@ it("reads a pasted ticket, lets the user check it, and saves it", async () => {
     "POST /v1/agent/bookings": [() => json(row(), 201)],
   });
   render(<App />);
-  await userEvent.type(await screen.findByLabelText("Text of your ticket, or of its email"), "6E 2341");
+  await userEvent.type(await screen.findByLabelText("Text of your ticket"), "6E 2341");
   await userEvent.click(screen.getByRole("button", { name: "Read the text" }));
   expect(await screen.findByRole("heading", { name: "Check your ticket" })).toHaveFocus();
   expect(screen.getByText(/Compare each field with your ticket/)).toBeVisible();
@@ -93,13 +96,42 @@ it("reads a pasted ticket, lets the user check it, and saves it", async () => {
   expect(screen.queryByRole("button", { name: "Save booking" })).toBeNull();
 });
 
+it("reads a PDF ticket as soon as it is chosen", async () => {
+  vi.mocked(pdfText).mockResolvedValueOnce("the text of the file");
+  const calls = agent({
+    "GET /v1/agent/bookings": [list()],
+    "POST /v1/agent/bookings/read": [() => json(TICKET)],
+  });
+  render(<App />);
+  const ticket = new File(["%PDF-1.7"], "ticket.pdf", { type: "application/pdf" });
+  await userEvent.upload(await screen.findByLabelText("PDF ticket"), ticket);
+  expect(await screen.findByRole("heading", { name: "Check your ticket" })).toHaveFocus();
+  expect(field("Leaves at").value).toBe("07:05");
+  expect(vi.mocked(pdfText)).toHaveBeenCalledWith(ticket);
+  expect(calls.at(-1)?.body).toEqual({ text: "the text of the file" }); // and not the file
+});
+
+it("says why it cannot read a file, and lets the user try another way", async () => {
+  vi.mocked(pdfText).mockRejectedValueOnce(new ApiError(0, "file", "I cannot open this file."));
+  agent({ "GET /v1/agent/bookings": [list()] });
+  render(<App />);
+  await userEvent.upload(
+    await screen.findByLabelText("PDF ticket"),
+    new File(["x"], "x.pdf", { type: "application/pdf" }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("I cannot open this file.");
+  expect(screen.getByRole("button", { name: "Choose the PDF ticket" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "Fill it in myself" }));
+  expect(field("From").value).toBe("");
+});
+
 it("says that a text has nothing to read, and does not say it to a user who types", async () => {
   agent({ "GET /v1/agent/bookings": [list()], "POST /v1/agent/bookings/read": [() => json(NOTHING)] });
   render(<App />);
   await userEvent.type(await screen.findByLabelText(/^Text of your ticket/), "hello");
   await userEvent.click(screen.getByRole("button", { name: "Read the text" }));
   expect(await screen.findByText(/I could read nothing/)).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "Back to the text" }));
+  await userEvent.click(screen.getByRole("button", { name: "Start again" }));
   expect(screen.getByLabelText(/^Text of your ticket/)).toHaveValue("hello");
   await userEvent.click(screen.getByRole("button", { name: "Fill it in myself" }));
   expect(screen.queryByText(/I could read nothing/)).toBeNull();

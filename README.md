@@ -205,8 +205,9 @@ services (train split).
   jan 2pax" is Delhi to Goa, 18 to 21 January, 2 people. The first city is the start. What can mean more
   than one thing ("7pm", "10000") is in the plan as "Not checked"
   ([ADR-034](docs/decisions/034-short-messages-are-written-out.md)).
-- **Bookings:** `agent/ticket.py` reads the pasted text of a ticket with rules. It was tested with made-up
-  texts only, in English, so the user checks each field. The free 48 hours are a promise only for a ticket
+- **Bookings:** the browser takes the text out of a PDF ticket (`desk/src/pdf.ts`), or the user pastes it, and
+  `agent/ticket.py` reads it with rules. It was tested with made-up tickets only, in English, so the user
+  checks each field. It reads no photo, no screenshot and no scan. A flight with a change of planes has no route. The free 48 hours are a promise only for a ticket
   from the airline itself. Nothing watches the price or the flight: the calendar file has the reminders
   ([ADR-035](docs/decisions/035-help-after-the-booking.md)).
 - **Wishes in other words:** code reads a wish that starts with a word such as "with" or "near" ("with a
