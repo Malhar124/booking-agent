@@ -76,7 +76,10 @@ def test_an_unknown_field_is_refused(tmp_path, method, path, body):
 
 @pytest.mark.parametrize(
     "text",
-    ["1" * 2000, "1," * 1000, "under " + "9" * 1990, "1." * 1000, "1 " * 1000, "9" * 1990 + " rs"],
+    [
+        *("1" * 2000, "1," * 1000, "under " + "9" * 1990, "1." * 1000, "1 " * 1000),
+        *("9" * 1990 + " rs", "below 99 " * 222, "with a " * 285, "a" + " " * 1998 + "b"),
+    ],
     ids=lambda t: t[:8],
 )
 def test_a_text_of_digits_is_read_in_a_moment(text):

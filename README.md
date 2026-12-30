@@ -194,11 +194,13 @@ services (train split).
   trip it gives the way out and the price of both ways; the user chooses the return flight on Google
   Flights. All options of a search have the same link.
 - **Dates and words:** `agent/dates.py` reads English dates ("March 5th", "next Friday", "14/01/2027")
-  and a few Hindi words in Latin letters ("3 din", "2 log"). It reads no other language. With
+  and a few Hindi words in Latin letters ("3 din", "2 log"). It reads no other language. "Back on the
+  21st" and "back on Thursday" count from the day to leave. With
   `PLANNER=classic` the local model can miss a value, and the agent then asks for it.
 - **Wishes in other words:** code reads a wish that starts with a word such as "with" or "near" ("with a
-  rooftop jacuzzi"). A wish in other words can be lost ("that my grandmother would love"), and then the
-  answer does not name it.
+  rooftop jacuzzi"). Other words ("somewhere my grandmother would love") stay in the trip in quotes, and
+  the plan shows them as "Not checked"
+  ([ADR-032](docs/decisions/032-words-that-no-rule-reads.md)).
 - **Towns with no airport:** `agent/cities.py` has a list of towns and the city whose airport they use
   (Hampi: Hubli). A town that is not in the list gets no flight.
 - **Help, Privacy and Terms** (`desk/src/Info.tsx`) are drafts: no lawyer has read them. They describe

@@ -68,6 +68,13 @@ def test_each_wish_about_a_flight(said, facts, wish, result):
         (", rated 4.5", {"rating": None}, "rated 4.5 or better", "not checked"),
         (" under 2999 a night", {}, "a price of at most ₹2,999 a night before taxes", "not met"),
         (" near the beach", {"amenities": ["Beach access"]}, "near the beach", "met"),
+        # no rule reads this, so an amenity with the same word proves nothing
+        (
+            ", my son is afraid of the beach",
+            {"amenities": ["Beach access"]},
+            '"my son is afraid of the beach"',
+            "not checked",
+        ),
         (" near the beach", {}, "near the beach", "not checked"),  # the list is not complete
         (" with wifi", {"amenities": ["Free Wi-Fi"]}, "Wi-Fi", "met"),
         (" with wifi", {}, "Wi-Fi", "not checked"),

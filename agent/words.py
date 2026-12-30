@@ -288,6 +288,54 @@ PLAIN = set(
 )
 
 
+# Words that lose nothing when no rule reads them, in English and in Hindi. "Different" or
+# "couple" is not here: the user must know that the plan does not use such a word.
+SMALL_TALK = (
+    PLAIN
+    | CLOSE_WORDS
+    | set(
+        "about above accommodation actually after ahead air airfare airline airlines airport "
+        "all already always amount another anyone anything around arrival arrive arriving as "
+        "ask available avoid away back because been before being between book booked booking "
+        "bookings both budget buy came cancel category cheap cheaper check class combined come "
+        "comes coming complete cost costs could date dates deal deals dear depart departing "
+        "departure did didn do does doesn doing don dont down during each either else enough "
+        "ever every everyone except fare fares few first fly flying following forget go goes "
+        "going gonna got had hasn having he hello help her here hey hi him his hmm holiday "
+        "holidays home hope how idea if include included includes including inclusive inr "
+        "instead into isn its just keep kindly know lakh lakhs last leave leaves leaving let "
+        "lets limit list live ll look looking love made make makes making many max maximum may "
+        "maybe me might min mine minimum miss money month months most much myself never next "
+        "note number off only onwards open option options order other others ours out over "
+        "overall own package pax pay per pick place places plan planning plans plus possible "
+        "possibly prefer preferably preferred price prices pricing put quick quickly rate "
+        "rating re reach ready recommend remove required requirement reservation reserve return "
+        "returning round rs rupee rupees same say search see send set she show since single "
+        "skip solo something sometime sorry spend start starting stay staying stays still such "
+        "suggest sure take tell than their them then these they thing things think this those "
+        "till time times too total travel traveler travelers traveling traveller travellers "
+        "travelling trip trips try two under until up us use using vacation ve via visit "
+        "visiting wait wanna want wanted wants way week weekend weeks well were what when where "
+        "which while who whole why will wish within without won works year years yes yet you "
+        "aap aur bas bataiye batana batao beech bhai bhi chahie chahiye chaiye chalega chalo "
+        "chhod chor de dedo dekho dena dijiye dikha dikhao din do ek hai hain hata hatao ho "
+        "hoga hona hum hume humein jaana jana jane jao ji ka kar karke karna karo kaun kaunse "
+        "ke ki kitna kitne ko koi kuch kya lena liye log main me mein mera mere meri mujhe nahi "
+        "nahin padega padegi par pe raat saath se tak to toh wala wale wali ya yaar ".split()
+    )
+)
+# What a phrase does not need at its ends: "and for our honeymoon in" (January)
+_JOINS = r"(?:an?|and|at|but|by|from|in|is|of|on|or|so|the|to|with)"
+
+
+def left_over(phrase: str) -> str:
+    """The part of a phrase that says something, or nothing when it is only small talk."""
+    words_of = re.findall(r"(?<!\w)[^\W\d_]{2,}", re.sub(r"['\u2019]\w+", "", phrase.lower()))
+    if set(words_of) <= SMALL_TALK:
+        return ""
+    return re.sub(rf"^(?:{_JOINS}\s+)+|(?:\s+{_JOINS})+$", "", phrase.strip(), flags=re.I)
+
+
 def wish_words(wish: str) -> set[str]:
     return set(re.findall(r"[a-z]+", wish.lower())) - PLAIN
 
@@ -298,7 +346,7 @@ def split_wish(wish: str) -> list[str]:
 
 # What no field holds: "quiet", "with a terrace", "arriving before noon". A phrase stops before the
 # next detail ("in San Diego"). The local models lost these words, or put a city in their place.
-# shortcut: the words below only. A wish in other words is lost: it is not in "I could not check".
+# shortcut: the words below only. The trip keeps other words in quotes, and nothing checks them.
 STYLE = (
     "quiet|silent|cosy|cozy|romantic|modern|charming|luxury|luxurious|historic|trendy|fancy|stylish"
     "|family[- ]run|central|downtown|beachfront|beachside|seaside|accessible|vegan|vegetarian"

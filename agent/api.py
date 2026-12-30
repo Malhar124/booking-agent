@@ -542,8 +542,15 @@ def create_app(
             state.trip, refused = understand(message, before, tools.travel.today(), state.asked)
             if state.plan and state.plan.price and asks_cheaper(message):
                 state.trip = cheaper(state.trip, state.plan.price, message)
-        # "What do you do with my data?" looks like a wish: with a "?" only the rest counts
-        rest = {"prefer": before.prefer} if message and "?" in message else {}
+        # "What do you do with my data?" looks like a wish: with a "?" only the rest counts, and
+        # words in quotes (no rule reads them) never do
+        rest = {
+            "prefer": [
+                f
+                for f in state.trip.prefer
+                if f in before.prefer or not ("?" in (message or "") or str(f.value)[0] == '"')
+            ]
+        }
         about = about_app(message, cfg.keep_days, cfg.contact_email) if message else None
         if about and state.trip.model_copy(update=rest) == before:
             state.trip, state.asked = before, missing(before)

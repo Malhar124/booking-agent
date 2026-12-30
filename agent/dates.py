@@ -176,6 +176,11 @@ BACK_ON = re.compile(
 # "21st january 2 nights" has one day, not two
 COUNTED = "nights?|days?|din|raat(?:en)?|stars?|pax|people|persons?|adults?|log|of us"
 NO_DAY = rf"\b(?:\d{{1,2}}|{'|'.join(COUNTS)})[- ]?(?:{COUNTED})\b"
+# Each way to say a day or the nights, but not `BACK_ON`
+DAYS_SAID = [
+    p if isinstance(p, str) else p.pattern
+    for p in (ISO, IN_NUMBERS, MONTH_FIRST, DAY_FIRST, NO_YEAR, IN_MONTH, FROM_NOW, NIGHTS, SOON)
+]
 A_CHOICE = r"\b(?:between|any ?time|sometime|any day|flexible)\b"
 
 

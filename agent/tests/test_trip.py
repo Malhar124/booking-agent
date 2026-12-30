@@ -325,7 +325,10 @@ def test_a_price_per_person_follows_the_number_of_people():
     [
         ("I do not want to stay near the highway", ["not near the highway"]),
         ("I don\u2019t want a hotel near the airport", ["not near the airport"]),
-        ("i dont want a noisy hotel near the airport", ["not near the airport"]),
+        (
+            "i dont want a noisy hotel near the airport",
+            ["not near the airport", '"i dont want a noisy hotel"'],
+        ),
         ("we would not like a place that is near the highway", ["not near the highway"]),
         ("hotel, avoid places near the highway", ["not near the highway"]),
         ("no hotels near the airport please", ["not near the airport"]),
@@ -655,11 +658,56 @@ def test_another_city_in_a_later_message_is_not_left_out():
         ("a hotel with a baby cot", ["with a baby cot"]),
         # nothing to keep
         ("I don't need a pool", None),
-        ("carpool to the airport", None),
+        # no wish for a pool, and no rule reads it
+        ("carpool to the airport", ['"carpool to the airport"']),
     ],
 )
 def test_a_wish_that_no_source_checks_is_kept(said, wishes):
     assert flat(told(f"Delhi to Goa in January, {said}")).get("prefer") == wishes
+
+
+@pytest.mark.parametrize(
+    ("said", "unread"),
+    [
+        ("somewhere my grandmother would love", ['"somewhere my grandmother would love"']),
+        ("for our honeymoon with a hotel", ['"for our honeymoon"']),
+        (
+            "near the beach, my son is afraid of dogs",
+            ["near the beach", '"my son is afraid of dogs"'],
+        ),
+        ("a private beach for each of us", ['"private beach"']),
+        ("hotle with wifi", ['"hotle"']),  # a typing error
+        ("sabse sasta hotel, wapas 21 ko", ['"sabse sasta hotel"', '"wapas 21 ko"']),
+        # all of it is read, or says nothing
+        ("cancel the hotel, 3 people, 5000 per head, rated 4 or better", None),
+        ("3 nights, 2 people, under 45000 total, no layovers, 4 star hotel with wifi", None),
+        ("hi there, can you please plan a trip for me and my wife? Thanks a lot!", None),
+        ("mujhe 14 January ko jana hai, hotel bhi chahiye, 3 din ke liye", None),
+        ("back on the 21st, morning flight, not IndiGo, 5000 per night", None),
+    ],
+)
+def test_words_that_no_rule_reads_are_kept_in_quotes(said, unread):
+    assert flat(told(f"Delhi to Goa in January, {said}")).get("prefer") == unread
+
+
+def test_words_that_no_rule_reads_wait_for_the_plan():
+    trip = told(
+        "a trip that my grandmother would love, and", "Delhi to Goa", "January 14th", "one way"
+    )
+    assert flat(trip)["prefer"] == ['"trip that my grandmother would love"']
+    assert understand("my grandmother says hello", trip, TODAY)[0] == trip  # nothing to search
+
+
+def test_a_refusal_already_names_the_words_that_it_is_about():
+    trip, refused = understand("Delhi to Xyzabad, for our honeymoon", Trip(), TODAY)
+    assert "Xyzabad" in refused[0] and flat(trip)["prefer"] == ['"for our honeymoon"']
+
+
+def test_a_long_story_keeps_the_limits_of_the_wishes():
+    trip = told("Delhi to Goa in January. " + ". ".join(f"{i} {'zebra ' * 40}" for i in range(20)))
+    wishes = flat(trip)["prefer"]
+    assert len(wishes) == 10 and max(map(len, wishes)) <= 100
+    assert change(trip, "prefer", wishes, TODAY)  # the page can save them
 
 
 def test_an_infant_has_no_seat():

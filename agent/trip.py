@@ -33,7 +33,9 @@ from agent.cities import (
     ways_through,
 )
 from agent.dates import (
+    BACK_ON,
     COUNTS,
+    DAYS_SAID,
     GOES_BACK,
     how_many,
     month_days,
@@ -42,7 +44,21 @@ from agent.dates import (
     with_month,
 )
 from agent.money import money
-from agent.words import CLAUSES, denied, free_wishes, price_limits, split_wish, stops_said
+from agent.words import (
+    CLAUSES,
+    FOR_EACH,
+    NONSTOP,
+    ONE_STOP,
+    TOTAL,
+    WISH_TOO,
+    denied,
+    free_wishes,
+    left_over,
+    price_limits,
+    split_wish,
+    stops_said,
+)
+from agent.words import LIMITS as LIMITS_SAID
 
 AIRLINES = ("IndiGo", "Air India Express", "Air India", "Akasa Air", "SpiceJet", "Star Air")
 CABINS = ("Economy", "Premium Economy", "Business", "First Class")
@@ -307,6 +323,28 @@ SLOTS = {
 }
 
 
+# What the rules read. The words that stay are not understood (`_unread`).
+READ = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        *(WISH_TOO.pattern, *PEOPLE, TWO, KIDS, INFANT, STARS, RATING, WIFI, CABIN, CHEAPEST),
+        *(CLOCK, PART, TRAIN, WHERE_TO, NONSTOP, ONE_STOP, *LIMITS_SAID, TOTAL),
+        *(r"\bor (?:better|above|higher|more)\b", rf"(?<!\w){FOR_EACH}", "|".join(AIRLINES)),
+        *(rf"(?<!\w){CITY}", BACK_ON.pattern, *DAYS_SAID),
+    )
+]
+
+
+def _unread(message: str, refused: list[str]) -> list[str]:
+    """The phrases that no rule reads, in quotes: a plan must say that it does not use them. A
+    refusal already names its own words."""
+    for pattern in READ:
+        message = pattern.sub(";", message)
+    named = set(re.findall(r"\w+", " ".join(refused).lower()))
+    phrases = (left_over(part) for part in re.split(r'[\n.,;:!?()"]+', message))
+    return [f'"{p[:98]}"' for p in phrases if p and not named & set(p.lower().split())]
+
+
 def _people(said: str) -> tuple[int, str] | None:
     """The travellers, and the words that say it: all of them when children are in the message.
     Children come on top of "2 adults", but they are in "a family of 4"."""
@@ -380,6 +418,7 @@ def understand(
     "Delhi" or "3" is its answer."""
     if re.search(OTHER_SCRIPT, message):  # the rules see none of these words
         return trip, [NO_SCRIPT]
+    message = re.sub(r"[^\S\n]+", " ", message)  # with many spaces, the patterns are slow
     before, trip = trip, trip.model_copy(deep=True)
     said, refused = message.lower().replace("\u2019", "'"), list[str]()
 
@@ -551,6 +590,10 @@ def understand(
             trip.prefer.append(fact(wish, wish))
 
     same = trip.model_copy(update={"flight": before.flight}) == before
+    if not same or (missing(trip) and not asked):  # no search for small talk about a plan
+        for words in _unread(message, refused):
+            if len(trip.prefer) < 10 and words not in [f.value for f in trip.prefer]:
+                trip.prefer.append(fact(words, words.strip('"')))
     if asked and same and not refused:  # the answer says nothing that the rules know
         if asked == "date":
             refused.append(NO_DAY)

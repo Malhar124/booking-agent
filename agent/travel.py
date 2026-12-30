@@ -364,8 +364,9 @@ def checks(
 
 def offers_wish(amenities: list[str] | None, wish: str) -> bool:
     """Whether an amenity of the hotel has a word of the wish: "near the beach", "Beach access"."""
-    if re.search(r"\b(?:no|not|without)\b|n't", wish.lower()):
-        return False  # an amenity cannot show that something is absent
+    if wish.startswith('"') or re.search(r"\b(?:no|not|without)\b|n't", wish.lower()):
+        # In quotes: words that no rule reads. "My son is afraid of the beach" is no wish for one.
+        return False  # and an amenity cannot show that something is absent
     has = " ".join(amenities or []).lower()
     return any(re.search(rf"\b{AMENITY.get(w, w)}", has) for w in wish_words(wish))
 
