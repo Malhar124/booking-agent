@@ -161,6 +161,13 @@ FROM_NOW = re.compile(
 )
 # "return after 4 days" is about the end of the trip; "a return trip in 4 days" is not
 GOES_BACK = r"\b(?:return(?! (?:trip|tickets?|flights?|journey)\b)|back\b|come home\b)"
+OF_DAY = "(?:morning|afternoon|evening|night)"
+# A day with a part of it next to it: "Monday morning", "18 January, evening"
+A_DAY = (
+    rf"(?:{'|'.join(WEEKDAYS)}|tomorrow|today|{MONTH}\.? \d{{1,2}}(?:st|nd|rd|th)?(?:,? 20\d\d)?"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?(?: of)? ?{MONTH}(?:,? 20\d\d)?|\d{{1,2}}(?:st|nd|rd|th)"
+    r"|\d{1,2}/\d{1,2}(?:/\d+)?)"
+)
 # "back in Delhi by": the words between "back" and its day
 _TILL = r"\s*(?:to|until|till|-|\u2013)\s*"
 _BACK = rf"{GOES_BACK}\w*(?: [\w']+){{0,4}}? "
@@ -168,10 +175,11 @@ _BACK = rf"{GOES_BACK}\w*(?: [\w']+){{0,4}}? "
 # from the day to leave. In "return Friday to Sunday" it is the second one.
 _ENDS = r"(?=\s*(?:$|[,;!?\n]|\.(?!\d)|(?:and|with|for|from|to|in)\b))"  # "on 21", not "on 2 beds"
 BACK_ON = re.compile(
-    rf"(?:{_BACK}|(?:(?<=day|row|ght)|(?<=;)){_TILL}(?:the )?)"  # ";": a day with its month
+    rf"(?:{_BACK}|(?:(?<=day|row)|(?<=night)|(?<=morning|evening)|(?<=afternoon)|(?<=;))"
+    rf"{_TILL}(?:the )?)"  # ";": a day with its month
     r"(?P<day>\d{1,2}(?:st|nd|rd|th)\b(?! (?:week|half|month|class|floor))"
     rf"|(?:(?<=\bon )|(?<=\bon the ))\d{{1,2}}{_ENDS}"
-    rf"|(?:{'|'.join(WEEKDAYS)})\b)(?!{_TILL}(?:the )?(?:\d|{'|'.join(WEEKDAYS)}))"
+    rf"|(?:{'|'.join(WEEKDAYS)})\b)(?!(?: {OF_DAY})?{_TILL}(?:the )?(?:\d|{'|'.join(WEEKDAYS)}))"
 )
 # "21st january 2 nights" has one day, not two
 COUNTED = "nights?|days?|din|raat(?:en)?|stars?|pax|people|persons?|adults?|log|of us"
@@ -189,6 +197,12 @@ def with_month(said: str, today: date) -> str:
     m = ORDINAL.search(said) or ONLY_NUMBER.fullmatch(said)
     day = _next_month_day(int(m[1]), today) if m else None
     return said.replace(m[0], say_date(day).lower(), 1) if m and day else said
+
+
+def is_day(said: str, day: str, today: date) -> bool:
+    """If words such as "monday" or "the 21st" are this day (YYYY-MM-DD)."""
+    first = trip_days(said, today)[0]
+    return first == day if first else str(int(day[-2:])) in re.findall(r"\d+", said)
 
 
 def how_many(said: str) -> int:

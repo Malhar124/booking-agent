@@ -195,7 +195,8 @@ services (train split).
   Flights. All options of a search have the same link.
 - **Dates and words:** `agent/dates.py` reads English dates ("March 5th", "next Friday", "14/01/2027")
   and a few Hindi words in Latin letters ("3 din", "2 log"). It reads no other language. "Back on the
-  21st" and "back on Thursday" count from the day to leave. With
+  21st" and "back on Thursday" count from the day to leave. "Monday morning" limits the flight on the
+  day to leave ([ADR-033](docs/decisions/033-a-part-of-the-day-is-a-limit.md)). With
   `PLANNER=classic` the local model can miss a value, and the agent then asks for it.
 - **Wishes in other words:** code reads a wish that starts with a word such as "with" or "near" ("with a
   rooftop jacuzzi"). Other words ("somewhere my grandmother would love") stay in the trip in quotes, and

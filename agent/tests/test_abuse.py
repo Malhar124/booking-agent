@@ -78,7 +78,15 @@ def test_an_unknown_field_is_refused(tmp_path, method, path, body):
     "text",
     [
         *("1" * 2000, "1," * 1000, "under " + "9" * 1990, "1." * 1000, "1 " * 1000),
-        *("9" * 1990 + " rs", "below 99 " * 222, "with a " * 285, "a" + " " * 1998 + "b"),
+        *(
+            "9" * 1990 + " rs",
+            "below 99 " * 222,
+            "with a " * 285,
+            "monday morning " * 133,
+            "friday evening to " * 111,
+            "18 january, " * 166,
+            "a" + " " * 1998 + "b",
+        ),
     ],
     ids=lambda t: t[:8],
 )

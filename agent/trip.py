@@ -33,11 +33,14 @@ from agent.cities import (
     ways_through,
 )
 from agent.dates import (
+    A_DAY,
     BACK_ON,
     COUNTS,
     DAYS_SAID,
     GOES_BACK,
+    OF_DAY,
     how_many,
+    is_day,
     month_days,
     to_count,
     trip_days,
@@ -288,8 +291,11 @@ CABIN = r"\b(premium economy|(?:economy|business|first)(?=[- ]class\b))"
 CHEAPEST = r"\b(?:cheapest|as cheap(?:ly)? as|lowest (?:price|rate|fare|cost))\b"
 CLOCK = r"\b(after|before|by) (\d{1,2})(?:[:.](\d\d))? ?([ap])\.?m\b"
 PART = (
-    r"\b(?:in the (morning|afternoon|evening)"
-    r"|(morning|afternoon|evening|night) (?:flights?|departure))\b"
+    rf"\b(?:(?:(?:in|on) the )?(?P<of>{OF_DAY}) (?:of|on) (?:the )?(?P<of_day>{A_DAY})"
+    rf"|(?P<on>{A_DAY})(?:,(?! {OF_DAY} (?:flight|departure)))? (?:(?:in the|at) )?"
+    rf"(?P<part>{OF_DAY})(?P<or> or (?:in the )?{OF_DAY})?"
+    rf"|(?P<flight>{OF_DAY}) (?:flights?|departure)|(?:in the|at) (?P<alone>{OF_DAY})"
+    r"|(?P<tonight>tonight))\b"
 )
 # "I do not want to leave before 10 am", "no morning flights": the user wants the other times.
 NOT_THEN = (
@@ -329,7 +335,13 @@ READ = [
     for pattern in (
         *(WISH_TOO.pattern, *PEOPLE, TWO, KIDS, INFANT, STARS, RATING, WIFI, CABIN, CHEAPEST),
         *(CLOCK, PART, TRAIN, WHERE_TO, NONSTOP, ONE_STOP, *LIMITS_SAID, TOTAL),
-        *(r"\bor (?:better|above|higher|more)\b", rf"(?<!\w){FOR_EACH}", "|".join(AIRLINES)),
+        *(
+            rf"\bgood {OF_DAY}\b",
+            r"\bchange(?: \w+){0,2} to\b",
+            r"\bor (?:better|above|higher|more)\b",
+            rf"(?<!\w){FOR_EACH}",
+            "|".join(AIRLINES),
+        ),
         *(rf"(?<!\w){CITY}", BACK_ON.pattern, *DAYS_SAID),
     )
 ]
@@ -363,10 +375,14 @@ def _people(said: str) -> tuple[int, str] | None:
     return None
 
 
-def _times(said: str) -> tuple[dict[str, str], list[str]]:
-    """When the flight can leave ("a morning flight", "after 6 pm"), and the times that no source
-    checks, in the words of the user: of the arrival and of the way back."""
+def _times(
+    said: str, today: date, leave: str = "", flies: bool = True
+) -> tuple[dict[str, str], list[str]]:
+    """When the flight can leave ("Monday morning", "after 6 pm"), and the times that no source
+    checks, in the words of the user: of the arrival, of the way back, of a hotel and of another
+    day than the day to leave."""
     out, open_ = dict[str, str](), list[str]()
+    parts = dict[str, str]()  # "monday morning": "morning"
 
     def unwanted(m: re.Match[str]) -> bool:
         return re.search(NOT_THEN, said[: m.start()]) is not None
@@ -390,10 +406,19 @@ def _times(said: str) -> tuple[dict[str, str], list[str]]:
 
     for m in re.finditer(PART, said):
         what, words, far = about(m, r"[.,;!?\n]")
-        if what == "back" or (what == "arrive" and m[1]):
+        part = m["of"] or m["part"] or m["flight"] or m["alone"] or "evening"  # "tonight"
+        day = m["of_day"] or m["on"] or m["tonight"]
+        if what == "back" or (what == "arrive" and not m["flight"]):
             open_.append("not " * unwanted(m) + f"{words} {m[0]}")
-        elif m[2] or (what == "leave" and far <= 30):
-            leaves(m, PARTS_OF_DAY[m[1] or m[2]])
+        elif day and (not flies or m["or"] or (leave and not is_day(day, leave, today))):
+            open_.append("not " * unwanted(m) + m[0])
+        elif not m["alone"] or unwanted(m) or (what == "leave" and far <= 30):
+            leaves(m, PARTS_OF_DAY[part])
+            if not unwanted(m):
+                parts[m[0]] = part
+    if len(set(parts.values())) > 1:  # "Monday morning or Monday evening"
+        open_ += parts
+        out.clear()
     for m in re.finditer(CLOCK, said):
         what, words, _ = about(m, r"[.;!?\n]")
         if what in ("back", "arrive") or (not what and m[1] == "by"):
@@ -539,7 +564,13 @@ def understand(
         limit("min_rating", float(m[1]), m[0])
     if m := match(CABIN):
         trip.must["cabin"] = fact(next(c for c in CABINS if c.lower().startswith(m[1])), m[0])
-    times, open_times = _times(said)
+    day = str(trip.date_from.value) if trip.date_from else ""
+    times, open_times = _times(when, today, day, trip.wants_flight)
+    if times:  # "make it an evening flight": the morning is no limit now
+        both = {k: str(trip.must[k].value) for k in TIMES if k in trip.must} | times
+        if both.get(TIMES[0], "") >= both.get(TIMES[1], "24:00"):
+            for key in TIMES:
+                trip.must.pop(key, None)
     for key, at in times.items():
         trip.must[key] = fact(at)
     prices = price_limits(message, "INR")
@@ -583,7 +614,9 @@ def understand(
     rest, infants = re.subn(INFANT, " ", message, flags=re.I)
     infant = [INFANT_WISH] if infants else []
     for wish in [*free_wishes(rest), *open_times, *ways_through(said), *infant]:
-        held = re.match("leav|depart", _bare(wish)) and _times(_bare(wish))[0]  # a limit has it
+        held = (
+            re.match("leav|depart", _bare(wish)) and _times(_bare(wish), today)[0]
+        )  # a limit has it
         if not held and wish.lower() not in [str(f.value).lower() for f in trip.prefer]:
             now = _bare(wish)  # "not near the beach" takes the place of "near the beach"
             trip.prefer = [f for f in trip.prefer if _bare(str(f.value)) != now]

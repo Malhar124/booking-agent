@@ -384,6 +384,89 @@ def test_a_time_that_the_user_does_not_want_is_turned_around(said, must, prefer)
     assert [f.value for f in trip.prefer] == prefer
 
 
+@pytest.mark.parametrize(
+    ("said", "must", "prefer"),
+    [
+        ("Monday morning", {"leave_before": "12:00"}, []),
+        ("I need a cheap flight from Delhi to Goa Monday morning", {"leave_before": "12:00"}, []),
+        ("tomorrow evening", {"leave_after": "17:00"}, []),
+        ("18 January, afternoon", {"leave_after": "12:00", "leave_before": "17:00"}, []),
+        ("January 18th in the morning", {"leave_before": "12:00"}, []),
+        ("on the evening of January 18th", {"leave_after": "17:00"}, []),
+        ("on 18 Jan at night", {"leave_after": "20:00"}, []),
+        ("tonight", {"leave_after": "17:00"}, []),
+        ("on Monday, not in the morning", {"leave_after": "12:00"}, []),
+        ("I do not want to fly on Monday morning", {"leave_after": "12:00"}, []),
+        # the way back and the arrival: no source checks them
+        ("Friday evening, back Sunday night", {"leave_after": "17:00"}, ["back sunday night"]),
+        ("Friday evening to Sunday night", {"leave_after": "17:00"}, ["sunday night"]),
+        ("18 January to 21 January evening", {}, ["21 january evening"]),
+        ("on Monday, return flight Wednesday evening", {}, ["wednesday evening"]),
+        # another day than the day to leave
+        (
+            "Sunday morning, a meeting Monday afternoon",
+            {"leave_before": "12:00"},
+            ["monday afternoon", '"meeting"'],
+        ),
+        ("Friday evening or Saturday morning", {"leave_after": "17:00"}, ["saturday morning"]),
+        ("on January 18th, I decide tonight", {}, ["tonight", '"I decide"']),
+        # the time is not about the day before it
+        ("18-21 January, evening departure", {"leave_after": "17:00"}, []),
+        ("Monday evening, no night flights", {"leave_after": "17:00", "leave_before": "20:00"}, []),
+        # a clock is more exact than a part of the day
+        ("Monday morning before 10 am", {"leave_before": "10:00"}, []),
+        ("I must arrive Monday morning", {}, ["arrive monday morning"]),
+        # no limit can say this
+        ("Monday morning or evening", {}, ["monday morning or evening"]),
+        ("Monday morning or Monday evening", {}, ["monday morning", "monday evening"]),
+        ("Monday morning or Monday afternoon", {}, ["monday morning", "monday afternoon"]),
+        ("on January 18th, yoga in the morning", {}, ['"yoga"']),
+        ("Good morning! On January 18th", {}, []),
+    ],
+)
+def test_a_day_with_a_part_of_the_day_says_when_the_flight_leaves(said, must, prefer):
+    trip = flat(told("Delhi to Goa", said))
+    times = {k: v for k, v in trip.items() if k in ("leave_after", "leave_before")}
+    assert (times, trip.get("prefer", [])) == (must, prefer)
+    assert "date_from" in trip
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "must"),
+    [
+        ("a morning flight", "make it an evening flight", {"leave_after": "17:00"}),
+        ("a morning flight", "Monday evening", {"leave_after": "17:00"}),
+        (
+            "an evening flight",
+            "an afternoon flight",
+            {"leave_after": "12:00", "leave_before": "17:00"},
+        ),
+        ("an afternoon flight", "a night flight", {"leave_after": "20:00"}),
+        ("an evening flight", "not in the evening", {"leave_before": "17:00"}),
+        ("a morning flight", "leave after 9 am", {"leave_after": "09:00", "leave_before": "12:00"}),
+        ("a morning flight", "Tuesday", {"leave_before": "12:00"}),
+        ("a morning flight", "change it to Monday evening", {"leave_after": "17:00"}),
+    ],
+)
+def test_a_new_time_takes_the_place_of_a_time_that_it_rules_out(first, then, must):
+    trip = flat(told(f"Delhi to Goa on 18 January, {first}", then))
+    assert {k: v for k, v in trip.items() if k in ("leave_after", "leave_before")} == must
+    assert "prefer" not in trip
+
+
+@pytest.mark.parametrize("answer", ["Sunday evening", "till Sunday night", "Sunday in the morning"])
+def test_the_day_to_come_back_with_a_part_of_the_day(answer):
+    trip = read("Delhi to Goa on Friday, flight and hotel", Trip(), TODAY)
+    trip = flat(read(answer, trip, TODAY, "nights"))
+    assert trip["nights"] == 2 and "leave_after" not in trip and "leave_before" not in trip
+    assert trip["prefer"][0].startswith("back sunday")
+
+
+def test_a_hotel_has_no_time_to_leave():
+    trip = flat(told("A hotel in Goa from Monday evening for 2 nights"))
+    assert "leave_after" not in trip and trip["prefer"] == ["monday evening"]
+
+
 def test_a_word_many_times_does_not_block_the_reader():
     began = time.perf_counter()
     told("I do not want " + "the hotel " * 26 + "zzz near the sea")
