@@ -39,7 +39,7 @@ export default function App() {
   }, [accounts]);
 
   // The pages describe the planner of today, not the agent of before.
-  if (page && page !== "profile" && health?.planner !== "classic")
+  if (page && page !== "profile" && page !== "bookings" && health?.planner !== "classic")
     return <Info key={page} page={page} health={health} />;
   // Which page it is: no trip page that goes away again, with the words that were typed in it.
   if (health === undefined || (accounts && email === undefined && !token)) {

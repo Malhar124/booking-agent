@@ -10,6 +10,7 @@ import {
   agentApi,
   streamRun,
 } from "./api";
+import { Bookings } from "./Bookings";
 import { usePage } from "./Info";
 import { Part } from "./PlanView";
 import { Plans } from "./Plans";
@@ -114,7 +115,8 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
   const here = useRef(true); // false: this page is gone
   // Grows when another chat takes the page. What still comes for the one before is then not shown.
   const chat = useRef(0);
-  const profile = usePage() === "profile"; // over the chat: its search and its draft go on
+  const page = usePage(); // over the chat: its search and its draft go on
+  const profile = page === "profile";
 
   function keep(id: string | null) {
     tid.current = id;
@@ -183,10 +185,10 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
     };
   }, []);
   // Each turn starts at the top of the conversation, so a long answer is read from its start. The same
-  // when the profile closes.
+  // when the page over it closes.
   useEffect(() => {
     turn.current?.scrollIntoView?.({ block: "start" }); // jsdom has none
-  }, [runs.length, profile]);
+  }, [runs.length, page]);
 
   /** null: search again for the trip as it is now. */
   async function search(message: string | null, question: { about?: Ask; plan?: number } = {}) {
@@ -297,9 +299,9 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
       />
       <Panel
         at={panel}
-        tall={started || profile}
+        tall={started || Boolean(page)}
         keys={
-          profile ? (
+          page ? (
             <a href="#" className={TEXT_KEY}>
               Back
             </a>
@@ -315,17 +317,20 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
                   New trip
                 </button>
               )}
+              {!started && (
+                <a href="#bookings" className={TEXT_KEY}>
+                  Bookings
+                </a>
+              )}
               <a href="#profile" className={TEXT_KEY}>
                 Profile
               </a>
             </>
           )
         }
-        top={!profile && started && trip && <TripPanel trip={trip} onSave={save} />}
+        top={!page && started && trip && <TripPanel trip={trip} onSave={save} />}
         foot={
-          !profile && (
-            <MessageForm box={box} draft={draft} solid={solid === "send"} onDraft={setDraft} onSubmit={send} />
-          )
+          !page && <MessageForm box={box} draft={draft} solid={solid === "send"} onDraft={setDraft} onSubmit={send} />
         }
       >
         {profile && (
@@ -346,13 +351,14 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
             onGone={(id) => id === tid.current && startOver()}
           />
         )}
-        {!profile && !started && (
+        {page === "bookings" && <Bookings shared={!account} />}
+        {!page && !started && (
           <Start examples={EXAMPLES} health={health} intro={INTRO} onPreview={setPreview} onSay={(x) => say(x.text)}>
             {health && <Trips onOpen={(id) => void reopen(id).catch(failed)} />}
           </Start>
         )}
         {/* Hidden and not gone: the plan that is open stays open. */}
-        <ol hidden={profile} className="space-y-part" aria-live="polite" aria-label="Conversation">
+        <ol hidden={Boolean(page)} className="space-y-part" aria-live="polite" aria-label="Conversation">
           {runs.map((r, i) => {
             const now = i === runs.length - 1;
             return (
@@ -427,7 +433,7 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
           })}
         </ol>
 
-        {error && !profile && (
+        {error && !page && (
           <div className="not-first:mt-part">
             <Alert title="No answer">{error}</Alert>
           </div>

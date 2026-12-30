@@ -7,10 +7,10 @@ import { LINK, Panel, TEXT_KEY } from "./ui";
 
 const TITLES = { help: "Help", privacy: "Privacy", terms: "Terms" };
 type Text = keyof typeof TITLES;
-export type Page = Text | "profile"; // Profile.tsx: it needs the agent
+export type Page = Text | "profile" | "bookings"; // Profile.tsx, Bookings.tsx: they need the agent
 type Section = [title: string, text: ReactNode];
 
-const read = () => (/^#(help|privacy|terms|profile)$/.exec(location.hash)?.[1] as Page | undefined) ?? null;
+const read = () => (/^#(help|privacy|terms|profile|bookings)$/.exec(location.hash)?.[1] as Page | undefined) ?? null;
 
 /** The page in the address: "/#privacy". So the Back key of the browser works, and a link opens it. */
 export function usePage(): Page | null {
@@ -52,7 +52,7 @@ export function PageTitle({ children }: { children: string }) {
   );
 }
 
-const DRAFT = "This is a draft of 29 December 2026. No lawyer has read it.";
+const DRAFT = "This is a draft of 30 December 2026. No lawyer has read it.";
 
 function contact(health: Health | null | undefined): Section {
   const to = health?.contact;
@@ -84,6 +84,14 @@ const HELP: Section[] = [
     "Press “Open on” in the plan. You book and pay on the site that sells it. To change, cancel or refund a booking, go to that site.",
   ],
   [
+    "Save a booking",
+    "Press “Bookings” on the first page and paste the text of your ticket, from any site. Check each field. BookingDesk says until when you can cancel the flight for free, compares the price now with the price that you paid, and gives you a file for your calendar. It does not watch the price or the flight for you.",
+  ],
+  [
+    "The free 48 hours",
+    "A rule of DGCA, the aviation authority of India: for 48 hours after you book, you can cancel or change a ticket with no charge, if the flight is 7 days away or more. It is clear for a ticket from the airline itself. For a ticket from a travel site or an agent, ask them first.",
+  ],
+  [
     "Met, Not met, Not checked",
     "Met: the offer says so. Not met: the offer says that it is not so. Not checked: no source says it, so look on the site before you pay.",
   ],
@@ -109,13 +117,17 @@ const privacy = (health: Health | null | undefined): Section[] => {
       `Your messages, the details of your trip and the plans. They stay for ${days} after the last message of the trip. An answer of a paid price service stays for 30 minutes, for all users and with no name, so that the same search is not paid twice. The next use of BookingDesk after that time deletes them.${hosted ? "" : " A restart of the public server deletes them sooner."}`,
     ],
     [
+      "Your bookings",
+      `When you save a booking, BookingDesk keeps the cities, the days, the times, the airline, the flight number, the price and the number of travellers. It keeps no names and no booking code (PNR). Rules on the server read the text that you paste. The text is not kept, and no AI model gets it. A booking stays for ${days} after its last flight.`,
+    ],
+    [
       "Why it keeps it",
-      "To plan your trip, to show your chats again, to count the limits for each day, and to find faults. For nothing else.",
+      "To plan your trip, to help you with a flight that you booked, to show your chats again, to count the limits for each day, and to find faults. For nothing else.",
     ],
     ...(google ? [FROM_GOOGLE] : []),
     [
       "How to delete it",
-      `“Delete” in a trip, or next to it in your profile, removes the trip at once.${accounts ? " “Delete account” takes back your agreement: it removes your address and all your trips. “Download my data” gives you a file with all of it." : ""}${hosted ? " A safety copy can keep it for up to 30 days more. It is used only to repair a loss." : ""}`,
+      `“Delete” in a trip, or next to it in your profile, removes the trip at once. “Delete” under a booking removes the booking.${accounts ? " “Delete account” takes back your agreement: it removes your address, all your trips and all your bookings. “Download my data” gives you a file with all of it." : ""}${hosted ? " A safety copy can keep it for up to 30 days more. It is used only to repair a loss." : ""}`,
     ],
     [
       "Who can see it",
@@ -125,7 +137,7 @@ const privacy = (health: Health | null | undefined): Section[] => {
     ],
     [
       "Who gets the search",
-      "Travelpayouts (for Aviasales) and HasData (for Google Flights and Google Hotels) get the cities, the dates, the number of people and limits such as the price. They do not get your messages. When you open a link, that site gets the same details, and its own rules apply.",
+      "Travelpayouts (for Aviasales) and HasData (for Google Flights and Google Hotels) get the cities, the dates, the number of people and limits such as the price, also when you compare the price of a booking. They do not get your messages. When you open a link, that site gets the same details, and its own rules apply.",
     ],
     [
       "What it counts",

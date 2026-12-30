@@ -161,7 +161,7 @@ function Account({ email, onOut }: { email: string; onOut: () => void }) {
   }
 
   function remove() {
-    if (!window.confirm("Delete your account and all your trips? You cannot get them back.")) return;
+    if (!window.confirm("Delete your account, all your trips and all your bookings? You cannot get them back.")) return;
     leave(accountApi.remove, "The account was not deleted. Try again.");
   }
 
@@ -205,6 +205,9 @@ export function Profile(props: Chats & { account?: { email: string; onOut: () =>
       ) : (
         <p className="text-pretty">There is no login yet. Everyone who can open this page sees the same chats.</p>
       )}
+      <a href="#bookings" className={TEXT_KEY}>
+        Your bookings
+      </a>
       <History {...history} />
     </div>
   );

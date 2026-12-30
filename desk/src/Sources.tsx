@@ -18,7 +18,7 @@ export function Sources({ plan }: { plan: Plan }) {
   );
 }
 
-function Key(props: { text: string; cost: string; onClick: () => void }) {
+export function Key(props: { text: string; cost: string; onClick: () => void }) {
   return (
     <div className="space-y-line">
       <button type="button" className={`${OUTLINE} w-full`} onClick={props.onClick}>

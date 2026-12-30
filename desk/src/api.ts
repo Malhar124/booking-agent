@@ -263,6 +263,44 @@ export const accountApi = {
     ),
 };
 
+/** A flight that the user bought on any site (agent/bookings.py). */
+export interface Booking {
+  origin: string;
+  destination: string;
+  day: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  back: string | null; // the day of the flight back
+  airline: string;
+  flight: string | null; // "6E 2341"
+  price: number; // all travellers, both ways
+  people: number;
+  booked_on: string;
+  booked_at: string | null;
+  direct: boolean; // bought from the airline itself
+}
+export interface BookingRow {
+  id: string;
+  booking: Booking;
+  guard: { state: "free" | "ask" | "over" | "no" | "left"; text: string }; // the rule of the 48 hours
+}
+export interface PriceNow {
+  text: string;
+  offer: Offer | null; // a flight that costs less than the ticket
+  steps: string[]; // how to change to it
+}
+
+export const bookingApi = {
+  list: () => request<{ bookings: BookingRow[] }>("/v1/agent/bookings"),
+  /** null: the text does not say it. */
+  read: (text: string) => request<Partial<Booking>>("/v1/agent/bookings/read", post({ text })),
+  save: (booking: Booking) => request<BookingRow>("/v1/agent/bookings", post(booking)),
+  /** `live` costs credits. */
+  price: (id: string, live: boolean) => request<PriceNow>(`/v1/agent/bookings/${id}/price`, post({ live })),
+  remove: (id: string) => request<void>(`/v1/agent/bookings/${id}`, { method: "DELETE" }),
+  /** The address of the calendar file. */
+  calendar: (id: string) => `/v1/agent/bookings/${id}/calendar`,
+};
+
 export const agentApi = {
   health: () => request<Health>("/healthz"),
   trip: (id: string) => request<TripView>(`/v1/agent/trips/${id}`),

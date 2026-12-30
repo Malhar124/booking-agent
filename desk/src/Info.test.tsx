@@ -110,7 +110,9 @@ it("says why it keeps the data, what Google's part is for, and what a person can
   agent({ login: "google", login_url: "/v1/agent/login/google", database: "postgres" });
   history.replaceState(null, "", "/#privacy");
   render(<App />);
-  expect(await screen.findByText(/^To plan your trip, to show your chats again/)).toBeVisible();
+  expect(
+    await screen.findByText(/^To plan your trip, to help you with a flight that you booked, to show your chats again/),
+  ).toBeVisible();
   expect(screen.getByText(/uses them only to log you in and to keep your chats apart/)).toBeVisible();
   expect(screen.getByText(/“Delete account” takes back your agreement/)).toBeVisible();
   expect(screen.getByText(/Vercel sees your network address/)).toBeVisible();
