@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from agent.ticket import read
+from agent.ticket import AIRPORTS, read
 
 TODAY = date(2026, 12, 17)
 
@@ -238,13 +238,12 @@ Total paid ₹5,499""",
     ),
 }
 PDFS |= {
-    # The first stop is no destination: the user fills it in.
     "a change of planes": (
         """Date From Departs Flight To Arrives
 18 Jan 27 Jaipur 06:10 6E 7131 Delhi (T1) 07:20
 18 Jan 27 Delhi (T1) 09:05 6E 2341 Goa 11:40
 Total Fare 8,905.00 INR""",
-        "None, None, 2027-01-18, 06:10, None, 6E 7131, 8905, None, None, None",
+        "Jaipur, Goa, 2027-01-18, 06:10, None, 6E 7131, 8905, None, None, None",
     ),
     "a boarding pass": (
         """From Ahmedabad AMD To Goa GOI
@@ -304,6 +303,95 @@ def test_a_note_can_say_that_the_booking_time_is_in_utc():
     assert (str(found.booked_on), found.booked_at) == ("2026-12-16", "20:45")
 
 
+# The page of an itinerary, printed in a browser: its header is on each page, and the small print
+# has an example with a flight and a day. The style is from a real ticket, all data is made up.
+PRINTED = """20/12/26, 9:15 PM
+*Date of booking 16 Dec 2026 15:10:44 (UTC)
+PNR/Booking Reference ABC123 Confirmed Payment Status Complete
+1. Mr Test Person Adult | Male |
+Sector Seat 6E Add-ons
+LKO-DEL - Standard
+DEL-COK - Standard
+6E 1201 (A320) {out} Check-in/Bag Drop Closes: 13:20 hrs
+Lucknow Travel Time 1h 15m Delhi
+LKO - Lucknow Airport DEL - Delhi Airport
+(Terminal 1)
+14:20 hrs, {out} 15:35 hrs, {out}
+6E 3402 (A321) {on} Check-in/Bag Drop Closes: 18:05 hrs
+Delhi Travel Time 3h 20m Kochi
+19:05 hrs, {on} 22:25 hrs, {on}
+*Booking Date reflects in UTC (Greenwich Mean Time), all other timings are as per local TIME
+https://www.example.com 1 of 2
+20/12/26, 9:15 PM
+1 LKO - COK Check-in: 15KG, Cabin: Up to 7KG
+Total fare ₹9,870
+For example: to know the status for 6E-333 for 11th February send "6E 333 1102" to the number.
+The airline will return the taxes.
+You cannot change Bengaluru to Mysuru into Mysuru to Bengaluru."""
+KEPT = {
+    "origin": "Lucknow",
+    "destination": "Kochi",
+    "time": "14:20",
+    "airline": "IndiGo",
+    "flight": "6E 1201",
+    "price": 9870,
+    "people": 1,
+    "booked_on": date(2026, 12, 16),
+    "booked_at": "20:40",
+}
+
+
+@pytest.mark.parametrize(
+    "on", ["09 Jan 2027", "10 Jan 2027"]
+)  # the second flight: also after midnight
+def test_a_printed_itinerary_with_a_change_of_planes(on):
+    found = read(PRINTED.format(out="09 Jan 2027", on=on), TODAY)
+    assert found.model_dump(exclude_none=True) == KEPT | {"day": date(2027, 1, 9)}
+
+
+def test_a_flight_of_the_past_keeps_its_day_and_says_so():
+    text = PRINTED.format(out="18 Dec 2026", on="18 Dec 2026")
+    found = read(text, date(2026, 12, 30))
+    assert found.model_dump(exclude_none=True) == KEPT | {"day": date(2026, 12, 18), "left": True}
+    assert read(text, date(2026, 12, 18)).left is None  # it can still be before the flight
+
+
+def test_a_flight_of_the_past_with_no_year_is_not_in_the_next_year():
+    text = "Booked on 1 Dec 2026\n6E 2341 DEL - GOI 07:05 Mon, 7 Dec"
+    assert read(text, date(2026, 12, 30)).day == date(2026, 12, 7)
+
+
+def test_two_trips_in_one_ticket_are_no_change_of_planes():
+    found = read(PRINTED.format(out="09 Jan 2027", on="15 Jan 2027"), TODAY)
+    assert (found.origin, found.destination, found.day) == (None, None, None)
+    # Three ways in a triangle: no source sells it as one flight.
+    found = read("LKO-DEL 9 Jan 2027, DEL-COK 9 Jan 2027, COK-LKO 9 Jan 2027", TODAY)
+    assert (found.origin, found.destination) == (None, None)
+
+
+@pytest.mark.parametrize("back", ["14 Jan 2027", "10 Jan 2027"])
+def test_both_ways_with_a_change_of_planes(back):
+    text = f"""Round trip
+LKO-DEL 6E 1201 9 Jan 2027 14:20
+DEL-COK 6E 3402 9 Jan 2027 19:05
+COK-DEL 6E 3403 {back} 08:00
+DEL-LKO 6E 1202 {back} 13:00"""
+    found = read(text, TODAY)
+    ends = (found.origin, found.destination, str(found.day), f"{found.back:%d Jan %Y}")
+    assert ends == ("Lucknow", "Kochi", "2027-01-09", back)
+
+
+def test_the_day_of_the_booking_next_to_the_flight_is_no_flight_day():
+    text = "Confirmed on 16 Dec 2026.\nDEL to GOI 6E 2341 Fri 22 Jan 2027, 07:50"
+    assert read(text, TODAY).day == date(2027, 1, 22)
+
+
+def test_a_way_back_on_the_next_day_is_no_landing_after_midnight():
+    text = "DEL-GOI 6E 1201 9 Jan 2027 14:20\nGOI-DEL 6E 1202 10 Jan 2027 08:00"
+    found = read(text, TODAY)
+    assert (str(found.day), str(found.back)) == ("2027-01-09", "2027-01-10")
+
+
 def test_the_sum_to_pay_wins_over_its_parts():
     assert read("Fare Rs. 4,100\nTaxes Rs. 1,012\nNet Payable: Rs. 5,112/-", TODAY).price == 5112
 
@@ -334,3 +422,11 @@ def test_a_long_text_takes_no_long_time(piece):
     began = time.perf_counter()
     read((piece * 20_000)[:20_000], TODAY)
     assert time.perf_counter() - began < 1
+
+
+def test_many_routes_take_no_long_time():
+    codes = list(AIRPORTS)
+    pairs = " ".join(f"{a}-{b}" for a in codes for b in codes if a != b)[:20_000]
+    start = time.process_time()  # the work, without the waiting of a busy computer
+    assert read(pairs, TODAY).origin is None
+    assert time.process_time() - start < 0.5  # 0.04 s. It was 0.9 s when it tried all of them

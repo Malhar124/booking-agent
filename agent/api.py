@@ -846,7 +846,7 @@ def create_app(
         takes up to half a second."""
         found = ticket.read(req.text, app.state.travel.today())
         # Names of fields and no values: it says which style of ticket the rules cannot read.
-        log.info("ticket_read", missing=[k for k, v in found if v is None])
+        log.info("ticket_read", missing=[k for k, v in found if v is None and k != "left"])
         return found
 
     @app.get("/v1/agent/bookings", response_model=BookingList)
