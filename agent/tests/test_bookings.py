@@ -102,6 +102,27 @@ def test_the_old_ticket_goes_last():
     assert "refund" in steps[1] and "Do not confirm" in steps[1]
     assert steps[-1].index("buy the new ticket first") < steps[-1].index("cancel the old one")
     assert "₹5,400" in steps[-1]  # the refund must be more than this
+    assert "you have paid for both" in steps[-1]
+
+
+def test_the_user_compares_the_fare_too():
+    """The search gives the cheapest fare: the old ticket can have bags or a better class."""
+    assert "same class and bags" in compare(booking(), [offer(5400)]).steps[0]
+
+
+def test_only_the_flight_out_of_a_return_ticket_is_compared():
+    """No source gives the flight back that the user has."""
+    found = compare(booking(back="2027-01-21"), [offer(5400)])
+    assert found.text.startswith(
+        "Your flight out, with a flight back that can be another one, costs"
+    )
+    assert "flight back" not in compare(booking(), [offer(5400)]).text
+
+
+def test_what_the_source_does_not_say_is_named():
+    seats = offer(5400).model_copy(update={"open": ["seats for 3 people"]})
+    assert "Not checked: seats for 3 people." in compare(booking(people=3), [seats]).text
+    assert "Not checked" not in compare(booking(), [offer(5400)]).text
 
 
 @pytest.mark.parametrize(("price", "words"), [(6150, "the same"), (7000, "₹850 more")])
@@ -118,14 +139,29 @@ def test_another_flight_of_the_day_is_named_when_it_costs_less_than_the_ticket()
     assert compare(booking(), [offer(6400, "09:00", "SpiceJet")]).offer is None
 
 
+@pytest.mark.parametrize(("mine", "other"), [(7000, 6400), (5400, 5400)])
+def test_another_flight_is_not_named_when_it_saves_nothing(mine, other):
+    found = compare(booking(), [offer(other, "09:00", "SpiceJet"), offer(mine)])
+    assert "SpiceJet" not in found.text and "lowest" not in found.text
+
+
+def test_the_same_airline_at_another_time_is_another_flight():
+    assert "does not show your flight" in compare(booking(), [offer(5000, "09:00")]).text
+
+
+def test_a_longer_name_of_the_airline_is_the_same_airline():
+    found = compare(booking(airline="Indigo Airlines"), [offer(5400)])
+    assert found.text.startswith("Your flight costs")
+
+
 def test_the_same_time_of_another_airline_is_another_flight():
     found = compare(booking(airline="Air India"), [offer(5000, airline="Air India Express")])
     assert "does not show your flight" in found.text
 
 
 def test_an_old_price_is_not_called_a_price_of_now():
-    old = offer(5400, source="Aviasales")
-    assert " now" not in compare(booking(), [old]).text
+    found = compare(booking(), [offer(5400, source="Aviasales")])
+    assert " now" not in found.text + " ".join(found.steps)
 
 
 # --- The calendar file: RFC 5545 -----------------------------------------------------------------
@@ -156,7 +192,17 @@ def test_the_calendar_has_the_end_of_the_free_time_the_check_in_and_the_flight()
     assert "\n" not in ics.replace("\r\n", "")
 
 
+def test_a_second_file_changes_the_events_of_the_first_one():
+    """A calendar puts an event in the place of the one with the same UID."""
+    first = {e["UID"]: e["SUMMARY"] for e in events(calendar("a" * 32, booking(), NOW))}
+    later = {e["UID"]: e["SUMMARY"] for e in events(calendar("a" * 32, booking(), at(19, 9)))}
+    assert len(first) == 3 and len(later) == 2
+    assert later.items() <= first.items()
+
+
 def test_no_reminder_of_something_that_is_over():
+    assert len(events(calendar("a" * 32, booking(), at(18, 8, 29)))) == 3
+    assert len(events(calendar("a" * 32, booking(), at(18, 8, 30)))) == 2  # still free, 6 hours
     assert len(events(calendar("a" * 32, booking(), at(19, 9)))) == 2
     assert len(events(calendar("a" * 32, booking(day="2026-12-18", time="06:00"), NOW))) == 1
 
@@ -165,6 +211,13 @@ def test_a_ticket_of_a_portal_gets_no_promise_in_the_calendar():
     cancel = events(calendar("a" * 32, booking(direct=False), NOW))[0]
     assert "free" not in cancel["SUMMARY"].lower()
     assert "do not count on" in cancel["DESCRIPTION"]
+
+
+def test_a_long_line_is_cut_between_letters_and_not_in_one():
+    name = "इंडिगो एयरलाइंस विमान सेवा भारत"
+    file = calendar("a" * 32, booking(airline=name), NOW)
+    assert all(len(line.encode()) <= 75 for line in file.split("\r\n"))
+    assert events(file)[-1]["SUMMARY"] == f"{name}: New Delhi to Goa"
 
 
 @pytest.mark.parametrize("field", ["airline", "flight", "time", "booked_at"])

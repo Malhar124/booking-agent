@@ -131,13 +131,15 @@ def _short(airline: str) -> str:
 
 
 def compare(b: Booking, offers: list[Offer]) -> PriceNow:
-    """The same flight, and the cheapest one of the day, next to what the user paid."""
+    """The same flight, and the cheapest one of the day, next to what the user paid. Of a return
+    ticket only the flight out: no source gives the flight back that the user has."""
     live = offers[0].source == "Google Flights"
     unit = f" for {b.people} people" if b.people > 1 else ""
     unit += ", both ways" if b.back else ""
+    flight = "Your flight" + (" out, with a flight back that can be another one," if b.back else "")
 
     def cost(o: Offer) -> int:
-        return o.price or 0
+        return o.price or 0  # a flight always has a price: only a hotel can have none
 
     def mine(o: Offer) -> bool:
         return o.time == b.time and _short(_airline(o)) == _short(b.airline)
@@ -148,23 +150,26 @@ def compare(b: Booking, offers: list[Offer]) -> PriceNow:
         less = b.price - cost(same)
         change = f"{rupees(abs(less))} {'less' if less > 0 else 'more'}" if less else "the same"
         price = f"{rupees(cost(same))}"
-        text = f"Your flight costs {price} now{unit}. " if live else ""
-        text = text or f"A recent price of your flight is {price}{unit}. "
-        text += f"You paid {rupees(b.price)}: {change}."
+        when = f"costs {price} now" if live else f"cost {price} in a recent search"
+        text = f"{flight} {when}{unit}. You paid {rupees(b.price)}: {change}."
     else:
         text = f"{offers[0].source} does not show your flight."
-    if best is not same and cost(best) < (cost(same) if same else b.price):
+    if cost(best) < min(b.price, cost(same) if same else b.price):
         text += f" The lowest price of that day is {rupees(cost(best))}{unit}: "
         text += f"{_airline(best)} at {best.time}."
     offer = next((o for o in (same, best) if o and cost(o) < b.price), None)
     if not offer:
         return PriceNow(text=text if same else f"{text} No flight of that day costs less.")
+    if offer.open:
+        text += f" Not checked: {', '.join(offer.open)}."
     steps = [
-        "Open the new ticket up to the last page before you pay. With its fees, is it still less?",
+        "Open the new ticket up to the last page before you pay. Is it still less, with its fees "
+        "and with the same class and bags as your ticket?",
         "Open your ticket where you bought it, and start to cancel it. Look for the refund. Do not "
         "confirm yet. If it shows no refund, ask first.",
-        f"Change only if the refund is more than the new price, now {rupees(cost(offer))}. "
-        "Then buy the new ticket first, and cancel the old one after that.",
+        f"Change only if the refund is more than the new price, {rupees(cost(offer))} here. "
+        "Then buy the new ticket first, and cancel the old one right after that. Until the refund "
+        "comes, you have paid for both.",
     ]
     return PriceNow(text=text, offer=offer, steps=steps)
 
@@ -213,17 +218,18 @@ def calendar(bid: str, b: Booking, now: datetime) -> str:
     route = f"{b.origin} to {b.destination}"
     look = "The airline can change the time: look at its site."
     rule, late = guard(b, now), b.free_until - REMIND
-    events = [(b.leaves, f"{b.airline}{f' {b.flight}' if b.flight else ''}: {route}", look)]
+    name = " ".join(filter(None, (b.airline, b.flight)))
+    events = [("flight", b.leaves, f"{name}: {route}", look)]
     if b.leaves - DAY > now:
-        events.insert(0, (b.leaves - DAY, f"Check in online: {route}", look))
+        events.insert(0, ("check-in", b.leaves - DAY, f"Check in online: {route}", look))
     if rule.state in ("free", "ask") and late > now:
         last = "Last hours to cancel for free" if rule.state == "free" else "The 48 hours end soon"
-        events.insert(0, (late, f"{last}: {route}", rule.text))
+        events.insert(0, ("cancel", late, f"{last}: {route}", rule.text))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//BookingDesk//EN"]
-    for n, (at, title, words) in enumerate(events):
+    for kind, at, title, words in events:
         lines += [
             "BEGIN:VEVENT",
-            f"UID:{bid}-{n}@bookingdesk",
+            f"UID:{bid}-{kind}@bookingdesk",
             f"DTSTAMP:{now.astimezone(UTC):%Y%m%dT%H%M%SZ}",
             f"DTSTART:{at.astimezone(UTC):%Y%m%dT%H%M%SZ}",
             f"SUMMARY:{_text(title)}",

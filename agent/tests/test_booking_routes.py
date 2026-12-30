@@ -153,6 +153,17 @@ def test_a_live_check_ends_at_the_limit_of_the_credits(tmp_path):
         assert client.world.credits == 15
 
 
+def test_a_flight_that_left_is_last_and_costs_no_search(client, tmp_path):
+    left = keep(client)
+    rows(tmp_path, "UPDATE bookings SET booking = replace(booking, '2027-01-18', '2026-12-16')")
+    keep(client, day="2027-03-01")
+    found = client.get(BOOKINGS).json()["bookings"]
+    assert [b["guard"]["state"] for b in found] == ["free", "left"]
+    r = client.post(f"{BOOKINGS}/{left}/price", json={"live": True})
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "left")
+    assert client.world.credits == 0
+
+
 def test_the_calendar_is_a_file(client):
     r = client.get(f"{BOOKINGS}/{keep(client)}/calendar")
     assert r.headers["content-type"].startswith("text/calendar")
