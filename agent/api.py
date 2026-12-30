@@ -842,8 +842,8 @@ def create_app(
 
     @app.post("/v1/agent/bookings/read", response_model=ticket.Ticket)
     def read_ticket(req: TicketRequest, user: str = Depends(user_of)) -> ticket.Ticket:
-        """What a pasted text says about a flight. Nothing is kept. Not `async`: a long text takes
-        up to half a second."""
+        """What the text of a ticket says about a flight. Nothing is kept. Not `async`: a long text
+        takes up to half a second."""
         found = ticket.read(req.text, app.state.travel.today())
         # Names of fields and no values: it says which style of ticket the rules cannot read.
         log.info("ticket_read", missing=[k for k, v in found if v is None])

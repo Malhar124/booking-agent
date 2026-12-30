@@ -1,4 +1,4 @@
-"""The reader of a pasted ticket. The texts are made up, in the style of real emails."""
+"""The reader of a ticket. The texts are made up, in the style of real emails and PDF files."""
 
 import time
 from datetime import date
@@ -164,8 +164,171 @@ Total Fare 7,310.00 INR"""
     assert found.people is None  # "1" is the terminal
 
 
+# --- What pdf.js gives for a PDF: each row of the page is a line (desk/src/pdf.ts) ---------------
+
+SMALL_PRINT = """
+1. Check-in closes 60 minutes before departure. Boarding gates close 25 minutes prior to
+departure. A charge of Rs. 300 applies per passenger. For flights on or after 1 Jan 2027
+bring a photo ID. The airline will return the taxes. Fares are valid until 31 Mar 2027."""
+PDFS = {
+    # The booking time is in UTC, and the date of the flight is in two lines.
+    "indigo": (
+        """IndiGo
+PNR/ Booking Ref. Status Date of Booking* Payment Status
+ABC123 CONFIRMED 16Dec26 20:45:10 (UTC) Complete
+IndiGo Passenger - 1/1
+Mr Test Person (Adult)
+Date From Departs Flight Check-in/Bag drop To Arrives
+(Terminal) Number closes (Terminal)
+18 Jan Delhi (T1) 07:05 6E 2341 06:05 Goa 09:40
+27 (A321) (Dabolim)
+Airfare Charges 5,210.00 INR
+Total Fare 6,150.00 INR""",
+        "New Delhi, Goa, 2027-01-18, 07:05, None, 6E 2341, 6150, 1, 2026-12-17, 02:15",
+    ),
+    "portal": (
+        """MakeMyTrip Booking ID: NF7012345678901
+Booked on: Wed, 16 Dec 2026, 02:30 PM
+New Delhi → Mumbai XYZ789
+Fri, 5 Feb 2027 · Non stop · 2h 15m
+AI 2927 DEL 08:00 BOM 10:15
+Economy Fri, 5 Feb '27 Fri, 5 Feb '27
+TRAVELLER SEAT MEAL
+Mr Test One, Adult 12A -
+Ms Test Two, Adult 12B -
+Base Fare ₹ 9,800
+TOTAL ₹ 11,940""",
+        "New Delhi, Mumbai, 2027-02-05, 08:00, None, AI 2927, 11940, 2, 2026-12-16, 14:30",
+    ),
+    # The duration comes before the times.
+    "air india": (
+        """Booking Reference: QWE456 Date of Issue: 16 DEC 2026
+Flight Departure Arrival Duration Class
+AI 503 Bengaluru (BLR) Delhi (DEL) 02:50 Economy (U)
+Operated by Air India Kempegowda Intl, T2 Indira Gandhi Intl, T3
+18 JAN 2027 18 JAN 2027
+13:10 16:00
+Total Amount INR 7345""",
+        "Bengaluru, New Delhi, 2027-01-18, 13:10, None, AI 503, 7345, None, 2026-12-16, None",
+    ),
+    "both ways": (
+        """Trip ID: 261216123456 Booked on 16 Dec 2026
+Mumbai to Goa, round trip
+Mumbai to Goa Mon, 18 Jan 2027
+IndiGo BOM 06:20 1h 15m GOX 07:35
+6E-5312 18 Jan 2027 Non-stop 18 Jan 2027
+Goa to Mumbai Thu, 21 Jan 2027
+IndiGo GOX 19:10 1h 20m BOM 20:30
+6E-5313 21 Jan 2027 Non-stop 21 Jan 2027
+Travellers: 2 Adults, 1 Child
+Total Fare: Rs. 21,480""",
+        "Mumbai, Goa, 2027-01-18, 06:20, 2027-01-21, 6E 5312, 21480, 3, 2026-12-16, None",
+    ),
+    "lands on the next day": (
+        """Akasa Air PNR: AKS123
+Departure QP 1405 Arrival
+2h 05m
+22:35 00:40
+Pune (PNQ) Kolkata (CCU)
+Tue, 9 Mar 2027 Wed, 10 Mar 2027
+Booking date: 15/12/2026 09:05
+1 Passenger
+Total paid ₹5,499""",
+        "Pune, Kolkata, 2027-03-09, 22:35, None, QP 1405, 5499, 1, 2026-12-15, 09:05",
+    ),
+}
+PDFS |= {
+    # The first stop is no destination: the user fills it in.
+    "a change of planes": (
+        """Date From Departs Flight To Arrives
+18 Jan 27 Jaipur 06:10 6E 7131 Delhi (T1) 07:20
+18 Jan 27 Delhi (T1) 09:05 6E 2341 Goa 11:40
+Total Fare 8,905.00 INR""",
+        "None, None, 2027-01-18, 06:10, None, 6E 7131, 8905, None, None, None",
+    ),
+    "a boarding pass": (
+        """From Ahmedabad AMD To Goa GOI
+Flight Date Boarding Departure Gate Seat
+SG 3712 25 JAN 27 16:10 16:55 4 7F""",
+        "Ahmedabad, Goa, 2027-01-25, 16:55, None, SG 3712, None, None, None, None",
+    ),
+    "both ways, and the first one lands on the next day": (
+        """Booked on 16 Dec '26, 10:05 PM
+Lucknow → Bengaluru Round Trip
+DEPART · Fri, 12 Feb
+LKO 2h 40m BLR
+21:55 Akasa Air QP-1812 00:35
+Sat, 13 Feb
+RETURN · Mon, 15 Feb
+05:30 Akasa Air QP-1811 08:15
+1 Adult
+Grand Total ₹13,298""",
+        "Lucknow, Bengaluru, 2027-02-12, 21:55, 2027-02-15, QP 1812, 13298, 1, 2026-12-16, 22:05",
+    ),
+    "an agent": (
+        """Airline PNR: 8HJK2L Issued Date: 16-Dec-2026
+Flight From To Depart Arrive Baggage
+AI-2487 CCU Kolkata GAU Guwahati 02-Feb-2027 02-Feb-2027 15 Kg
+Air India Netaji Subhash T2 Lokpriya Gopinath T1 17:40 19:00
+Passenger Ticket No. Basic Taxes Total
+MR TEST PERSON 098-2412345678 4,100 1,012 5,112
+Net Payable: Rs. 5,112/-""",
+        "Kolkata, Guwahati, 2027-02-02, 17:40, None, AI 2487, 5112, None, 2026-12-16, None",
+    ),
+}
+KEYS = "origin destination day time back flight price people booked_on booked_at".split()
+
+
+@pytest.mark.parametrize("small_print", ["", SMALL_PRINT])
+@pytest.mark.parametrize(("text", "want"), PDFS.values(), ids=PDFS)
+def test_a_pdf_in_a_usual_layout(text, want, small_print):
+    found = read(text + small_print, TODAY)
+    assert ", ".join(str(getattr(found, k)) for k in KEYS) == want
+
+
 @pytest.mark.parametrize(
-    "piece", ["Delhi to ", "18 Jan ", "Total ", "₹", "1,", "booked on ", "6E ", "\n", "DEL ", "9"]
+    "more",
+    [
+        " Bring a photo ID on or after 1 Jan 2027.",  # next to the flight, but a rule
+        "\nThank you for your trust." * 20 + "\nWinter sale: 5 Jan 2027",  # no rule, but far away
+    ],
+)
+def test_another_date_in_the_ticket_is_no_flight_day(more):
+    assert read(f"6E 2341 DEL - GOI 18 Jan 2027{more}", TODAY).day == date(2027, 1, 18)
+
+
+def test_a_note_can_say_that_the_booking_time_is_in_utc():
+    found = read("Booking date: 16 Dec 2026 20:45\n*Booking Date reflects in UTC", TODAY)
+    assert (str(found.booked_on), found.booked_at) == ("2026-12-17", "02:15")
+    found = read("Booking date: 16 Dec 2026 20:45\nAll times are local times", TODAY)
+    assert (str(found.booked_on), found.booked_at) == ("2026-12-16", "20:45")
+
+
+def test_the_sum_to_pay_wins_over_its_parts():
+    assert read("Fare Rs. 4,100\nTaxes Rs. 1,012\nNet Payable: Rs. 5,112/-", TODAY).price == 5112
+
+
+def test_a_booking_date_with_no_year_under_its_title_is_no_flight_day():
+    found = read("Status Booking Date\nCONFIRMED 16 Dec\n6E 2341 DEL - GOI 18 Jan 2027", TODAY)
+    assert (str(found.booked_on), str(found.day)) == ("2026-12-16", "2027-01-18")
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "Delhi to ",
+        "18 Jan ",
+        "Total ",
+        "₹",
+        "1,",
+        "booked on ",
+        "6E ",
+        "\n",
+        "DEL ",
+        "9",
+        "6E 234 18 Jan ",
+        "Mr A ",
+    ],
 )
 def test_a_long_text_takes_no_long_time(piece):
     began = time.perf_counter()
