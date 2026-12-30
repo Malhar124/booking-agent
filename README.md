@@ -5,6 +5,9 @@ flights and hotels, with prices in rupees. It compares days, picks a flight and 
 limits, and shows one plan with its total on a map. You change a detail in place, and it searches
 again. The sites that sell each part open from the plan: BookingDesk takes no payment.
 
+After the booking it still helps: save a flight from any site, and it says until when you can cancel for
+free, compares the price now with the price that you paid, and gives you a calendar file with reminders.
+
 ![BookingDesk: a flight from Mumbai to Goa for two travellers, with the details of the trip and a map](docs/bookingdesk.png)
 
 A language model can invent a city, a date or a price. BookingDesk reads a message with rules, builds
@@ -202,6 +205,10 @@ services (train split).
   jan 2pax" is Delhi to Goa, 18 to 21 January, 2 people. The first city is the start. What can mean more
   than one thing ("7pm", "10000") is in the plan as "Not checked"
   ([ADR-034](docs/decisions/034-short-messages-are-written-out.md)).
+- **Bookings:** `agent/ticket.py` reads the pasted text of a ticket with rules. It was tested with made-up
+  texts only, in English, so the user checks each field. The free 48 hours are a promise only for a ticket
+  from the airline itself. Nothing watches the price or the flight: the calendar file has the reminders
+  ([ADR-035](docs/decisions/035-help-after-the-booking.md)).
 - **Wishes in other words:** code reads a wish that starts with a word such as "with" or "near" ("with a
   rooftop jacuzzi"). Other words ("somewhere my grandmother would love") stay in the trip in quotes, and
   the plan shows them as "Not checked"
@@ -228,7 +235,8 @@ services (train split).
   and the counts ([ADR-026](docs/decisions/026-a-hosted-database.md)). Without it, both are lost when the
   function stops; the monthly limit holds (ADR-018).
 - **Saved conversations:** the database keeps each conversation for `KEEP_DAYS` (30) days after its
-  last message. "Profile" lists them all, and Delete removes one at once.
+  last message, and each booking for as long after its last flight. "Profile" lists the conversations, and
+  Delete removes one at once.
 
 ## SchemaGate, the gateway under BookingDesk
 

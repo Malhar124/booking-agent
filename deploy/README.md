@@ -63,6 +63,9 @@ uv run python -m deploy.backup                                  # data/backups/b
 uv run python -m deploy.backup restore data/backups/<file>      # only into an empty database
 ```
 
+A version that adds a table (such as `bookings`) can make a backup only after its first start. So make the
+backup before that deploy with the old version: `git checkout <old commit>` first.
+
 The file has the messages of the users. Do not send it to anybody and do not put it in a cloud folder. The
 next backup deletes the ones above 30 days, and the page Privacy says so. After a restore each user must log
 in again, and trips that were deleted since the backup are there again: delete them once more.

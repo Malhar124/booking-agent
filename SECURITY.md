@@ -7,7 +7,7 @@ sees the report.
 
 ## What must be safe
 
-The trips and messages of the users, their email addresses, their logins, and five secrets: the password of
+The trips, messages and bookings of the users, their email addresses, their logins, and five secrets: the password of
 the database, the secret of the Google login, and the keys for HasData, Travelpayouts and Gemini.
 
 ## Who can do what
@@ -15,7 +15,7 @@ the database, the secret of the Google login, and the keys for HasData, Travelpa
 | Who | Can do |
 |---|---|
 | A visitor with no login | Read the page and `/healthz`. Start a login with Google. Nothing else. |
-| A user | Read, change, download and delete their own trips and their own account. Nobody else's. |
+| A user | Read, change, download and delete their own trips, bookings and account. Nobody else's. |
 | The owner | All, through Vercel, Supabase and GitHub. The app itself has no admin page and no admin role. |
 
 ## Where untrusted data comes in
@@ -23,6 +23,7 @@ the database, the secret of the Google login, and the keys for HasData, Travelpa
 | Border | What protects it |
 |---|---|
 | Browser to app (Vercel) | Each route needs a login, if it is not in the list below. Each query has the user in it. A request has a largest size, known fields only, and is refused when another website sends it (`gateway/middleware.py`). |
+| Pasted ticket to app | Largest size 20,000 characters, read by rules only (`agent/ticket.py`), never kept or logged. The app keeps no name and no PNR ([ADR-035](docs/decisions/035-help-after-the-booking.md)). |
 | Google to app | One-time code, proof in a cookie (PKCE), `state`, `nonce`, audience and age are checked (`agent/google.py`). |
 | Price services to app | Fixed addresses only, never one from a user. A link to a seller must have `https`. |
 | App to database | Own role with one schema, TLS with a checked certificate, values only as parameters, short time limits. |
