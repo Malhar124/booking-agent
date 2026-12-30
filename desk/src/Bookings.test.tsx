@@ -125,6 +125,21 @@ it("says why it cannot read a file, and lets the user try another way", async ()
   expect(field("From").value).toBe("");
 });
 
+it("says at once that the flight of a ticket has left", async () => {
+  vi.mocked(pdfText).mockResolvedValueOnce("an old ticket");
+  agent({
+    "GET /v1/agent/bookings": [list()],
+    "POST /v1/agent/bookings/read": [() => json({ ...TICKET, day: "2026-12-07", left: true })],
+  });
+  render(<App />);
+  await userEvent.upload(
+    await screen.findByLabelText("PDF ticket"),
+    new File(["%PDF"], "old.pdf", { type: "application/pdf" }),
+  );
+  expect(await screen.findByText(/^This flight has already left/)).toBeVisible();
+  expect(screen.queryByText(/^This is what I could read/)).toBeNull();
+});
+
 it("says that a text has nothing to read, and does not say it to a user who types", async () => {
   agent({ "GET /v1/agent/bookings": [list()], "POST /v1/agent/bookings/read": [() => json(NOTHING)] });
   render(<App />);

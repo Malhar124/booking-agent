@@ -13,22 +13,41 @@ interface Piece {
   transform: number[]; // [4]: from the left, [5]: from the bottom
 }
 
+const left = (p: Piece) => p.transform[4]!;
+const height = (p: Piece) => p.transform[5]!;
+
+/** A row with each word once. IndiGo makes a bold word from four copies on the same place, and each copy is cut into
+ * other pieces. So the widest pieces stay, and what lies on them goes. */
+function once(row: Piece[]): Piece[] {
+  const kept: Piece[] = [];
+  for (const p of row.slice(0, 2000).sort((a, b) => b.width - a.width)) {
+    const copy = kept.some(
+      (k) =>
+        Math.abs(height(k) - height(p)) < p.height * 0.1 &&
+        Math.min(left(k) + k.width, left(p) + p.width) - Math.max(left(k), left(p)) >
+          Math.min(p.height * 0.15, p.width / 2),
+    );
+    if (!copy) kept.push(p);
+  }
+  return kept.sort((a, b) => left(a) - left(b));
+}
+
 /** The text in rows, as the eye sees them. A file can have a table by its columns. */
 export function lines(items: (Piece | object)[]): string {
   const pieces = items.filter((i): i is Piece => "str" in i && String(i.str).trim() !== "");
-  pieces.sort((a, b) => b.transform[5]! - a.transform[5]!);
+  pieces.sort((a, b) => height(b) - height(a));
   const rows: Piece[][] = [];
   for (const piece of pieces) {
     const first = rows.at(-1)?.[0];
-    if (first && first.transform[5]! - piece.transform[5]! < first.height / 2) rows.at(-1)!.push(piece);
+    if (first && height(first) - height(piece) < first.height / 2) rows.at(-1)!.push(piece);
     else rows.push([piece]);
   }
   const words = (row: Piece[]) => {
     let end = Infinity;
     let line = "";
-    for (const p of row.sort((a, b) => a.transform[4]! - b.transform[4]!)) {
-      line += (p.transform[4]! - end > p.height * 0.15 ? " " : "") + p.str;
-      end = p.transform[4]! + p.width;
+    for (const p of once(row)) {
+      line += (left(p) - end > p.height * 0.15 ? " " : "") + p.str;
+      end = left(p) + p.width;
     }
     return line;
   };

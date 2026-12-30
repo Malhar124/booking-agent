@@ -292,7 +292,7 @@ export interface PriceNow {
 export const bookingApi = {
   list: () => request<{ bookings: BookingRow[] }>("/v1/agent/bookings"),
   /** null: the text does not say it. */
-  read: (text: string) => request<Partial<Booking>>("/v1/agent/bookings/read", post({ text })),
+  read: (text: string) => request<Partial<Booking> & { left?: true | null }>("/v1/agent/bookings/read", post({ text })),
   save: (booking: Booking) => request<BookingRow>("/v1/agent/bookings", post(booking)),
   /** `live` costs credits. */
   price: (id: string, live: boolean) => request<PriceNow>(`/v1/agent/bookings/${id}/price`, post({ live })),

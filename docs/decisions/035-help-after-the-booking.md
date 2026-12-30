@@ -67,7 +67,7 @@ no email service, no key and no job on the server.
   `deploy/supabase.sql` again. A booking goes `KEEP_DAYS` (30) days after its last flight. "Download my data",
   "Delete account" and the backup have it too.
 - When DGCA changes the rule, `FREE`, `FREE_DAYS` and the texts in `agent/bookings.py` change, and Help.
-- The ticket reader was tested with made-up texts and PDF files only. The log line `ticket_read` names the fields that it could
+- The ticket reader was tested with made-up texts and PDF files, and with one real ticket. The log line `ticket_read` names the fields that it could
   not find, with no value, so that we see which style of ticket is missing.
 - The price now is the lowest fare. The user must compare the class and the bags. Of a return ticket only the
   flight out is compared: no source gives the flight back that the user has.

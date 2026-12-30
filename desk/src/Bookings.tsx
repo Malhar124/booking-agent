@@ -152,7 +152,7 @@ function booking(form: HTMLFormElement): Booking {
 /** First the ticket, as a PDF or as text, then its fields, which the user checks. */
 function Add({ onSaved }: { onSaved: () => Promise<void> }) {
   const [text, setText] = useState("");
-  const [read, setRead] = useState<Partial<Booking>>(); // undefined: the ticket is not read yet
+  const [read, setRead] = useState<Awaited<ReturnType<typeof bookingApi.read>>>(); // undefined: the ticket is not read yet
   const { busy, error, call } = useCall();
   const title = useRef<HTMLHeadingElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -239,9 +239,11 @@ function Add({ onSaved }: { onSaved: () => Promise<void> }) {
         </h3>
         {asked && (
           <p className="text-pretty">
-            {some
-              ? "This is what I could read. Compare each field with your ticket: a wrong one gives wrong advice."
-              : "I could read nothing in this ticket. Fill it in yourself."}
+            {read.left
+              ? "This flight has already left, so I cannot help with it. Start again with a ticket for a later flight."
+              : some
+                ? "This is what I could read. Compare each field with your ticket: a wrong one gives wrong advice."
+                : "I could read nothing in this ticket. Fill it in yourself."}
           </p>
         )}
       </div>
