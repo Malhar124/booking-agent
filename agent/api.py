@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
@@ -38,10 +38,11 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sse_starlette import EventSourceResponse
 
-from agent import accounts, answers, google, ledger, sgd
+from agent import accounts, answers, bookings, google, india, ledger, sgd, ticket
 from agent.audit import clean as audit
+from agent.cities import known_city
 from agent.core import Agent, Event, Gate, JsonSource, Search, State, Writer
-from agent.dates import india_today
+from agent.dates import INDIA, india_today
 from agent.db import Database, open_database
 from agent.help import about_app
 from agent.llm import Gemma
@@ -200,6 +201,28 @@ class RunRequest(Body):
     plan: int = Field(0, ge=0, le=2)  # 0: the best plan. 1 and 2: `others`
 
 
+class TicketRequest(Body):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=20_000)]
+
+
+class BookingRequest(bookings.Booking, Body):
+    pass
+
+
+class PriceRequest(Body):
+    live: bool = False  # ask Google Flights: 15 credits
+
+
+class BookingView(BaseModel):
+    id: str
+    booking: bookings.Booking
+    guard: bookings.Guard
+
+
+class BookingList(BaseModel):
+    bookings: list[BookingView]  # those that have not left first, by day
+
+
 class FieldRequest(Body):
     field: str = Field(max_length=40)
     # null removes it
@@ -309,7 +332,7 @@ def create_app(
                 currency=CURRENCY,
                 topics=cfg.topics,
             )
-        schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA + answers.SCHEMA
+        schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA + answers.SCHEMA + bookings.SCHEMA
         url = cfg.database_url.get_secret_value()
         async with open_database(url, cfg.agent_db_path, schema) as app.state.db:
             async with app.state.db.transaction() as db:
@@ -397,6 +420,7 @@ def create_app(
         await forget(db, "updated < ?", oldest.isoformat())
         await accounts.forget_old(db)
         await answers.forget_old(db)
+        await bookings.forget_old(db, app.state.travel.today() - timedelta(days=cfg.keep_days))
 
     async def claim(n: int, *limits: tuple[str, int, int | None]) -> bool:
         """Count n uses today of each (what, the most a day, the most a month). False, and nothing
@@ -785,6 +809,93 @@ def create_app(
             await keep(db, tid, user, state)
         return TripView(trip_id=tid, **state.model_dump(exclude={"pool"}))
 
+    # --- Bookings: flights that the user bought on any site (ADR-035) ---------------------------
+
+    def now_in_india() -> datetime:
+        """The day is the one of the price service, so that a test can set it."""
+        return datetime.combine(app.state.travel.today(), datetime.now(INDIA).timetz())
+
+    def view(bid: str, booking: bookings.Booking) -> BookingView:
+        return BookingView(id=bid, booking=booking, guard=bookings.guard(booking, now_in_india()))
+
+    async def need_booking(bid: str, user: str) -> bookings.Booking:
+        if booking := (await bookings.all_of(app.state.db, user)).get(bid):
+            return booking
+        raise _error(404, "booking_not_found", "This booking is not here any more.")
+
+    def fault_of(b: bookings.Booking, today: date) -> str:
+        """Why this cannot be a ticket that is still to be used. Empty: it can."""
+        for city in (b.origin, b.destination):
+            if not india.is_in_india(city):
+                return f"I do not know {city} as a city in India with flights."
+        if known_city(b.origin) == known_city(b.destination):
+            return "The two cities are the same."
+        if b.free_until - bookings.FREE > now_in_india():
+            return "The time of the booking is after now."
+        if b.day < b.booked_on or b.leaves <= now_in_india():
+            return "This flight has already left."
+        if b.last_day > today + timedelta(days=366):
+            return "The flight is more than a year away."
+        if b.last_day < b.day:
+            return "The flight back is before the first flight."
+        return ""
+
+    @app.post("/v1/agent/bookings/read", response_model=ticket.Ticket)
+    def read_ticket(req: TicketRequest, user: str = Depends(user_of)) -> ticket.Ticket:
+        """What a pasted text says about a flight. Nothing is kept. Not `async`: a long text takes
+        up to half a second."""
+        found = ticket.read(req.text, app.state.travel.today())
+        # Names of fields and no values: it says which style of ticket the rules cannot read.
+        log.info("ticket_read", missing=[k for k, v in found if v is None])
+        return found
+
+    @app.get("/v1/agent/bookings", response_model=BookingList)
+    async def booked(user: str = Depends(user_of)) -> BookingList:
+        rows = [view(*row) for row in (await bookings.all_of(app.state.db, user)).items()]
+        return BookingList(bookings=sorted(rows, key=lambda row: row.guard.state == "left"))
+
+    @app.post("/v1/agent/bookings", response_model=BookingView, status_code=201)
+    async def keep_booking(
+        req: BookingRequest, user: str = Depends(user_of), who: str = Depends(limited)
+    ) -> BookingView:
+        if fault := fault_of(req, app.state.travel.today()):
+            raise _error(422, "refused", fault)
+        await count_message(who)
+        bid = uuid.uuid4().hex
+        async with app.state.db.transaction() as db:
+            if not await has_account(db, user):  # deleted in another window
+                raise _error(401, "no_login", "You are logged out. Reload the page to log in.")
+            await bookings.save(db, bid, user, req)
+            await forget_old(db)
+        return view(bid, req)
+
+    @app.delete("/v1/agent/bookings/{bid}", status_code=204)
+    async def forget_booking(bid: SessionId, user: str = Depends(user_of)) -> None:
+        """Also 204 for one that is already gone, and for the one of another user, which stays."""
+        async with app.state.db.transaction() as db:
+            await db.execute('DELETE FROM bookings WHERE id = ? AND "user" = ?', (bid, user))
+        await app.state.db.wipe()
+
+    @app.post("/v1/agent/bookings/{bid}/price", response_model=bookings.PriceNow)
+    async def price_of_booking(
+        bid: SessionId,
+        req: PriceRequest,
+        user: str = Depends(user_of),
+        who: str = Depends(limited),
+    ) -> bookings.PriceNow:
+        booking = await need_booking(bid, user)
+        if booking.leaves <= now_in_india():
+            raise _error(409, "left", "This flight has left.")
+        await count_message(who)
+        payer.set(who)
+        return await bookings.price_now(app.state.travel, booking, req.live)
+
+    @app.get("/v1/agent/bookings/{bid}/calendar")
+    async def calendar_of(bid: SessionId, user: str = Depends(user_of)) -> Response:
+        file = bookings.calendar(bid, await need_booking(bid, user), now_in_india())
+        name = {"content-disposition": 'attachment; filename="flight.ics"'}
+        return Response(file, media_type="text/calendar", headers=name)
+
     @app.get("/v1/agent/sessions/{sid}", response_model=Session)
     async def session(sid: SessionId, user: str = Depends(user_of)) -> Session:
         return Session(session_id=sid, state=await need(sid, user))
@@ -941,16 +1052,19 @@ def create_app(
                     continue
                 yield comma + view.model_dump_json()
                 comma = ","
-            yield "]}"
+            rows = (await booked(user)).bookings
+            kept = [row.model_dump(mode="json", exclude={"guard"}) for row in rows]
+            yield f'], "bookings": {json.dumps(kept, ensure_ascii=False)}}}'
 
         name = {"content-disposition": 'attachment; filename="bookingdesk.json"'}
         return StreamingResponse(file(), media_type="application/json", headers=name)
 
     @app.delete("/v1/agent/me", status_code=204, dependencies=[only("email", "google")])
     async def delete_me(response: Response, user: str = Depends(user_of)) -> None:
-        """The account and all its trips, or nothing. The counts of today stay, with no address."""
+        """The account and all it has, or nothing. The counts of today stay, with no address."""
         async with app.state.db.transaction() as db:
             await accounts.remove(db, user)
+            await db.execute('DELETE FROM bookings WHERE "user" = ?', (user,))
             await forget(db, '"user" = ?', user)
         for run in running.values():  # it finds no trip to save, and ends
             if run.user == user:

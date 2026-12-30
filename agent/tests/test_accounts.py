@@ -82,11 +82,11 @@ def test_each_path_of_the_api_needs_a_login(client):
             continue
         for method in route.methods:
             url = path.replace("{run_id}", "1").replace("{tid}", "0" * 32)
-            url = url.replace("{sid}", "0" * 32)
+            url = url.replace("{sid}", "0" * 32).replace("{bid}", "0" * 32)
             r = client.request(method, url, json={})
             assert r.status_code == 401 and r.json()["detail"]["code"] == "no_login", path
             seen += 1
-    assert seen >= 11
+    assert seen >= 17
 
 
 def test_a_link_works_once_and_only_for_15_minutes(client, tmp_path):
@@ -221,7 +221,7 @@ def test_a_user_can_take_all_of_their_data_away(client):
     assert data["trips"][0] == client.get(f"/v1/agent/trips/{ids[0]}", headers=ann).json()
     assert "Mumbai" not in r.text and "bob@" not in r.text
     carl = client.get("/v1/agent/me/data", headers=log_in(client, "carl@example.com")).json()
-    assert carl == {"email": "carl@example.com", "trips": []}
+    assert carl == {"email": "carl@example.com", "trips": [], "bookings": []}
 
 
 def test_a_trip_that_goes_while_the_file_is_written_does_not_break_it(client, tmp_path):

@@ -18,6 +18,7 @@ from agent.db import NUL, Postgres
 from agent.tests.conftest import SERVER
 from agent.tests.fixtures import rows
 from agent.tests.test_accounts import log_in
+from agent.tests.test_booking_routes import BOOKINGS, TICKET
 from agent.tests.test_trips import FLIGHT, desk, run
 from bench.goals.world import World
 from deploy import backup
@@ -113,7 +114,7 @@ async def test_a_search_on_another_server_does_not_overwrite_a_newer_change(tmp_
         assert two.get(f"/v1/agent/trips/{tid}").json()["trip"] == newer.json()["trip"]
 
 
-TABLES = ("users", "sessions", "turns", "facts", "used")
+TABLES = ("users", "sessions", "turns", "facts", "used", "bookings")
 
 
 @shared
@@ -123,6 +124,7 @@ async def test_a_backup_brings_all_trips_back_and_no_login(tmp_path, database_ur
         ann = log_in(client, "ann@example.com")
         tid = run(client, FLIGHT, headers=ann)[0]["trip_id"]
         run(client, r"near a \\ or \\u0000 or 'गोवा'?", tid, headers=ann)
+        assert client.post(BOOKINGS, json=TICKET, headers=ann).status_code == 201
         before = {t: rows(tmp_path, f"SELECT * FROM {t} ORDER BY 1, 2") for t in TABLES}
         assert all(before.values())
         file = await backup.save(database_url, folder)
@@ -132,6 +134,13 @@ async def test_a_backup_brings_all_trips_back_and_no_login(tmp_path, database_ur
     assert ann["Cookie"].split("=")[1] not in file.read_text()
     for table in (*TABLES, "browsers", "links"):
         rows(tmp_path, f"DROP TABLE {table}")
+
+    old = json.loads(file.read_text())
+    del old["bookings"]  # a copy from before they were kept
+    (tmp_path / "old.json").write_text(json.dumps(old))
+    await backup.restore(database_url, tmp_path / "old.json")
+    for table in TABLES:
+        rows(tmp_path, f"DELETE FROM {table}")
 
     await backup.restore(database_url, file)
     assert {t: rows(tmp_path, f"SELECT * FROM {t} ORDER BY 1, 2") for t in TABLES} == before

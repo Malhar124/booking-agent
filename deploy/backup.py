@@ -16,13 +16,13 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from agent import accounts, ledger
+from agent import accounts, bookings, ledger
 from agent.api import SCHEMA, AgentSettings
 from agent.db import Postgres, open_database
 
 ROOT = Path(__file__).parents[1]
 FOLDER = ROOT / "data" / "backups"
-TABLES = ("users", "sessions", "turns", "facts", "used")
+TABLES = ("users", "sessions", "turns", "facts", "used", "bookings")
 KEEP_DAYS = 30  # as long as a trip
 
 
@@ -47,7 +47,7 @@ async def save(url: str, folder: Path = FOLDER) -> Path:
 
 async def restore(url: str, file: Path) -> None:
     data = json.loads(file.read_text())
-    schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA
+    schema = SCHEMA + ledger.SCHEMA + accounts.SCHEMA + bookings.SCHEMA
     async with open_database(url, Path(), schema) as server, server.transaction() as db:
         for table in TABLES:
             if await db.execute(f"SELECT 1 FROM {table} LIMIT 1"):
@@ -56,7 +56,7 @@ async def restore(url: str, file: Path) -> None:
             await db.execute(
                 f"INSERT INTO {table} OVERRIDING SYSTEM VALUE "
                 f"SELECT * FROM json_populate_recordset(NULL::{table}, ?)",
-                (json.dumps(data[table]),),
+                (json.dumps(data.get(table, [])),),  # a copy of before has no bookings
             )
         for table in ("turns", "facts"):  # the next number comes after the last one
             await db.execute(
