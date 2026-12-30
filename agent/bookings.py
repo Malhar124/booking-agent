@@ -147,6 +147,10 @@ def compare(b: Booking, offers: list[Offer]) -> PriceNow:
     best = min(offers, key=cost)
     same = min(filter(mine, offers), key=cost, default=None)
     if same:
+        if same.stops:  # the source shows only when the first plane leaves
+            flight = (
+                f"A trip with a change of planes at {b.time}, which can be another one than yours,"
+            )
         less = b.price - cost(same)
         change = f"{rupees(abs(less))} {'less' if less > 0 else 'more'}" if less else "the same"
         price = f"{rupees(cost(same))}"

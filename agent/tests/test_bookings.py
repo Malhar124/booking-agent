@@ -145,6 +145,14 @@ def test_another_flight_is_not_named_when_it_saves_nothing(mine, other):
     assert "SpiceJet" not in found.text and "lowest" not in found.text
 
 
+def test_a_change_of_planes_can_be_another_connection():
+    found = compare(booking(), [offer(5400).model_copy(update={"stops": 1})])
+    assert (
+        "change of planes at 07:05, which can be another one than yours, costs ₹5,400" in found.text
+    )
+    assert "Your flight" not in found.text
+
+
 def test_the_same_airline_at_another_time_is_another_flight():
     assert "does not show your flight" in compare(booking(), [offer(5000, "09:00")]).text
 
