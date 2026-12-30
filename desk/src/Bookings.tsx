@@ -127,9 +127,9 @@ const CONTROLS: Control[] = [
   { name: "booked_at", label: "Booked at, if known", type: "time", optional: true },
 ];
 
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
+function Labelled({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <label className="block min-w-0 grow basis-36 text-small font-semibold">
+    <label className={`block min-w-0 grow text-small font-semibold ${wide ? "basis-full" : "basis-36"}`}>
       <span className="block pb-near">{label}</span>
       {children}
     </label>
@@ -222,7 +222,7 @@ function Add({ onSaved }: { onSaved: () => Promise<void> }) {
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-x-near gap-y-part">
+      <div className="flex flex-wrap items-end gap-x-near gap-y-part">
         {CONTROLS.map(({ name, label, optional, type = "text", ...limits }) => (
           <Labelled key={name} label={label}>
             <input
@@ -238,7 +238,7 @@ function Add({ onSaved }: { onSaved: () => Promise<void> }) {
             />
           </Labelled>
         ))}
-        <Labelled label="Bought from">
+        <Labelled label="Bought from" wide>
           <select
             name="direct"
             required
