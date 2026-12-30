@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -114,7 +114,7 @@ describe("login", () => {
     expect(key.querySelector("img")).toHaveAttribute("src", expect.stringContaining("google"));
     expect(screen.queryByLabelText("Email")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("You are not logged in. Try again.");
-    expect(location.hash).toBe("");
+    await waitFor(() => expect(location.hash).toBe("")); // React does this after it draws the page
     unmount();
     render(<App />); // a reload does not say it again
     await screen.findByRole("link", { name: "Continue with Google" });
