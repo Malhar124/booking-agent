@@ -547,6 +547,55 @@ def test_a_day_to_come_back_is_no_day_to_leave():
     assert (trip.date_from.value, trip.nights.value) == ("2027-01-18", 0)
 
 
+@pytest.mark.parametrize(
+    ("said", "asked"),
+    [
+        ("back on the 17th", None),
+        ("return on Sunday", None),
+        # the answers to "How many nights?"
+        ("the 17th", "nights"),
+        ("Sunday", "nights"),
+        ("till 17 January", "nights"),
+        ("3", "nights"),
+    ],
+)
+def test_a_later_day_to_come_back_keeps_the_day_to_leave(said, asked):
+    trip, refused = understand(said, told("Delhi to Goa on January 14th, hotel"), TODAY, asked)
+    assert (trip.date_from.value, trip.nights.value) == ("2027-01-14", 3)
+    assert refused == []
+
+
+@pytest.mark.parametrize(
+    ("said", "day", "nights"),
+    [
+        ("the 14th", "2027-01-14", None),
+        ("14", "2027-01-14", None),
+        ("2 people, the 14th", "2027-01-14", None),
+        ("14th to 17th", "2027-01-14", 3),
+        ("the 14th to the 17th", "2027-01-14", 3),
+        ("on the 14th and back on the 17th", "2027-01-14", 3),
+        ("I must be back on the 17th", None, 0),
+    ],
+)
+def test_the_answer_to_the_question_for_the_day_can_have_two_days(said, day, nights):
+    trip = understand(said, told("Delhi to Goa"), TODAY, "date")[0]
+    assert (trip.date_from and trip.date_from.value) == day
+    assert (trip.nights and trip.nights.value) == nights
+
+
+def test_a_day_to_come_back_alone_asks_for_the_day_to_leave():
+    trip = told("Delhi to Goa, back on 17 January")
+    assert trip.date_from is None and missing(trip) == "date"
+    trip = told("Delhi to Goa, back on 17 January", "January 14th")
+    assert missing(trip) == "nights"  # and not a flight with no way back
+
+
+def test_a_new_day_after_the_question_for_the_nights_is_a_day_to_leave():
+    trip = told("Delhi to Goa on January 14th, hotel")
+    trip = understand("no, leave on 16 January", trip, TODAY, "nights")[0]
+    assert (trip.date_from.value, trip.nights) == ("2027-01-16", None)
+
+
 def test_days_that_are_partly_possible_are_cut():
     trip, refused = understand("Delhi to Goa in November 2027", Trip(), TODAY)
     assert (trip.date_from.value, trip.date_to.value) == ("2027-11-01", "2027-11-12")

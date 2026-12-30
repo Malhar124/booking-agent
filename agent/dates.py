@@ -161,10 +161,29 @@ FROM_NOW = re.compile(
 )
 # "return after 4 days" is about the end of the trip; "a return trip in 4 days" is not
 GOES_BACK = r"\b(?:return(?! (?:trip|tickets?|flights?|journey)\b)|back\b|come home\b)"
+# "back in Delhi by": the words between "back" and its day
+_TILL = r"\s*(?:to|until|till|-|\u2013)\s*"
+_BACK = rf"{GOES_BACK}\w*(?: [\w']+){{0,4}}? "
+# "back on the 21st", "returning Sunday", "Friday to Sunday": this day has no month, so it counts
+# from the day to leave. In "return Friday to Sunday" it is the second one.
+_ENDS = r"(?=\s*(?:$|[,;!?\n]|\.(?!\d)|(?:and|with|for|from|to|in)\b))"  # "on 21", not "on 2 beds"
+BACK_ON = re.compile(
+    rf"(?:{_BACK}|(?:(?<=day|row|ght)|(?<=;)){_TILL}(?:the )?)"  # ";": a day with its month
+    r"(?P<day>\d{1,2}(?:st|nd|rd|th)\b(?! (?:week|half|month|class|floor))"
+    rf"|(?:(?<=\bon )|(?<=\bon the ))\d{{1,2}}{_ENDS}"
+    rf"|(?:{'|'.join(WEEKDAYS)})\b)(?!{_TILL}(?:the )?(?:\d|{'|'.join(WEEKDAYS)}))"
+)
 # "21st january 2 nights" has one day, not two
 COUNTED = "nights?|days?|din|raat(?:en)?|stars?|pax|people|persons?|adults?|log|of us"
 NO_DAY = rf"\b(?:\d{{1,2}}|{'|'.join(COUNTS)})[- ]?(?:{COUNTED})\b"
 A_CHOICE = r"\b(?:between|any ?time|sometime|any day|flexible)\b"
+
+
+def with_month(said: str, today: date) -> str:
+    """The first day of an answer such as "the 14th to the 17th" with its month."""
+    m = ORDINAL.search(said) or ONLY_NUMBER.fullmatch(said)
+    day = _next_month_day(int(m[1]), today) if m else None
+    return said.replace(m[0], say_date(day).lower(), 1) if m and day else said
 
 
 def how_many(said: str) -> int:
@@ -185,10 +204,12 @@ def _from_now(said: str, today: date) -> tuple[str | None, str]:
     return None, said
 
 
-def trip_days(said: str, today: date) -> tuple[str | None, str | None, int | None]:
+def trip_days(said: str, today: date, leave: str = "") -> tuple[str | None, str | None, int | None]:
     """The first and the last day to leave, and the nights: ("2027-01-01", "2027-01-31", 3) for "3
     nights in January". Two days are the start and the end of the trip, except when the text gives
     other nights or a choice ("any time from 10 to 20 January"): then they are days to leave on.
+    `leave`: the day to leave that the trip has, for "back on the 21st". 0 nights: there is a way
+    back, on a day that nobody can calculate.
     A day can be past, or too far away: the trip refuses it."""
 
     def month_name(m: re.Match[str]) -> str:
@@ -197,27 +218,41 @@ def trip_days(said: str, today: date) -> tuple[str | None, str | None, int | Non
 
     said = re.sub(r"\b(next|this) month\b", month_name, said.lower())
     from_now = None
-    if not (month_days(said) or re.search(SOON, said)):
+    if not (month_days(said) or re.search(SOON, BACK_ON.sub(";", said))):
         from_now, said = _from_now(said, today)
     m = NIGHTS.search(said)
     nights = (how_many(m[1]) if m[1] else 7 * how_many(m[2])) if m else None
-    if from_now:
-        return from_now, from_now, nights
     said = _each_day(re.sub(NO_DAY, ";", said))
     named = month_days(said).values()
     days = sorted(d for day in named if (d := to_date(day, today)))
     if named and not days:  # "31 April" is not the whole month
         return None, None, nights
-    if not days and (soon := re.search(SOON, said)):
+    if len(days) == 1 and not leave:  # "back on 21 January", but not "Goa and back on 21 January"
+        if re.search(rf"(?<!and ){_BACK}$", said[: said.find(next(iter(named)))]):
+            return None, None, nights or 0
+    rest = said
+    for words in named:
+        rest = rest.replace(words, ";")
+    if back := BACK_ON.search(rest):
+        rest = f"{rest[: back.start('day')]};{rest[back.end('day') :]}"
+    if from_now:
+        days = [from_now]
+    elif not days and (soon := re.search(SOON, rest)):
         days = [d for d in [to_date(soon[0], today)] if d]
+    if back and days and (nights is None or re.search(A_CHOICE, said)):
+        days += [d for d in [to_date(back["day"], date.fromisoformat(days[0]))] if d]
     if days:
         first, last = days[0], days[-1]
         apart = (date.fromisoformat(last) - date.fromisoformat(first)).days
         if nights not in (None, apart) or re.search(A_CHOICE, said):
             return first, last, nights
-        return first, first, nights or apart or None
+        return first, first, nights or apart or (0 if back else None)
     months = IN_MONTH.finditer(said)
     m = next((m for m in months if m["month"] != "may" or m["part"] or m["cue"] or m["year"]), None)
+    if back and nights is None:
+        away = None if m or not leave else date.fromisoformat(leave)
+        home = to_date(back["day"], away) if away else None
+        nights = (date.fromisoformat(home) - away).days if away and home else 0
     if not m:
         return None, None, nights
     month, part = MONTHS[m["month"]], m["part"] or ""

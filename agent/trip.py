@@ -38,8 +38,8 @@ from agent.dates import (
     how_many,
     month_days,
     to_count,
-    to_date,
     trip_days,
+    with_month,
 )
 from agent.money import money
 from agent.words import CLAUSES, denied, free_wishes, price_limits, split_wish, stops_said
@@ -460,15 +460,19 @@ def understand(
         trip.hotel = trip.hotel or fact(True)
 
     # --- When, and for whom
-    first, last, nights = trip_days(message, today)
-    if asked == "date" and not first:
-        first = last = to_date(message, today)
-    if asked == "nights" and not nights:
-        nights = to_count(message)
     one_day = trip.date_from and trip.date_to and trip.date_from.value == trip.date_to.value
     leave = str(trip.date_from.value) if trip.date_from and one_day else ""
+    count, when = to_count(message) if asked == "nights" else None, said
+    if asked == "nights" and leave and not count:
+        if len(said.split()) < 5 and not WHEN.search(said):
+            when = f"back on {said}"  # "How many nights?" "Till the 21st"
+    first, last, nights = trip_days(when, today, leave)
+    if asked == "date" and not first:
+        first, last, nights = trip_days(with_month(said, today), today)
+    way_back = nights == 0
+    nights = nights or count
     if first and first == last and not nights and "" < leave < first:
-        if re.search(GOES_BACK, said):  # "back on 18 January": the day to leave stays
+        if re.search(GOES_BACK, when):  # "back on 18 January": the day to leave stays
             nights = (date.fromisoformat(first) - date.fromisoformat(leave)).days
             first = last = leave
     if first and last:
@@ -482,7 +486,7 @@ def understand(
     if nights:
         if (n := valid("nights", nights)) is not None:
             trip.nights = fact(n)
-    elif (match(ROUND) or len(ways) > 1) and not trip.nights:
+    elif (way_back or match(ROUND) or len(ways) > 1) and not trip.nights:
         trip.nights = fact(0)  # a way back on an unknown day: `missing` asks for the nights
     if (people := _people(said)) and (n := valid("people", people[0])) is not None:
         trip.people = fact(n, people[1])
