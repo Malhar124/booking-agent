@@ -1,0 +1,3 @@
+# pdf.js draws pages with it on a server. We only read text, in the browser.
+overrides:
+  "@napi-rs/canvas:optional": "-"
