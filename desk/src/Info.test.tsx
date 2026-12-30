@@ -13,6 +13,7 @@ function agent(health: object | null) {
       if (!health) return Promise.reject(new Error("down"));
       if (url === "/healthz") return Promise.resolve(json({ ...HEALTH, ...health }));
       if (url === "/v1/agent/trips") return Promise.resolve(json({ trips: [] }));
+      if (url === "/v1/agent/bookings") return Promise.resolve(json({ bookings: [] }));
       return Promise.resolve(json({ detail: { code: "no_login", message: "log in" } }, 401));
     }),
   );
@@ -35,7 +36,7 @@ it.each([
   agent(health);
   render(<App />);
   await screen.findByRole("heading", { name: first });
-  const links = within(screen.getByRole("navigation", { name: "About BookingDesk" })).getAllByRole("link");
+  const links = within(await screen.findByRole("navigation", { name: "About BookingDesk" })).getAllByRole("link");
   expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
     ["Help", "#help"],
     ["Privacy", "#privacy"],

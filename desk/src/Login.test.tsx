@@ -23,6 +23,7 @@ function agent(answers: Record<string, () => Response>) {
   const calls: [string, unknown][] = [];
   const all: Record<string, () => Response> = {
     "GET /healthz": () => json({ ...HEALTH, planner: "script", login: "email", keep_days: 7 }),
+    "GET /v1/agent/bookings": () => json({ bookings: [] }),
     ...answers,
   };
   vi.stubGlobal(

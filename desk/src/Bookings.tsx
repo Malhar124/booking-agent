@@ -1,12 +1,12 @@
 // The flights that the user booked, on any site (agent/bookings.py, ADR-035).
 import { type ChangeEvent, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, type Booking, type BookingRow, type PriceNow, bookingApi } from "./api";
+import { when } from "./Flights";
 import { PageTitle } from "./Info";
 import { pdfText } from "./pdf";
 import { Part } from "./PlanView";
 import { Key } from "./Sources";
 import { OFFLINE } from "./Start";
-import { sayDate } from "./Trip";
 import { rupees } from "./TripPanel";
 import { Alert, BLOCK, FIELD, Fold, OUTLINE, SOLID, TEXT_KEY } from "./ui";
 
@@ -51,10 +51,7 @@ function Saved({ row, onGone }: { row: BookingRow; onGone: () => void }) {
         <div className="flex flex-wrap items-start justify-between gap-x-part gap-y-line">
           <div className="min-w-0 grow basis-40 break-words">
             <h4 className="font-semibold">{route}</h4>
-            <p className="text-small">
-              {sayDate(b.day)} at {b.time}
-              {b.back && `, back on ${sayDate(b.back)}`}
-            </p>
+            <p className="text-small">{when(b)}</p>
             <p className="text-small">{[b.airline, b.flight].filter(Boolean).join(" ")}</p>
           </div>
           <p className="ml-auto shrink-0 text-right">

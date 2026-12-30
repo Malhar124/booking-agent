@@ -1,6 +1,7 @@
 // What both pages share: the first screen, the message box, and the health of the agent.
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { type Domain, type Fields, type Health, agentApi } from "./api";
+import { Flights } from "./Flights";
 import { Links } from "./Info";
 import { isoDay, sayDate } from "./Trip";
 import { ROW, key } from "./ui";
@@ -62,14 +63,13 @@ export function Start(props: {
   intro?: string;
   onPreview: (x: Example | null) => void; // null: no example, so the whole map
   onSay: (x: Example) => void;
+  bookings?: boolean; // the agent keeps the flights that the user booked
   children?: ReactNode;
 }) {
   const { examples, health, onPreview, onSay } = props;
   const { intro = "Ask for a flight or a hotel in your own words. You book it on the site that sells it." } = props;
-  return (
-    <div className="space-y-apart">
-      <h2 className="animate-wipe text-display font-bold tracking-tighter">Where to?</h2>
-      <p className="text-pretty">{intro}</p>
+  const rest = (
+    <>
       <section className="space-y-near">
         <h3 className="font-semibold">Try one of these</h3>
         {/* On the list and not on each key: the map does not turn back between two of them. */}
@@ -101,6 +101,13 @@ export function Start(props: {
       <Status health={health} />
       {health?.planner !== "classic" && <Links />}
       <p className="text-small">Map: Natural Earth. City positions: GeoNames, CC BY 4.0.</p>
+    </>
+  );
+  return (
+    <div className="space-y-apart">
+      <h2 className="animate-wipe text-display font-bold tracking-tighter">Where to?</h2>
+      <p className="text-pretty">{intro}</p>
+      {props.bookings ? <Flights>{rest}</Flights> : rest}
     </div>
   );
 }

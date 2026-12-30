@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { ApiError, type Booking, type BookingRow, type Offer } from "./api";
 import { pdfText } from "./pdf";
+import { isoDay } from "./Trip";
 
 vi.mock("./pdf", () => ({ pdfText: vi.fn() })); // the real one needs a browser: e2e/bookings.spec.ts
 
@@ -246,4 +247,79 @@ it("is one press away from the first screen, and says who sees the list", async 
   expect(screen.getByText(/Everyone who can open this page sees the same bookings/)).toBeVisible();
   await userEvent.click(screen.getByRole("link", { name: "Back" }));
   expect(await screen.findByRole("heading", { name: "Where to?" })).toBeVisible();
+});
+
+describe("on the first screen", () => {
+  const NO_TRIPS = { "GET /v1/agent/trips": [() => json({ trips: [], more: false })] };
+  const to = (destination: string, more: Partial<Booking> = {}, state: BookingRow["guard"]["state"] = "no") => ({
+    ...row({ destination, ...more }, state),
+    id: destination,
+  });
+  beforeEach(() => history.replaceState(null, "", "/"));
+
+  it("shows a saved flight over the examples, and opens the bookings", async () => {
+    agent({ ...NO_TRIPS, "GET /v1/agent/bookings": [list(to("Goa", { back: "2027-01-21" }))] });
+    render(<App />);
+    const mine = await screen.findByRole("list", { name: "Your bookings" });
+    expect(mine).toHaveTextContent("New Delhi to Goa");
+    expect(mine).toHaveTextContent("January 18th at 07:05, back on January 21st");
+    expect(mine).toHaveTextContent("IndiGo 6E 2341");
+    const examples = screen.getByRole("list", { name: "Examples" });
+    expect(mine.compareDocumentPosition(examples)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(within(mine).getByRole("link"));
+    expect(await screen.findByRole("heading", { level: 2, name: "Bookings" })).toHaveFocus();
+  });
+
+  it("leaves out a trip that is over, and keeps one with a flight back to come", async () => {
+    const left = [
+      to("Pune", { day: isoDay(-9) }, "left"),
+      to("Agra", { day: isoDay(-9), back: isoDay(-2) }, "left"),
+      to("Kochi", { day: isoDay(-2), back: isoDay(0) }, "left"),
+    ];
+    agent({ ...NO_TRIPS, "GET /v1/agent/bookings": [list(to("Goa"), ...left)] });
+    render(<App />);
+    const mine = await screen.findByRole("list", { name: "Your bookings" });
+    expect(within(mine).getAllByRole("listitem")).toHaveLength(2);
+    expect(mine).toHaveTextContent(/New Delhi to Goa.*New Delhi to Kochi/);
+    expect(screen.queryByRole("link", { name: "All bookings" })).toBeNull();
+  });
+
+  it("shows the next three of many", async () => {
+    agent({ ...NO_TRIPS, "GET /v1/agent/bookings": [list(to("Goa"), to("Pune"), to("Kochi"), to("Agra"))] });
+    render(<App />);
+    const mine = await screen.findByRole("list", { name: "Your bookings" });
+    expect(within(mine).getAllByRole("listitem")).toHaveLength(3);
+    expect(mine).not.toHaveTextContent("Agra");
+    expect(screen.getByRole("link", { name: "All bookings" })).toHaveAttribute("href", "#bookings");
+  });
+
+  it("has no empty part for a user with no bookings", async () => {
+    agent({ ...NO_TRIPS, "GET /v1/agent/bookings": [list()] });
+    render(<App />);
+    expect(await screen.findByRole("list", { name: "Examples" })).toBeVisible();
+    expect(screen.queryByText("Your bookings")).toBeNull();
+  });
+
+  it("says that the bookings did not load, and still shows the examples", async () => {
+    agent(NO_TRIPS);
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your bookings did not load. Reload the page.");
+    expect(screen.getByRole("list", { name: "Examples" })).toBeVisible();
+  });
+
+  it("shows the examples together with the flights, so that they do not move under a finger", async () => {
+    let answer = (_: Response) => {};
+    agent({ ...NO_TRIPS });
+    const others = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/v1/agent/bookings" ? new Promise<Response>((done) => (answer = done)) : others(url, init),
+    );
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Where to?" })).toBeVisible();
+    expect(screen.getByLabelText("Message")).toBeVisible(); // the user can type at once
+    expect(screen.queryByRole("list", { name: "Examples" })).toBeNull();
+    answer(list(to("Goa"))());
+    expect(await screen.findByRole("list", { name: "Examples" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Your bookings" })).toBeVisible();
+  });
 });

@@ -30,7 +30,8 @@ function agent(answers: Record<string, () => Response>) {
     vi.fn((url: string, init?: RequestInit) => {
       const call = `${init?.method ?? "GET"} ${url}`;
       calls.push(call);
-      const answer = { "GET /healthz": () => json(HEALTH), ...answers }[call];
+      const none = () => json({ bookings: [] });
+      const answer = { "GET /healthz": () => json(HEALTH), "GET /v1/agent/bookings": none, ...answers }[call];
       return answer ? Promise.resolve(answer()) : Promise.reject(new Error(call));
     }),
   );

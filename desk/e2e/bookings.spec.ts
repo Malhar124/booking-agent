@@ -11,7 +11,7 @@ New Delhi (DEL) 07:05  ->  Goa (GOI) 09:40
 /** Opens "Add a booking". The other project can have a booking on this server. */
 async function openForm(page: Page) {
   await page.goto("/");
-  await page.getByRole("link", { name: "Bookings" }).click();
+  await page.getByRole("link", { name: "Bookings", exact: true }).click();
   const add = page.getByRole("button", { name: "Add a booking" });
   const choose = page.getByRole("button", { name: "Choose the PDF ticket" });
   await expect(add.or(choose)).toBeVisible();
@@ -106,6 +106,12 @@ test("a pasted ticket gives the free time, the price now and a calendar file", a
   await mine.getByRole("button", { name: "Check live price" }).click();
   await expect(mine.getByText(/^Your flight costs ₹[\d,]+ now\. You paid ₹19,999: ₹[\d,]+ less\./)).toBeVisible();
   await expect(mine.getByRole("heading", { name: "Before you change" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Back" }).click();
+  const first = page.getByRole("list", { name: "Your bookings" }).getByRole("link", { name: /^New Delhi to Goa/ });
+  await expect(first.last()).toContainText("January 18th at 07:05");
+  await first.last().click();
+  await expect(page.getByRole("heading", { name: "Bookings", exact: true })).toBeFocused();
 
   const file = await request.get((await mine.getByRole("link", { name: "Add to calendar" }).getAttribute("href"))!);
   expect(file.headers()["content-type"]).toContain("text/calendar");

@@ -85,6 +85,7 @@ let kept: unknown[] = []; // the trips that the agent has from before
 const ITSELF: Record<string, () => Response> = {
   "/healthz": () => json(HEALTH),
   "/v1/agent/trips": () => json({ trips: kept }),
+  "/v1/agent/bookings": () => json({ bookings: [] }),
 };
 
 /** Answers the calls in ITSELF; every other call takes the next answer. */

@@ -51,6 +51,10 @@ the user always has a ticket.
 **A calendar file** (RFC 5545) reminds the user of the end of the 48 hours, the check-in and the flight. It needs
 no email service, no key and no job on the server.
 
+**The next three flights are on the first screen** (`desk/src/Flights.tsx`), over the examples: the owner saved a
+flight and did not find it there. A press opens the bookings. A trip that is over is not shown. The examples wait for
+the list, so that no key moves while the user presses it.
+
 ## Alternatives
 - **Watch the price and send alerts:** needs a job each day, a service for email or WhatsApp, and paid searches
   that nobody asked for. Later, with a decision of the owner. The page says "I do not watch it for you".

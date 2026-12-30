@@ -85,7 +85,7 @@ const HELP: Section[] = [
   ],
   [
     "Save a booking",
-    "Press “Bookings” on the first page and choose the PDF of your ticket, from any site. With no PDF, paste the text of the email. Check each field. BookingDesk says until when you can cancel the flight for free, compares the price now with the price that you paid, and gives you a file for your calendar. It does not watch the price or the flight for you.",
+    "Press “Bookings” on the first page and choose the PDF of your ticket, from any site. With no PDF, paste the text of the email. Check each field. BookingDesk says until when you can cancel the flight for free, compares the price now with the price that you paid, and gives you a file for your calendar. Your next flights are also on the first page. It does not watch the price or the flight for you.",
   ],
   [
     "The free 48 hours",

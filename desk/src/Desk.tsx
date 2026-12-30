@@ -353,7 +353,14 @@ export function Desk(props: { health: Health | null | undefined; account?: { ema
         )}
         {page === "bookings" && <Bookings shared={!account} />}
         {!page && !started && (
-          <Start examples={EXAMPLES} health={health} intro={INTRO} onPreview={setPreview} onSay={(x) => say(x.text)}>
+          <Start
+            examples={EXAMPLES}
+            health={health}
+            intro={INTRO}
+            onPreview={setPreview}
+            onSay={(x) => say(x.text)}
+            bookings={Boolean(health)}
+          >
             {health && <Trips onOpen={(id) => void reopen(id).catch(failed)} />}
           </Start>
         )}
