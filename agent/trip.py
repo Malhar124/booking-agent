@@ -53,6 +53,7 @@ from agent.dates import (
     with_month,
 )
 from agent.money import money, without
+from agent.short import near_city, spell_out, typo_next_to
 from agent.words import (
     CLAUSES,
     FOR_EACH,
@@ -194,6 +195,8 @@ FOR_A_NIGHT = "Give the hotel price for one night."
 
 def _unknown(city: str) -> str:
     name = f"I do not know a city with the name {city[:40]}."
+    if near := near_city(city):
+        return f"{name} Did you mean {near}? Then write {near}."
     return f"{name} Give a city in India that has an airport."
 
 
@@ -463,6 +466,7 @@ def understand(
     if re.search(OTHER_SCRIPT, message):  # the rules see none of these words
         return trip, [NO_SCRIPT]
     message = re.sub(r"[^\S\n]+", " ", message)  # with many spaces, the patterns are slow
+    message = spell_out(message, today)
     before, trip = trip, trip.model_copy(deep=True)
     said, refused = message.lower().replace("\u2019", "'"), list[str]()
 
@@ -501,6 +505,12 @@ def understand(
     if not dest and not refused and (new := new_name(TO_NEW, message)):
         refused.append(_unknown(new[0]))
         origin, trip.destination, others = origin or new[1], None, []
+    known = [*ends.values(), *others]
+    if len(known) == 1 and not origin and not asked and not refused:  # "delhi gao", "deli to goa"
+        if (typo := typo_next_to(known[0], message)) and not (dest and typo[1]):
+            refused.append(_unknown(typo[0]))
+            origin, dest = (known[0], None) if typo[1] else (None, known[0])
+            others = []
     if origin:
         trip.origin = place(origin)
     if dest:
@@ -658,6 +668,7 @@ def understand(
             refused.append(NO_NIGHTS)
         else:
             name = message if re.fullmatch(r"\w[\w.'-]*(?: \w[\w.'-]*){0,2}\W?", message) else ""
+            name = name if left_over(name) else ""  # "yes" is no name
             refused.append(_unknown(name.rstrip("?!.")) if name else NO_CITY_SAID)
     return trip, list(dict.fromkeys(refused))
 

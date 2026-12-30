@@ -86,6 +86,10 @@ def test_an_unknown_field_is_refused(tmp_path, method, path, body):
             "friday evening to " * 111,
             "18 january, " * 166,
             "a" + " " * 1998 + "b",
+            "delhito " * 75,  # short forms, up to the longest message that has them
+            "2+1 " * 150,
+            "10k/n " * 100,
+            "DELGOI " * 285,
         ),
     ],
     ids=lambda t: t[:8],

@@ -198,6 +198,10 @@ services (train split).
   21st" and "back on Thursday" count from the day to leave. "Monday morning" limits the flight on the
   day to leave ([ADR-033](docs/decisions/033-a-part-of-the-day-is-a-limit.md)). With
   `PLANNER=classic` the local model can miss a value, and the agent then asks for it.
+- **Short messages:** `agent/short.py` writes short forms out before the rules read them: "DEL > GOI 18/21
+  jan 2pax" is Delhi to Goa, 18 to 21 January, 2 people. The first city is the start. What can mean more
+  than one thing ("7pm", "10000") is in the plan as "Not checked"
+  ([ADR-034](docs/decisions/034-short-messages-are-written-out.md)).
 - **Wishes in other words:** code reads a wish that starts with a word such as "with" or "near" ("with a
   rooftop jacuzzi"). Other words ("somewhere my grandmother would love") stay in the trip in quotes, and
   the plan shows them as "Not checked"
